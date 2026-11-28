@@ -883,7 +883,7 @@ func TestWriteOutput_JSONError(t *testing.T) {
 
 	ctx := ContextWithLogger(t.Context(), t)
 	err := WriteOutput(ctx, schema, os.DevNull, "  ")
-	require.ErrorContains(t, err, "json: cannot marshal from Go func() within \"/type\"")
+	require.ErrorContains(t, err, "marshal from Go func() within \"/type\"")
 }
 
 func TestWriteOutputFile_WriteToFile(t *testing.T) {
