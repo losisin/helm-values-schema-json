@@ -27,6 +27,7 @@ func ParseArgs(ctx context.Context, args []string, config *Config) ([]string, er
 	if err != nil {
 		return nil, err
 	}
+	defer closeIgnoreError(root)
 	return ParseArgsFS(ctx, root.FS().(FS), args, config)
 }
 
