@@ -1,7 +1,6 @@
 package pkg
 
 import (
-	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -230,9 +229,7 @@ func (s *Schema) IsZero() bool {
 
 var (
 	_ json.UnmarshalerFrom = &Schema{}
-	_ json.Unmarshaler     = &Schema{}
 	_ json.MarshalerTo     = &Schema{}
-	_ json.Marshaler       = &Schema{}
 	_ yaml.Unmarshaler     = &Schema{}
 	_ yaml.Marshaler       = &Schema{}
 )
@@ -256,27 +253,6 @@ func (s *Schema) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	}
 }
 
-// UnmarshalJSON implements [json.Unmarshaler].
-func (s *Schema) UnmarshalJSON(data []byte) error {
-	trimmed := bytes.TrimSpace(data)
-	// checking length to not create too many intermediate strings
-	if len(trimmed) <= 5 {
-		switch string(trimmed) {
-		case "true":
-			s.SetKind(SchemaKindTrue)
-			return nil
-		case "false":
-			s.SetKind(SchemaKindFalse)
-			return nil
-		}
-	}
-
-	// Unmarshal using a new type to not cause infinite recursion when unmarshalling
-	type schema Schema
-	model := (*schema)(s)
-	return json.Unmarshal(data, model)
-}
-
 // MarshalJSONTo implements [json.MarshalerTo].
 func (s *Schema) MarshalJSONTo(enc *jsontext.Encoder) error {
 	switch s.Kind() {
@@ -287,19 +263,6 @@ func (s *Schema) MarshalJSONTo(enc *jsontext.Encoder) error {
 	default:
 		type schema Schema
 		return json.MarshalEncode(enc, (*schema)(s))
-	}
-}
-
-// MarshalJSON implements [json.Marshaler].
-func (s *Schema) MarshalJSON() ([]byte, error) {
-	switch s.Kind() {
-	case SchemaKindTrue:
-		return []byte("true"), nil
-	case SchemaKindFalse:
-		return []byte("false"), nil
-	default:
-		type schema Schema
-		return json.Marshal((*schema)(s))
 	}
 }
 
