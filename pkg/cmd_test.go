@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,6 +34,11 @@ func TestExecute(t *testing.T) {
 			name:    "fail execution",
 			args:    []string{"--values=/non/existing/file.yaml"},
 			wantErr: "error reading YAML file(s)",
+		},
+		{
+			name:    "fail finding charts",
+			args:    []string{"--recursive", "non-existing-dir"},
+			wantErr: "walk directories using glob patterns: ",
 		},
 		{
 			name:    "version flag",
@@ -79,71 +85,65 @@ func TestParseFlagsPass(t *testing.T) {
 		{
 			[]string{"--values", "values.yaml"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Output:           "values.schema.json",
-				Draft:            2020,
-				Indent:           4,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:       []string{"values.yaml"},
+				Output:       "values.schema.json",
+				Draft:        2020,
+				Indent:       4,
+				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 		{
 			[]string{"-f", "values.yaml"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Output:           "values.schema.json",
-				Draft:            2020,
-				Indent:           4,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:       []string{"values.yaml"},
+				Output:       "values.schema.json",
+				Draft:        2020,
+				Indent:       4,
+				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 
 		{
 			[]string{"--values", "values1.yaml values2.yaml", "--indent", "2"},
 			Config{
-				Values:           []string{"values1.yaml values2.yaml"},
-				Output:           "values.schema.json",
-				Draft:            2020,
-				Indent:           2,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:       []string{"values1.yaml values2.yaml"},
+				Output:       "values.schema.json",
+				Draft:        2020,
+				Indent:       2,
+				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 
 		{
 			[]string{"--values", "values.yaml", "--output", "my.schema.json", "--draft", "2019", "--indent", "2"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Output:           "my.schema.json",
-				Draft:            2019,
-				Indent:           2,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:       []string{"values.yaml"},
+				Output:       "my.schema.json",
+				Draft:        2019,
+				Indent:       2,
+				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 
 		{
 			[]string{"--values", "values.yaml", "--output", "my.schema.json", "--draft", "2019", "--k8s-schema-url", "foobar"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Output:           "my.schema.json",
-				Draft:            2019,
-				Indent:           4,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "foobar",
+				Values:       []string{"values.yaml"},
+				Output:       "my.schema.json",
+				Draft:        2019,
+				Indent:       4,
+				K8sSchemaURL: "foobar",
 			},
 		},
 
 		{
 			[]string{"--values", "values.yaml", "--schema-root.id", "http://example.com/schema", "--schema-root.ref", "schema/product.json", "--schema-root.title", "MySchema", "--schema-root.description", "My schema description"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Output:           "values.schema.json",
-				Draft:            2020,
-				Indent:           4,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:       []string{"values.yaml"},
+				Output:       "values.schema.json",
+				Draft:        2020,
+				Indent:       4,
+				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				SchemaRoot: SchemaRoot{
 					ID:          "http://example.com/schema",
 					Ref:         "schema/product.json",
@@ -155,96 +155,65 @@ func TestParseFlagsPass(t *testing.T) {
 		},
 
 		{
-			[]string{"--recursive", "--recursive-markers", "foo-bar", "--hidden", "--no-gitignore"},
-			Config{
-				Values:           []string{"values.yaml"},
-				Indent:           4,
-				Output:           "values.schema.json",
-				Draft:            2020,
-				Recursive:        true,
-				RecursiveMarkers: []string{"foo-bar"},
-				Hidden:           true,
-				NoGitIgnore:      true,
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-			},
-		},
-		{
-			[]string{"--recursive-markers="},
-			Config{
-				Values:           []string{"values.yaml"},
-				Indent:           4,
-				Output:           "values.schema.json",
-				Draft:            2020,
-				RecursiveMarkers: []string{},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-			},
-		},
-
-		{
 			[]string{"--bundle", "--bundle-root", "/foo/bar", "--bundle-without-id"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Indent:           4,
-				Output:           "values.schema.json",
-				Draft:            2020,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				Bundle:           true,
-				BundleRoot:       "/foo/bar",
-				BundleWithoutID:  true,
+				Values:          []string{"values.yaml"},
+				Indent:          4,
+				Output:          "values.schema.json",
+				Draft:           2020,
+				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Bundle:          true,
+				BundleRoot:      "/foo/bar",
+				BundleWithoutID: true,
 			},
 		},
 		{
 			[]string{"--bundle=true", "--bundle-root", "/foo/bar", "--bundle-without-id=true"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Indent:           4,
-				Output:           "values.schema.json",
-				Draft:            2020,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				Bundle:           true,
-				BundleRoot:       "/foo/bar",
-				BundleWithoutID:  true,
+				Values:          []string{"values.yaml"},
+				Indent:          4,
+				Output:          "values.schema.json",
+				Draft:           2020,
+				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Bundle:          true,
+				BundleRoot:      "/foo/bar",
+				BundleWithoutID: true,
 			},
 		},
 		{
 			[]string{"--bundle=false", "--bundle-root", "", "--bundle-without-id=false"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Indent:           4,
-				Output:           "values.schema.json",
-				Draft:            2020,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				Bundle:           false,
-				BundleRoot:       "",
-				BundleWithoutID:  false,
+				Values:          []string{"values.yaml"},
+				Indent:          4,
+				Output:          "values.schema.json",
+				Draft:           2020,
+				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Bundle:          false,
+				BundleRoot:      "",
+				BundleWithoutID: false,
 			},
 		},
 
 		{
 			[]string{"--use-helm-docs"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Indent:           4,
-				Output:           "values.schema.json",
-				Draft:            2020,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				UseHelmDocs:      true,
+				Values:       []string{"values.yaml"},
+				Indent:       4,
+				Output:       "values.schema.json",
+				Draft:        2020,
+				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				UseHelmDocs:  true,
 			},
 		},
 		{
 			[]string{"--use-helm-docs=false"},
 			Config{
-				Values:           []string{"values.yaml"},
-				Indent:           4,
-				Output:           "values.schema.json",
-				Draft:            2020,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				UseHelmDocs:      false,
+				Values:       []string{"values.yaml"},
+				Indent:       4,
+				Output:       "values.schema.json",
+				Draft:        2020,
+				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				UseHelmDocs:  false,
 			},
 		},
 	}
@@ -254,10 +223,10 @@ func TestParseFlagsPass(t *testing.T) {
 			cmd := NewCmd()
 			require.NoError(t, cmd.ParseFlags(tt.args))
 
-			cb, err := NewInitializedConfigBuilder(cmd)
+			cb, err := NewConfigBuilder(cmd)
 			require.NoError(t, err)
 
-			conf, err := cb.Build()
+			conf, err := cb.Build(".")
 			assert.NoError(t, err)
 			testutil.Equal(t, &tt.conf, conf, "conf")
 		})
@@ -306,10 +275,6 @@ values:
 output: values.schema.json
 draft: 2020
 indent: 2
-recursive: true
-recursiveMarkers: [fileMarkers]
-hidden: true
-noGitIgnore: true
 bundle: true
 bundleRoot: ./
 bundleWithoutID: true
@@ -322,19 +287,15 @@ schemaRoot:
   additionalProperties: true
 `,
 			want: Config{
-				Values:           []string{"testdata/empty.yaml", "testdata/meta.yaml"},
-				Output:           "values.schema.json",
-				Draft:            2020,
-				Indent:           2,
-				Recursive:        true,
-				RecursiveMarkers: []string{"fileMarkers"},
-				Hidden:           true,
-				NoGitIgnore:      true,
-				Bundle:           true,
-				BundleRoot:       "./",
-				BundleWithoutID:  true,
-				UseHelmDocs:      true,
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:          []string{"testdata/empty.yaml", "testdata/meta.yaml"},
+				Output:          "values.schema.json",
+				Draft:           2020,
+				Indent:          2,
+				Bundle:          true,
+				BundleRoot:      "./",
+				BundleWithoutID: true,
+				UseHelmDocs:     true,
+				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				SchemaRoot: SchemaRoot{
 					Title:                "Helm Values Schema",
 					ID:                   "https://example.com/schema",
@@ -349,24 +310,11 @@ schemaRoot:
 			name:   "EmptyConfig",
 			config: `# just a comment`,
 			want: Config{
-				Values:           []string{"values.yaml"},
-				Output:           "values.schema.json",
-				Draft:            2020,
-				Indent:           4,
-				RecursiveMarkers: []string{"Chart.yaml"},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-			},
-		},
-		{
-			name:   "EmptyRecursiveMarkers",
-			config: `recursiveMarkers: []`,
-			want: Config{
-				Values:           []string{"values.yaml"},
-				Output:           "values.schema.json",
-				Draft:            2020,
-				Indent:           4,
-				RecursiveMarkers: []string{},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:       []string{"values.yaml"},
+				Output:       "values.schema.json",
+				Draft:        2020,
+				Indent:       4,
+				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 	}
@@ -379,10 +327,10 @@ schemaRoot:
 			cmd := NewCmd()
 			require.NoError(t, cmd.ParseFlags([]string{"--config=" + tmpFile.Name()}))
 
-			cb, err := NewInitializedConfigBuilder(cmd)
+			cb, err := NewConfigBuilder(cmd)
 			require.NoError(t, err)
 
-			conf, err := cb.Build()
+			conf, err := cb.Build(".")
 			require.NoError(t, err)
 
 			require.NotNil(t, conf)
@@ -429,7 +377,9 @@ values:
 			cmd := NewCmd()
 			require.NoError(t, cmd.ParseFlags([]string{"--config=" + configFilePath}))
 
-			_, err := NewInitializedConfigBuilder(cmd)
+			cb, err := NewConfigBuilder(cmd)
+			require.NoError(t, err)
+			_, err = cb.Build(".")
 
 			if tt.wantErrIs != nil {
 				require.ErrorIs(t, err, tt.wantErrIs)
@@ -445,8 +395,22 @@ func TestLoadConfig_LoadFlagError(t *testing.T) {
 	defer func() { failConfigFlagLoad = false }()
 
 	cmd := NewCmd()
-	_, err := NewInitializedConfigBuilder(cmd)
+	_, err := NewConfigBuilder(cmd)
 	assert.ErrorContains(t, err, "load flags: ")
+}
+
+func TestExecute_LoadFlagError(t *testing.T) {
+	failConfigFlagLoad = true
+	defer func() { failConfigFlagLoad = false }()
+
+	for _, args := range [][]string{{}, {"lint"}} {
+		t.Run(strings.Join(append([]string{"helm schema"}, args...), " "), func(t *testing.T) {
+			cmd := NewCmd()
+			cmd.SetArgs(args)
+			err := cmd.Execute()
+			assert.ErrorContains(t, err, "load flags: ")
+		})
+	}
 }
 
 func TestLoadConfig_UnmarshalError(t *testing.T) {
@@ -454,10 +418,10 @@ func TestLoadConfig_UnmarshalError(t *testing.T) {
 	defer func() { failConfigUnmarshal = false }()
 
 	cmd := NewCmd()
-	cb, err := NewInitializedConfigBuilder(cmd)
+	cb, err := NewConfigBuilder(cmd)
 	require.NoError(t, err)
 
-	_, err = cb.Build()
+	_, err = cb.Build(".")
 	assert.ErrorContains(t, err, "parsing config: ")
 }
 
@@ -466,10 +430,10 @@ func TestLoadConfig_StructsLoad(t *testing.T) {
 	defer func() { failConfigStructsLoad = false }()
 
 	cmd := NewCmd()
-	cb, err := NewInitializedConfigBuilder(cmd)
+	cb, err := NewConfigBuilder(cmd)
 	require.NoError(t, err)
 
-	_, err = cb.Build()
+	_, err = cb.Build(".")
 	assert.ErrorContains(t, err, "apply config file: ")
 }
 
@@ -478,10 +442,10 @@ func TestLoadConfig_MergeError(t *testing.T) {
 	defer func() { failConfigMerge = false }()
 
 	cmd := NewCmd()
-	cb, err := NewInitializedConfigBuilder(cmd)
+	cb, err := NewConfigBuilder(cmd)
 	require.NoError(t, err)
 
-	_, err = cb.Build()
+	_, err = cb.Build(".")
 	assert.ErrorContains(t, err, "apply config from flags: ")
 }
 
@@ -496,7 +460,9 @@ schemaRoot:
 
 	cmd := NewCmd()
 	require.NoError(t, cmd.ParseFlags([]string{"--config=" + configFile.Name()}))
-	_, err := NewInitializedConfigBuilder(cmd)
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+	_, err = cb.Build(".")
 	assert.ErrorContains(t, err, "resolve absolute path of config file: ")
 }
 
@@ -505,7 +471,7 @@ func TestLoadConfig_SchemaRootRefReferrerFlagError(t *testing.T) {
 
 	cmd := NewCmd()
 	require.NoError(t, cmd.ParseFlags([]string{"--schema-root.ref=foo/bar"}))
-	_, err := NewInitializedConfigBuilder(cmd)
+	_, err := NewConfigBuilder(cmd)
 	assert.ErrorContains(t, err, "resolve current working directory: ")
 }
 
@@ -529,10 +495,6 @@ draft: 2020
 indent: 4
 noAdditionalProperties: true
 noDefaultGlobal: true
-recursive: true
-recursiveMarkers: [fileMarkers]
-hidden: true
-noGitIgnore: true
 k8sSchemaURL: fileURL
 k8sSchemaVersion: fileVersion
 useHelmDocs: true
@@ -550,10 +512,6 @@ schemaRoot:
 				"--indent=2",
 				"--no-additional-properties=false",
 				"--no-default-global=false",
-				"--recursive=false",
-				"--recursive-markers=flagMarkers",
-				"--hidden=false",
-				"--no-gitignore=false",
 				"--k8s-schema-url=flagURL",
 				"--k8s-schema-version=flagVersion",
 				"--use-helm-docs=false",
@@ -572,10 +530,6 @@ schemaRoot:
 				K8sSchemaURL:           "flagURL",
 				K8sSchemaVersion:       "flagVersion",
 				UseHelmDocs:            false,
-				Recursive:              false,
-				RecursiveMarkers:       []string{"flagMarkers"},
-				Hidden:                 false,
-				NoGitIgnore:            false,
 				SchemaRoot: SchemaRoot{
 					ID:                   "flagID",
 					Ref:                  "flagRef",
@@ -595,10 +549,6 @@ draft: 2020
 indent: 4
 noAdditionalProperties: true
 noDefaultGlobal: true
-recursive: true
-recursiveMarkers: [fileMarkers]
-hidden: true
-noGitIgnore: true
 k8sSchemaURL: fileURL
 k8sSchemaVersion: fileVersion
 useHelmDocs: true
@@ -619,10 +569,6 @@ schemaRoot:
 				K8sSchemaVersion:       "fileVersion",
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
-				Recursive:              true,
-				RecursiveMarkers:       []string{"fileMarkers"},
-				Hidden:                 true,
-				NoGitIgnore:            true,
 				UseHelmDocs:            true,
 				SchemaRoot: SchemaRoot{
 					ID:                   "fileID",
@@ -643,10 +589,6 @@ draft: 2020
 indent: 4
 noAdditionalProperties: true
 noDefaultGlobal: true
-recursive: true
-recursiveMarkers: [fileMarkers]
-hidden: true
-noGitIgnore: true
 k8sSchemaURL: fileURL
 k8sSchemaVersion: fileVersion
 useHelmDocs: true
@@ -669,10 +611,6 @@ schemaRoot:
 				K8sSchemaVersion:       "fileVersion",
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
-				Recursive:              true,
-				RecursiveMarkers:       []string{"fileMarkers"},
-				Hidden:                 true,
-				NoGitIgnore:            true,
 				UseHelmDocs:            true,
 				SchemaRoot: SchemaRoot{
 					ID:                   "fileID",
@@ -685,23 +623,6 @@ schemaRoot:
 			},
 		},
 		{
-			name: "empty flag clears file markers",
-			file: `
-recursiveMarkers: [fileMarkers]
-`,
-			flags: []string{
-				"--recursive-markers=",
-			},
-			want: &Config{
-				Values:           []string{"values.yaml"},
-				Output:           "values.schema.json",
-				Draft:            2020,
-				Indent:           4,
-				RecursiveMarkers: []string{},
-				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-			},
-		},
-		{
 			name: "flag overrides empty file",
 			file: "",
 			flags: []string{
@@ -711,10 +632,6 @@ recursiveMarkers: [fileMarkers]
 				"--indent=2",
 				"--no-additional-properties=false",
 				"--no-default-global=false",
-				"--recursive=true",
-				"--recursive-markers=flagMarkers",
-				"--hidden=true",
-				"--no-gitignore=true",
 				"--k8s-schema-url=flagURL",
 				"--k8s-schema-version=flagVersion",
 				"--use-helm-docs=true",
@@ -732,10 +649,6 @@ recursiveMarkers: [fileMarkers]
 				K8sSchemaURL:     "flagURL",
 				K8sSchemaVersion: "flagVersion",
 				UseHelmDocs:      true,
-				Recursive:        true,
-				RecursiveMarkers: []string{"flagMarkers"},
-				Hidden:           true,
-				NoGitIgnore:      true,
 				SchemaRoot: SchemaRoot{
 					ID:                   "flagID",
 					Ref:                  "flagRef",
@@ -755,10 +668,10 @@ recursiveMarkers: [fileMarkers]
 			cmd := NewCmd()
 			require.NoError(t, cmd.ParseFlags(append(tt.flags, "--config="+tmpFile.Name())))
 
-			cb, err := NewInitializedConfigBuilder(cmd)
+			cb, err := NewConfigBuilder(cmd)
 			require.NoError(t, err)
 
-			conf, err := cb.Build()
+			conf, err := cb.Build(".")
 			require.NoError(t, err)
 
 			testutil.Equal(t, tt.want, conf, "conf")
@@ -768,8 +681,7 @@ recursiveMarkers: [fileMarkers]
 
 func TestConfigClone(t *testing.T) {
 	before := &Config{
-		Values:           []string{"foo"},
-		RecursiveMarkers: []string{"bar"},
+		Values: []string{"foo"},
 		SchemaRoot: SchemaRoot{
 			AdditionalProperties: boolPtr(true),
 		},
@@ -778,6 +690,164 @@ func TestConfigClone(t *testing.T) {
 	after := before.Clone()
 
 	assert.NotSame(t, &before.Values[0], &after.Values[0], "values")
-	assert.NotSame(t, &before.RecursiveMarkers[0], &after.RecursiveMarkers[0], "recursiveMarkers")
 	assert.NotSame(t, before.SchemaRoot.AdditionalProperties, after.SchemaRoot.AdditionalProperties, "schemaRoot.additionalProperties")
+}
+
+func TestRegisterParseArgsFlags(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want ParseArgsOptions
+	}{
+		{
+			name: "defaults",
+			args: []string{},
+			want: ParseArgsOptions{RecursiveMarkers: []string{"Chart.yaml"}},
+		},
+		{
+			name: "all set",
+			args: []string{"--recursive", "--recursive-markers=foo,bar", "--hidden", "--no-gitignore"},
+			want: ParseArgsOptions{
+				Recursive:        true,
+				RecursiveMarkers: []string{"foo", "bar"},
+				Hidden:           true,
+				NoGitIgnore:      true,
+			},
+		},
+		{
+			name: "short flags",
+			args: []string{"-rH"},
+			want: ParseArgsOptions{
+				Recursive:        true,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				Hidden:           true,
+			},
+		},
+		{
+			name: "empty markers",
+			args: []string{"--recursive-markers="},
+			want: ParseArgsOptions{RecursiveMarkers: []string{}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
+			var opts ParseArgsOptions
+			registerParseArgsFlags(fs, &opts)
+			require.NoError(t, fs.Parse(tt.args))
+			testutil.Equal(t, tt.want, opts)
+		})
+	}
+}
+
+func TestConfigBuilder_PerChartConfig(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+	chartA := filepath.Join(dir, "chart-a")
+	chartB := filepath.Join(dir, "chart-b")
+	require.NoError(t, os.MkdirAll(chartA, 0o755))
+	require.NoError(t, os.MkdirAll(chartB, 0o755))
+
+	// Config in the parent dir must not be applied to the charts
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".schema.yaml"), []byte("output: parent.json\ndraft: 7\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(chartA, ".schema.yaml"), []byte("output: chart-a.json\n"), 0o644))
+	sharedConfig := filepath.Join(dir, "shared.yaml")
+	require.NoError(t, os.WriteFile(sharedConfig, []byte("output: shared.json\n"), 0o644))
+
+	tests := []struct {
+		name           string
+		flags          []string
+		dir            string
+		wantConfigPath string
+		wantOutput     string
+		wantDraft      int
+	}{
+		{
+			name:           "chart with own config",
+			dir:            chartA,
+			wantConfigPath: filepath.Join(chartA, ".schema.yaml"),
+			wantOutput:     "chart-a.json",
+			wantDraft:      2020,
+		},
+		{
+			name:           "chart without config uses defaults",
+			dir:            chartB,
+			wantConfigPath: filepath.Join(chartB, ".schema.yaml"),
+			wantOutput:     "values.schema.json",
+			wantDraft:      2020,
+		},
+		{
+			name:           "flags override chart config",
+			flags:          []string{"--output=flag.json"},
+			dir:            chartA,
+			wantConfigPath: filepath.Join(chartA, ".schema.yaml"),
+			wantOutput:     "flag.json",
+			wantDraft:      2020,
+		},
+		{
+			name:           "explicit config replaces chart config",
+			flags:          []string{"--config=" + sharedConfig},
+			dir:            chartA,
+			wantConfigPath: sharedConfig,
+			wantOutput:     "shared.json",
+			wantDraft:      2020,
+		},
+		{
+			name:           "explicit config used for chart without config",
+			flags:          []string{"--config=" + sharedConfig},
+			dir:            chartB,
+			wantConfigPath: sharedConfig,
+			wantOutput:     "shared.json",
+			wantDraft:      2020,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := NewCmd()
+			require.NoError(t, cmd.ParseFlags(tt.flags))
+
+			cb, err := NewConfigBuilder(cmd)
+			require.NoError(t, err)
+
+			testutil.Equal(t, tt.wantConfigPath, cb.ConfigPath(tt.dir), "config path")
+
+			config, err := cb.Build(tt.dir)
+			require.NoError(t, err)
+			testutil.Equal(t, tt.wantOutput, config.Output, "output")
+			testutil.Equal(t, tt.wantDraft, config.Draft, "draft")
+		})
+	}
+}
+
+func TestConfigBuilder_ExplicitConfigMustExist(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+
+	cmd := NewCmd()
+	require.NoError(t, cmd.ParseFlags([]string{"--config=" + filepath.Join(dir, "does-not-exist.yaml")}))
+
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+
+	_, err = cb.Build(dir)
+	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestConfigFile_ChartSearchOptionsAreUnknown(t *testing.T) {
+	// The chart search options are CLI-only, so they must be reported by "helm schema lint"
+	configFile := testutil.WriteTempFile(t, "config-*.yaml", []byte(`
+recursive: true
+recursiveMarkers: [Chart.yaml]
+hidden: true
+noGitIgnore: true
+`))
+
+	warnings, err := lintConfigUnknownFields(configFile.Name())
+	require.NoError(t, err)
+	testutil.Equal(t, []string{
+		"line 2: field recursive is not a known config field",
+		"line 3: field recursiveMarkers is not a known config field",
+		"line 4: field hidden is not a known config field",
+		"line 5: field noGitIgnore is not a known config field",
+	}, warnings)
 }

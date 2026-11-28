@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
+	"github.com/spf13/pflag"
 )
 
 type FS interface {
@@ -22,27 +23,47 @@ type FS interface {
 	fs.ReadDirFS
 }
 
-func ParseArgs(ctx context.Context, args []string, config *Config) ([]string, error) {
+// registerParseArgsFlags registers the flags that control which chart directories to run in.
+// These are intentionally not part of [Config], as they decide which config files to load.
+func registerParseArgsFlags(fs *pflag.FlagSet, opts *ParseArgsOptions) {
+	fs.BoolVarP(&opts.Recursive, "recursive", "r", false, "Look for chart directories recursively.\nArguments are then glob patterns to find directories that contain all of the '--recursive-markers' files.\nUsing '--recursive' with no arguments implies the glob pattern '**/'")
+	fs.StringSliceVar(&opts.RecursiveMarkers, "recursive-markers", []string{"Chart.yaml"}, "Marker files a directory must contain to be treated as a chart when using '--recursive'.\nSet to empty (--recursive-markers=\"\") to use all directories that match the glob patterns.")
+	fs.BoolVarP(&opts.Hidden, "hidden", "H", false, "Include hidden directories (dirs that start with a dot, e.g '.my-hidden-dir/') when using --recursive.")
+	fs.BoolVar(&opts.NoGitIgnore, "no-gitignore", false, "Disable Git integration when using '--recursive', meaning '.gitignore' files will not be respected.")
+}
+
+// ParseArgsOptions controls how [ParseArgs] turns CLI arguments into chart directories.
+//
+// These are only settable via CLI flags, and not via the config file,
+// as the config file is loaded per chart directory after the directories have been found.
+type ParseArgsOptions struct {
+	Recursive        bool
+	RecursiveMarkers []string
+	Hidden           bool
+	NoGitIgnore      bool
+}
+
+func ParseArgs(ctx context.Context, args []string, opts ParseArgsOptions) ([]string, error) {
 	root, err := os.OpenRoot(".")
 	if err != nil {
 		return nil, err
 	}
 	defer closeIgnoreError(root)
-	return ParseArgsFS(ctx, root.FS().(FS), args, config)
+	return ParseArgsFS(ctx, root.FS().(FS), args, opts)
 }
 
 // ParseArgsFS takes the input CLI arguments and returns a list of directories.
 //
 // The inputs may use glob patterns (with double-star support).
-func ParseArgsFS(ctx context.Context, fsys FS, args []string, config *Config) ([]string, error) {
-	if !config.Recursive {
+func ParseArgsFS(ctx context.Context, fsys FS, args []string, opts ParseArgsOptions) ([]string, error) {
+	if !opts.Recursive {
 		if len(args) == 0 {
 			return []string{"."}, nil
 		}
 		return args, nil
 	}
 
-	walker := NewWalker(fsys, config)
+	walker := NewWalker(fsys, opts)
 
 	if len(args) == 0 {
 		args = []string{""}
@@ -65,18 +86,18 @@ type Walker struct {
 	Dirs    []string
 	fsys    FS
 	ignorer *GitIgnorer
-	config  *Config
+	opts    ParseArgsOptions
 }
 
-func NewWalker(fsys FS, config *Config) *Walker {
+func NewWalker(fsys FS, opts ParseArgsOptions) *Walker {
 	ignorer := NewGitIgnorer(fsys)
-	if config.NoGitIgnore {
+	if opts.NoGitIgnore {
 		ignorer.Disable()
 	}
 	return &Walker{
 		fsys:    fsys,
 		ignorer: ignorer,
-		config:  config,
+		opts:    opts,
 	}
 }
 
@@ -85,7 +106,7 @@ func (w *Walker) WalkArg(ctx context.Context, arg string) error {
 		doublestar.WithFailOnPatternNotExist(),
 		doublestar.WithFailOnIOErrors(),
 	}
-	if !w.config.Hidden {
+	if !w.opts.Hidden {
 		globOptions = append(globOptions, doublestar.WithNoHidden())
 	}
 	return doublestar.GlobWalk(w.fsys, path.Join(filepath.ToSlash(arg), "**")+"/", func(path string, d fs.DirEntry) error {
@@ -93,7 +114,7 @@ func (w *Walker) WalkArg(ctx context.Context, arg string) error {
 		case !d.IsDir(),
 			slices.Contains(w.Dirs, path),
 			w.ignorer.IsIgnored(ctx, path),
-			!isValidDirectory(w.fsys, path, w.config):
+			!isValidDirectory(w.fsys, path, w.opts.RecursiveMarkers):
 			// skip
 			return nil
 		}
@@ -102,15 +123,15 @@ func (w *Walker) WalkArg(ctx context.Context, arg string) error {
 	}, globOptions...)
 }
 
-func isValidDirectory(fsys FS, dir string, config *Config) bool {
-	if len(config.RecursiveMarkers) == 0 {
+func isValidDirectory(fsys FS, dir string, markers []string) bool {
+	if len(markers) == 0 {
 		return true
 	}
 	entries, err := fsys.ReadDir(dir)
 	if err != nil {
 		return false
 	}
-	for _, marker := range config.RecursiveMarkers {
+	for _, marker := range markers {
 		if !entriesContains(entries, marker) {
 			return false
 		}

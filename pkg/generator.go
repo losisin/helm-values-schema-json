@@ -21,27 +21,30 @@ func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder) er
 		return fmt.Errorf("get current working directory: %w", err)
 	}
 	for _, dir := range dirs {
-		cb := cb.Clone()
-		if err := cb.LoadFile(filepath.Join(dir, ".schema.yaml"), false); err != nil {
-			// User might've supplied '--config=other-config.yaml'
-			// and that config is still used for the base config values,
-			// but when doing '--recursive' then we require the file name to be '.schema.yaml'
-			// for the per-chart settings.
-			return fmt.Errorf("load \".schema.yaml\" config in chart %q: %w", dir, err)
-		}
-		nestedConfig, err := cb.Build()
+		// Must build the config before changing directory, as the config file paths
+		// are relative to the current working directory.
+		config, err := cb.Build(dir)
 		if err != nil {
-			return fmt.Errorf("load .schema.yaml config in chart %q: %w", dir, err)
+			return fmt.Errorf("load config for chart %q: %w", dir, err)
 		}
-		if err := os.Chdir(dir); err != nil {
-			return fmt.Errorf("chdir into chart %q: %w", dir, err)
+		if err := generateInDir(ctx, dir, previousWorkingDir, config); err != nil {
+			return err
 		}
-		if err := GenerateJsonSchema(ctx, nestedConfig); err != nil {
-			return fmt.Errorf("generate schema for %q: %w", dir, err)
+	}
+	return nil
+}
+
+func generateInDir(ctx context.Context, dir, returnDir string, config *Config) (err error) {
+	if err := os.Chdir(dir); err != nil {
+		return fmt.Errorf("chdir into chart %q: %w", dir, err)
+	}
+	defer func() {
+		if chdirErr := os.Chdir(returnDir); chdirErr != nil {
+			err = errors.Join(err, fmt.Errorf("chdir back to previous working directory: %w", chdirErr))
 		}
-		if err := os.Chdir(previousWorkingDir); err != nil {
-			return fmt.Errorf("chdir back to previous working directory: %w", err)
-		}
+	}()
+	if err := GenerateJsonSchema(ctx, config); err != nil {
+		return fmt.Errorf("generate schema for %q: %w", dir, err)
 	}
 	return nil
 }

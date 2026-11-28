@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -726,6 +727,107 @@ func TestGenerateJsonSchema_AbsOutputError(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "output foo.json: get absolute path: ")
 	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestGenerateForCharts(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+	chartA := filepath.Join(dir, "chart-a")
+	chartB := filepath.Join(dir, "chart-b")
+	require.NoError(t, os.MkdirAll(chartA, 0o755))
+	require.NoError(t, os.MkdirAll(chartB, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(chartA, "values.yaml"), []byte("foo: bar\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(chartA, ".schema.yaml"), []byte("output: custom.schema.json\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(chartB, "values.yaml"), []byte("lorem: 123\n"), 0o644))
+
+	cwdBefore, err := os.Getwd()
+	require.NoError(t, err)
+
+	cmd := NewCmd()
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+
+	ctx := ContextWithLogger(t.Context(), t)
+	require.NoError(t, GenerateForCharts(ctx, []string{chartA, chartB}, cb))
+
+	cwdAfter, err := os.Getwd()
+	require.NoError(t, err)
+	testutil.Equal(t, cwdBefore, cwdAfter, "working directory")
+
+	assert.FileExists(t, filepath.Join(chartA, "custom.schema.json"))
+	assert.NoFileExists(t, filepath.Join(chartA, "values.schema.json"))
+	assert.FileExists(t, filepath.Join(chartB, "values.schema.json"))
+}
+
+func TestGenerateForCharts_Errors(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+	invalidConfig := filepath.Join(dir, "invalid-config")
+	noValues := filepath.Join(dir, "no-values")
+	require.NoError(t, os.MkdirAll(invalidConfig, 0o755))
+	require.NoError(t, os.MkdirAll(noValues, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(invalidConfig, ".schema.yaml"), []byte(`draft: "invalid"`), 0o644))
+
+	tests := []struct {
+		name    string
+		dir     string
+		wantErr string
+	}{
+		{
+			name:    "invalid config",
+			dir:     invalidConfig,
+			wantErr: fmt.Sprintf("load config for chart %q: ", invalidConfig),
+		},
+		{
+			name:    "chart dir not found",
+			dir:     filepath.Join(dir, "does-not-exist"),
+			wantErr: fmt.Sprintf("chdir into chart %q: ", filepath.Join(dir, "does-not-exist")),
+		},
+		{
+			name:    "generate error",
+			dir:     noValues,
+			wantErr: fmt.Sprintf("generate schema for %q: ", noValues),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cwdBefore, err := os.Getwd()
+			require.NoError(t, err)
+
+			cb, err := NewConfigBuilder(NewCmd())
+			require.NoError(t, err)
+
+			ctx := ContextWithLogger(t.Context(), t)
+			err = GenerateForCharts(ctx, []string{tt.dir}, cb)
+			require.ErrorContains(t, err, tt.wantErr)
+
+			cwdAfter, err := os.Getwd()
+			require.NoError(t, err)
+			testutil.Equal(t, cwdBefore, cwdAfter, "working directory must be restored")
+		})
+	}
+}
+
+func TestGenerateInDir_ChdirBackError(t *testing.T) {
+	// Restores the working directory after the test, as generateInDir fails to do so
+	t.Chdir(".")
+
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+	nonExistingDir := filepath.Join(dir, "does-not-exist")
+
+	ctx := ContextWithLogger(t.Context(), t)
+	err := generateInDir(ctx, dir, nonExistingDir, &Config{})
+	require.ErrorContains(t, err, fmt.Sprintf("generate schema for %q: ", dir))
+	require.ErrorContains(t, err, "chdir back to previous working directory: ")
+}
+
+func TestGenerateForCharts_GetwdError(t *testing.T) {
+	testutil.MakeGetwdFail(t)
+
+	cb, err := NewConfigBuilder(NewCmd())
+	require.NoError(t, err)
+
+	err = GenerateForCharts(t.Context(), []string{"."}, cb)
+	require.ErrorContains(t, err, "get current working directory: ")
 }
 
 func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {

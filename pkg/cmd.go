@@ -18,6 +18,7 @@ import (
 )
 
 func NewCmd() *cobra.Command {
+	var argsOpts ParseArgsOptions
 	cmd := &cobra.Command{
 		Use:  "helm [directory]",
 		Args: cobra.ArbitraryArgs,
@@ -40,9 +41,14 @@ func NewCmd() *cobra.Command {
   helm schema -f values_1.yaml,values_2.yaml
   helm schema -f values_1.yaml -f values_2.yaml
 
-  # Run in all subdirectories containing a Chart.yaml file
+  # Run in all subdirectories containing a Chart.yaml file,
+  # using .schema.yaml relative to each chart.
   helm schema --recursive ./my-charts
   helm schema -r ./my-charts
+
+  # Run in subdirectories, but use the same custom config instead for all charts.
+  helm schema --recursive ./my-charts --config ./some-dir/shared.schema.yaml
+  helm schema -r ./my-charts --config ./some-dir/shared.schema.yaml
 
   # Glob patterns are supported when using '--recursive'
   helm schema --recursive "charts/prod-*/*"
@@ -58,15 +64,11 @@ func NewCmd() *cobra.Command {
   # https://github.com/norwoodj/helm-docs
   helm schema --use-helm-docs`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cb, err := NewInitializedConfigBuilder(cmd)
+			cb, err := NewConfigBuilder(cmd)
 			if err != nil {
 				return err
 			}
-			config, err := cb.Build()
-			if err != nil {
-				return err
-			}
-			dirs, err := ParseArgs(cmd.Context(), args, config)
+			dirs, err := ParseArgs(cmd.Context(), args, argsOpts)
 			if err != nil {
 				return err
 			}
@@ -93,7 +95,7 @@ func NewCmd() *cobra.Command {
 	cmd.AddCommand(newLintCmd())
 	cmd.AddCommand(newBundleCmd())
 
-	cmd.PersistentFlags().String("config", ".schema.yaml", "Config file for setting defaults.")
+	cmd.PersistentFlags().String("config", DefaultConfigFileName, "Config file for setting defaults.\nWhen not set, each chart directory uses its own '"+DefaultConfigFileName+"' file, if it exists.\nWhen set, the same config file is used for all chart directories.")
 
 	cmd.Flags().StringSliceP("values", "f", DefaultConfig.Values, "One or more YAML files as inputs. Use comma-separated list or supply flag multiple times")
 	cmd.Flags().StringP("output", "o", DefaultConfig.Output, "Output file path")
@@ -101,10 +103,7 @@ func NewCmd() *cobra.Command {
 	cmd.Flags().Bool("no-additional-properties", false, "Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf")
 	cmd.Flags().Bool("no-default-global", false, "Disable automatic injection of 'global' property when schema root does not allow it")
 
-	cmd.Flags().BoolP("recursive", "r", false, "Look for chart directories recursively.\nArguments are then glob patterns to find directories that contain all of the '--recursive-markers' files.\nUsing '--recursive' with no arguments implies the glob pattern '**/'")
-	cmd.Flags().StringSlice("recursive-markers", DefaultConfig.RecursiveMarkers, "Marker files a directory must contain to be treated as a chart when using '--recursive'.\nSet to empty (--recursive-markers=\"\") to use all directories that match the glob patterns.")
-	cmd.Flags().BoolP("hidden", "H", false, "Include hidden directories (dirs that start with a dot, e.g '.my-hidden-dir/') when using --recursive.")
-	cmd.Flags().Bool("no-gitignore", false, "Disable Git integration when using '--recursive', meaning '.gitignore' files will not be respected.")
+	registerParseArgsFlags(cmd.Flags(), &argsOpts)
 
 	cmd.Flags().Bool("bundle", false, "Bundle referenced ($ref) subschemas into a single file inside $defs")
 	registerSharedFlags(cmd.Flags())
@@ -130,58 +129,94 @@ var (
 	failConfigMerge                bool
 )
 
+// ConfigBuilder builds a [Config] per chart directory.
+//
+// Each chart loads exactly one config file, with the following precedence (lowest to highest):
+//
+//  1. [DefaultConfig]
+//  2. The config file: either "<chart>/.schema.yaml", or the file from "--config" for all charts
+//  3. Explicitly set CLI flags
+//
+// Config files are never merged with each other.
 type ConfigBuilder struct {
-	fileRefReferrer  Referrer
-	fileConfig       Config
+	configPath       string
+	configExplicit   bool
 	flags            *koanf.Koanf
 	flagsRefReferrer Referrer
 }
 
-func NewConfigBuilder() *ConfigBuilder {
-	return &ConfigBuilder{
-		flags:      koanf.New("."),
-		fileConfig: DefaultConfig.Clone(),
-	}
-}
-
-func NewInitializedConfigBuilder(cmd *cobra.Command) (*ConfigBuilder, error) {
-	cb := NewConfigBuilder()
-
+// NewConfigBuilder parses the CLI flags of the command. Config files are
+// loaded later, per chart directory, in [ConfigBuilder.Build].
+func NewConfigBuilder(cmd *cobra.Command) (*ConfigBuilder, error) {
 	configFlag := cmd.Flag("config")
-	if err := cb.LoadFile(configFlag.Value.String(), configFlag.Changed); err != nil {
+	b := &ConfigBuilder{
+		configPath:     configFlag.Value.String(),
+		configExplicit: configFlag.Changed,
+		flags:          koanf.New("."),
+	}
+	if err := b.loadFlags(cmd); err != nil {
 		return nil, err
 	}
-	if err := cb.LoadFlags(cmd); err != nil {
+	return b, nil
+}
+
+// ConfigPath returns the config file path to use for the given chart directory.
+//
+// When "--config" is set, then the same file is used for all charts.
+// Otherwise each chart uses its own config file, e.g "my-chart/.schema.yaml".
+func (b *ConfigBuilder) ConfigPath(dir string) string {
+	if b.configExplicit {
+		return b.configPath
+	}
+	return filepath.Join(dir, b.configPath)
+}
+
+// Build returns the config for the given chart directory.
+//
+// Must be called before changing the working directory into the chart,
+// as the config file path and the "--config" flag are relative to the
+// current working directory.
+func (b *ConfigBuilder) Build(dir string) (*Config, error) {
+	configPath := b.ConfigPath(dir)
+
+	// The file is only required to exist when the user explicitly asked for it
+	fileConfig, fileRefReferrer, err := loadConfigFile(configPath, b.configExplicit)
+	if err != nil {
 		return nil, err
 	}
 
-	return cb, nil
+	k := koanf.New(".")
+	if err := k.Load(structs.Provider(fileConfig, "koanf"), nil); err != nil || failConfigStructsLoad {
+		// This "structs.Provider" will never fail, so we have to induce a fake failure via [failConfigStructsLoad]
+		return nil, fmt.Errorf("apply config file: %w", err)
+	}
+	if err := k.Merge(b.flags); err != nil || failConfigMerge {
+		// This "k.Merge" will never fail, so we have to induce a fake failure via [failConfigMerge]
+		return nil, fmt.Errorf("apply config from flags: %w", err)
+	}
+
+	refReferrer := fileRefReferrer
+	if b.flagsRefReferrer != (Referrer{}) {
+		refReferrer = b.flagsRefReferrer
+	}
+	return unmarshalKoanfConfig(k, refReferrer)
 }
 
-func (b *ConfigBuilder) Clone() *ConfigBuilder {
-	clone := *b
-	clone.fileConfig = b.fileConfig.Clone()
-	clone.flags = b.flags.Copy()
-	return &clone
-}
-
-func (b *ConfigBuilder) LoadFile(configPath string, isConfigRequired bool) error {
-	if err := decodeYAMLFile(configPath, &b.fileConfig); err != nil {
-		if (!os.IsNotExist(err) || isConfigRequired) && !errors.Is(err, io.EOF) {
-			return fmt.Errorf("load config file %s: parsing config: %w", configPath, err)
+// loadConfigFile reads the config file on top of [DefaultConfig].
+// A missing file results in the default config, unless the file is required.
+func loadConfigFile(configPath string, required bool) (Config, Referrer, error) {
+	config := DefaultConfig.Clone()
+	if err := decodeYAMLFile(configPath, &config); err != nil {
+		if (!os.IsNotExist(err) || required) && !errors.Is(err, io.EOF) {
+			return Config{}, Referrer{}, fmt.Errorf("load config file %s: parsing config: %w", configPath, err)
 		}
 	}
 
-	// TODO: add test for
-	// 1. ConfigBuilder.Config already has some data
-	// 2. load file that doesnt exist
-	// 3. refReferrer should still be set
-	refReferrer, err := getConfigRefReferrer(&b.fileConfig, configPath)
+	refReferrer, err := getConfigRefReferrer(&config, configPath)
 	if err != nil {
-		return fmt.Errorf("load config file %s: %w", configPath, err)
+		return Config{}, Referrer{}, fmt.Errorf("load config file %s: %w", configPath, err)
 	}
-	b.fileRefReferrer = refReferrer
-	return nil
+	return config, refReferrer, nil
 }
 
 func decodeYAMLFile(path string, v any) error {
@@ -195,7 +230,7 @@ func decodeYAMLFile(path string, v any) error {
 	return decoder.Decode(v)
 }
 
-func (b *ConfigBuilder) LoadFlags(cmd *cobra.Command) error {
+func (b *ConfigBuilder) loadFlags(cmd *cobra.Command) error {
 	if err := b.flags.Load(posflag.ProviderWithFlag(cmd.Flags(), ".", b.flags, func(f *pflag.Flag) (string, any) {
 		if !f.Changed {
 			// ignore flags that are not explicitly set
@@ -220,25 +255,6 @@ func (b *ConfigBuilder) LoadFlags(cmd *cobra.Command) error {
 	}
 
 	return nil
-}
-
-func (b *ConfigBuilder) Build() (*Config, error) {
-	k := koanf.New(".")
-
-	if err := k.Load(structs.Provider(b.fileConfig, "koanf"), nil); err != nil || failConfigStructsLoad {
-		// This "structs.Provider" will never fail, so we have to induce a fake failure via [failConfigStructsLoad]
-		return nil, fmt.Errorf("apply config file: %w", err)
-	}
-	if err := k.Merge(b.flags); err != nil || failConfigMerge {
-		// This "k.Merge" will never fail, so we have to induce a fake failure via [failConfigMerge]
-		return nil, fmt.Errorf("apply config from flags: %w", err)
-	}
-
-	refReferrer := b.fileRefReferrer
-	if b.flagsRefReferrer != (Referrer{}) {
-		refReferrer = b.flagsRefReferrer
-	}
-	return unmarshalKoanfConfig(k, refReferrer)
 }
 
 func getConfigRefReferrer(config *Config, configPath string) (Referrer, error) {
@@ -267,13 +283,13 @@ func unmarshalKoanfConfig(k *koanf.Koanf, referrer Referrer) (*Config, error) {
 	return &config, nil
 }
 
+const DefaultConfigFileName = ".schema.yaml"
+
 var DefaultConfig = Config{
 	Values: []string{"values.yaml"},
 	Output: "values.schema.json",
 	Draft:  2020,
 	Indent: 4,
-
-	RecursiveMarkers: []string{"Chart.yaml"},
 
 	K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 }
@@ -286,11 +302,6 @@ type Config struct {
 	Indent                 int      `yaml:"indent" koanf:"indent"`
 	NoAdditionalProperties bool     `yaml:"noAdditionalProperties" koanf:"no-additional-properties"`
 	NoDefaultGlobal        bool     `yaml:"noDefaultGlobal" koanf:"no-default-global"`
-
-	Recursive        bool     `yaml:"recursive" koanf:"recursive"`
-	RecursiveMarkers []string `yaml:"recursiveMarkers" koanf:"recursive-markers"`
-	Hidden           bool     `yaml:"hidden" koanf:"hidden"`
-	NoGitIgnore      bool     `yaml:"noGitIgnore" koanf:"no-gitignore"`
 
 	Bundle          bool   `yaml:"bundle" koanf:"bundle"`
 	BundleRoot      string `yaml:"bundleRoot" koanf:"bundle-root"`
@@ -307,7 +318,6 @@ type Config struct {
 
 func (c Config) Clone() Config {
 	c.Values = slices.Clone(c.Values)
-	c.RecursiveMarkers = slices.Clone(c.RecursiveMarkers)
 	c.SchemaRoot = c.SchemaRoot.Clone()
 	return c
 }
