@@ -103,15 +103,15 @@ func (w *Walker) WalkArg(ctx context.Context, arg string) error {
 }
 
 func isValidDirectory(fsys FS, dir string, config *Config) bool {
-	if len(config.RecursiveNeeds) == 0 || config.NoRecursiveNeeds {
+	if len(config.RecursiveMarkers) == 0 {
 		return true
 	}
 	entries, err := fsys.ReadDir(dir)
 	if err != nil {
 		return false
 	}
-	for _, requiredFile := range config.RecursiveNeeds {
-		if !entriesContains(entries, requiredFile) {
+	for _, marker := range config.RecursiveMarkers {
+		if !entriesContains(entries, marker) {
 			return false
 		}
 	}

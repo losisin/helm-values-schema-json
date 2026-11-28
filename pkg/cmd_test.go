@@ -79,71 +79,71 @@ func TestParseFlagsPass(t *testing.T) {
 		{
 			[]string{"--values", "values.yaml"},
 			Config{
-				Values:         []string{"values.yaml"},
-				Output:         "values.schema.json",
-				Draft:          2020,
-				Indent:         4,
-				RecursiveNeeds: []string{"Chart.yaml"},
-				K8sSchemaURL:   "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:           []string{"values.yaml"},
+				Output:           "values.schema.json",
+				Draft:            2020,
+				Indent:           4,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 		{
 			[]string{"-f", "values.yaml"},
 			Config{
-				Values:         []string{"values.yaml"},
-				Output:         "values.schema.json",
-				Draft:          2020,
-				Indent:         4,
-				RecursiveNeeds: []string{"Chart.yaml"},
-				K8sSchemaURL:   "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:           []string{"values.yaml"},
+				Output:           "values.schema.json",
+				Draft:            2020,
+				Indent:           4,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 
 		{
 			[]string{"--values", "values1.yaml values2.yaml", "--indent", "2"},
 			Config{
-				Values:         []string{"values1.yaml values2.yaml"},
-				Output:         "values.schema.json",
-				Draft:          2020,
-				Indent:         2,
-				RecursiveNeeds: []string{"Chart.yaml"},
-				K8sSchemaURL:   "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:           []string{"values1.yaml values2.yaml"},
+				Output:           "values.schema.json",
+				Draft:            2020,
+				Indent:           2,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 
 		{
 			[]string{"--values", "values.yaml", "--output", "my.schema.json", "--draft", "2019", "--indent", "2"},
 			Config{
-				Values:         []string{"values.yaml"},
-				Output:         "my.schema.json",
-				Draft:          2019,
-				Indent:         2,
-				RecursiveNeeds: []string{"Chart.yaml"},
-				K8sSchemaURL:   "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:           []string{"values.yaml"},
+				Output:           "my.schema.json",
+				Draft:            2019,
+				Indent:           2,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 
 		{
 			[]string{"--values", "values.yaml", "--output", "my.schema.json", "--draft", "2019", "--k8s-schema-url", "foobar"},
 			Config{
-				Values:         []string{"values.yaml"},
-				Output:         "my.schema.json",
-				Draft:          2019,
-				Indent:         4,
-				RecursiveNeeds: []string{"Chart.yaml"},
-				K8sSchemaURL:   "foobar",
+				Values:           []string{"values.yaml"},
+				Output:           "my.schema.json",
+				Draft:            2019,
+				Indent:           4,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "foobar",
 			},
 		},
 
 		{
 			[]string{"--values", "values.yaml", "--schema-root.id", "http://example.com/schema", "--schema-root.ref", "schema/product.json", "--schema-root.title", "MySchema", "--schema-root.description", "My schema description"},
 			Config{
-				Values:         []string{"values.yaml"},
-				Output:         "values.schema.json",
-				Draft:          2020,
-				Indent:         4,
-				RecursiveNeeds: []string{"Chart.yaml"},
-				K8sSchemaURL:   "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:           []string{"values.yaml"},
+				Output:           "values.schema.json",
+				Draft:            2020,
+				Indent:           4,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				SchemaRoot: SchemaRoot{
 					ID:          "http://example.com/schema",
 					Ref:         "schema/product.json",
@@ -155,17 +155,27 @@ func TestParseFlagsPass(t *testing.T) {
 		},
 
 		{
-			[]string{"--recursive", "--recursive-needs", "foo-bar", "--no-recursive-needs", "--hidden", "--no-gitignore"},
+			[]string{"--recursive", "--recursive-markers", "foo-bar", "--hidden", "--no-gitignore"},
 			Config{
 				Values:           []string{"values.yaml"},
 				Indent:           4,
 				Output:           "values.schema.json",
 				Draft:            2020,
 				Recursive:        true,
-				RecursiveNeeds:   []string{"foo-bar"},
-				NoRecursiveNeeds: true,
+				RecursiveMarkers: []string{"foo-bar"},
 				Hidden:           true,
 				NoGitIgnore:      true,
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+			},
+		},
+		{
+			[]string{"--recursive-markers="},
+			Config{
+				Values:           []string{"values.yaml"},
+				Indent:           4,
+				Output:           "values.schema.json",
+				Draft:            2020,
+				RecursiveMarkers: []string{},
 				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
@@ -173,68 +183,68 @@ func TestParseFlagsPass(t *testing.T) {
 		{
 			[]string{"--bundle", "--bundle-root", "/foo/bar", "--bundle-without-id"},
 			Config{
-				Values:          []string{"values.yaml"},
-				Indent:          4,
-				Output:          "values.schema.json",
-				Draft:           2020,
-				RecursiveNeeds:  []string{"Chart.yaml"},
-				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				Bundle:          true,
-				BundleRoot:      "/foo/bar",
-				BundleWithoutID: true,
+				Values:           []string{"values.yaml"},
+				Indent:           4,
+				Output:           "values.schema.json",
+				Draft:            2020,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Bundle:           true,
+				BundleRoot:       "/foo/bar",
+				BundleWithoutID:  true,
 			},
 		},
 		{
 			[]string{"--bundle=true", "--bundle-root", "/foo/bar", "--bundle-without-id=true"},
 			Config{
-				Values:          []string{"values.yaml"},
-				Indent:          4,
-				Output:          "values.schema.json",
-				Draft:           2020,
-				RecursiveNeeds:  []string{"Chart.yaml"},
-				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				Bundle:          true,
-				BundleRoot:      "/foo/bar",
-				BundleWithoutID: true,
+				Values:           []string{"values.yaml"},
+				Indent:           4,
+				Output:           "values.schema.json",
+				Draft:            2020,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Bundle:           true,
+				BundleRoot:       "/foo/bar",
+				BundleWithoutID:  true,
 			},
 		},
 		{
 			[]string{"--bundle=false", "--bundle-root", "", "--bundle-without-id=false"},
 			Config{
-				Values:          []string{"values.yaml"},
-				Indent:          4,
-				Output:          "values.schema.json",
-				Draft:           2020,
-				RecursiveNeeds:  []string{"Chart.yaml"},
-				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				Bundle:          false,
-				BundleRoot:      "",
-				BundleWithoutID: false,
+				Values:           []string{"values.yaml"},
+				Indent:           4,
+				Output:           "values.schema.json",
+				Draft:            2020,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Bundle:           false,
+				BundleRoot:       "",
+				BundleWithoutID:  false,
 			},
 		},
 
 		{
 			[]string{"--use-helm-docs"},
 			Config{
-				Values:         []string{"values.yaml"},
-				Indent:         4,
-				Output:         "values.schema.json",
-				Draft:          2020,
-				RecursiveNeeds: []string{"Chart.yaml"},
-				K8sSchemaURL:   "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				UseHelmDocs:    true,
+				Values:           []string{"values.yaml"},
+				Indent:           4,
+				Output:           "values.schema.json",
+				Draft:            2020,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				UseHelmDocs:      true,
 			},
 		},
 		{
 			[]string{"--use-helm-docs=false"},
 			Config{
-				Values:         []string{"values.yaml"},
-				Indent:         4,
-				Output:         "values.schema.json",
-				Draft:          2020,
-				RecursiveNeeds: []string{"Chart.yaml"},
-				K8sSchemaURL:   "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				UseHelmDocs:    false,
+				Values:           []string{"values.yaml"},
+				Indent:           4,
+				Output:           "values.schema.json",
+				Draft:            2020,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				UseHelmDocs:      false,
 			},
 		},
 	}
@@ -297,8 +307,7 @@ output: values.schema.json
 draft: 2020
 indent: 2
 recursive: true
-recursiveNeeds: [fileNeeds]
-noRecursiveNeeds: true
+recursiveMarkers: [fileMarkers]
 hidden: true
 noGitIgnore: true
 bundle: true
@@ -318,8 +327,7 @@ schemaRoot:
 				Draft:            2020,
 				Indent:           2,
 				Recursive:        true,
-				RecursiveNeeds:   []string{"fileNeeds"},
-				NoRecursiveNeeds: true,
+				RecursiveMarkers: []string{"fileMarkers"},
 				Hidden:           true,
 				NoGitIgnore:      true,
 				Bundle:           true,
@@ -341,12 +349,24 @@ schemaRoot:
 			name:   "EmptyConfig",
 			config: `# just a comment`,
 			want: Config{
-				Values:         []string{"values.yaml"},
-				Output:         "values.schema.json",
-				Draft:          2020,
-				Indent:         4,
-				RecursiveNeeds: []string{"Chart.yaml"},
-				K8sSchemaURL:   "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				Values:           []string{"values.yaml"},
+				Output:           "values.schema.json",
+				Draft:            2020,
+				Indent:           4,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+			},
+		},
+		{
+			name:   "EmptyRecursiveMarkers",
+			config: `recursiveMarkers: []`,
+			want: Config{
+				Values:           []string{"values.yaml"},
+				Output:           "values.schema.json",
+				Draft:            2020,
+				Indent:           4,
+				RecursiveMarkers: []string{},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 			},
 		},
 	}
@@ -510,8 +530,7 @@ indent: 4
 noAdditionalProperties: true
 noDefaultGlobal: true
 recursive: true
-recursiveNeeds: [fileNeeds]
-noRecursiveNeeds: true
+recursiveMarkers: [fileMarkers]
 hidden: true
 noGitIgnore: true
 k8sSchemaURL: fileURL
@@ -532,8 +551,7 @@ schemaRoot:
 				"--no-additional-properties=false",
 				"--no-default-global=false",
 				"--recursive=false",
-				"--recursive-needs=flagNeeds",
-				"--no-recursive-needs=false",
+				"--recursive-markers=flagMarkers",
 				"--hidden=false",
 				"--no-gitignore=false",
 				"--k8s-schema-url=flagURL",
@@ -555,8 +573,7 @@ schemaRoot:
 				K8sSchemaVersion:       "flagVersion",
 				UseHelmDocs:            false,
 				Recursive:              false,
-				RecursiveNeeds:         []string{"flagNeeds"},
-				NoRecursiveNeeds:       false,
+				RecursiveMarkers:       []string{"flagMarkers"},
 				Hidden:                 false,
 				NoGitIgnore:            false,
 				SchemaRoot: SchemaRoot{
@@ -579,8 +596,7 @@ indent: 4
 noAdditionalProperties: true
 noDefaultGlobal: true
 recursive: true
-recursiveNeeds: [fileNeeds]
-noRecursiveNeeds: true
+recursiveMarkers: [fileMarkers]
 hidden: true
 noGitIgnore: true
 k8sSchemaURL: fileURL
@@ -604,8 +620,7 @@ schemaRoot:
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
 				Recursive:              true,
-				RecursiveNeeds:         []string{"fileNeeds"},
-				NoRecursiveNeeds:       true,
+				RecursiveMarkers:       []string{"fileMarkers"},
 				Hidden:                 true,
 				NoGitIgnore:            true,
 				UseHelmDocs:            true,
@@ -629,8 +644,7 @@ indent: 4
 noAdditionalProperties: true
 noDefaultGlobal: true
 recursive: true
-recursiveNeeds: [fileNeeds]
-noRecursiveNeeds: true
+recursiveMarkers: [fileMarkers]
 hidden: true
 noGitIgnore: true
 k8sSchemaURL: fileURL
@@ -656,8 +670,7 @@ schemaRoot:
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
 				Recursive:              true,
-				RecursiveNeeds:         []string{"fileNeeds"},
-				NoRecursiveNeeds:       true,
+				RecursiveMarkers:       []string{"fileMarkers"},
 				Hidden:                 true,
 				NoGitIgnore:            true,
 				UseHelmDocs:            true,
@@ -672,6 +685,23 @@ schemaRoot:
 			},
 		},
 		{
+			name: "empty flag clears file markers",
+			file: `
+recursiveMarkers: [fileMarkers]
+`,
+			flags: []string{
+				"--recursive-markers=",
+			},
+			want: &Config{
+				Values:           []string{"values.yaml"},
+				Output:           "values.schema.json",
+				Draft:            2020,
+				Indent:           4,
+				RecursiveMarkers: []string{},
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+			},
+		},
+		{
 			name: "flag overrides empty file",
 			file: "",
 			flags: []string{
@@ -682,8 +712,7 @@ schemaRoot:
 				"--no-additional-properties=false",
 				"--no-default-global=false",
 				"--recursive=true",
-				"--recursive-needs=flagNeeds",
-				"--no-recursive-needs=true",
+				"--recursive-markers=flagMarkers",
 				"--hidden=true",
 				"--no-gitignore=true",
 				"--k8s-schema-url=flagURL",
@@ -704,8 +733,7 @@ schemaRoot:
 				K8sSchemaVersion: "flagVersion",
 				UseHelmDocs:      true,
 				Recursive:        true,
-				RecursiveNeeds:   []string{"flagNeeds"},
-				NoRecursiveNeeds: true,
+				RecursiveMarkers: []string{"flagMarkers"},
 				Hidden:           true,
 				NoGitIgnore:      true,
 				SchemaRoot: SchemaRoot{
@@ -740,8 +768,8 @@ schemaRoot:
 
 func TestConfigClone(t *testing.T) {
 	before := &Config{
-		Values:         []string{"foo"},
-		RecursiveNeeds: []string{"bar"},
+		Values:           []string{"foo"},
+		RecursiveMarkers: []string{"bar"},
 		SchemaRoot: SchemaRoot{
 			AdditionalProperties: boolPtr(true),
 		},
@@ -750,6 +778,6 @@ func TestConfigClone(t *testing.T) {
 	after := before.Clone()
 
 	assert.NotSame(t, &before.Values[0], &after.Values[0], "values")
-	assert.NotSame(t, &before.RecursiveNeeds[0], &after.RecursiveNeeds[0], "recursiveNeeds")
+	assert.NotSame(t, &before.RecursiveMarkers[0], &after.RecursiveMarkers[0], "recursiveMarkers")
 	assert.NotSame(t, before.SchemaRoot.AdditionalProperties, after.SchemaRoot.AdditionalProperties, "schemaRoot.additionalProperties")
 }

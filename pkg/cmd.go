@@ -101,9 +101,8 @@ func NewCmd() *cobra.Command {
 	cmd.Flags().Bool("no-additional-properties", false, "Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf")
 	cmd.Flags().Bool("no-default-global", false, "Disable automatic injection of 'global' property when schema root does not allow it")
 
-	cmd.Flags().BoolP("recursive", "r", false, "Look for chart directories recursively.\nArguments are then glob patterns to find directories that contain one of the '--recursive-needs' files.\nUsing '--recursive' with no arguments implies the glob pattern '**/'")
-	cmd.Flags().StringSlice("recursive-needs", DefaultConfig.RecursiveNeeds, "List of files used to filter the directories found with the glob patterns.")
-	cmd.Flags().Bool("no-recursive-needs", false, "Disables the '--recursive-needs' filter, meaning all directories that match the glob patterns are used.\nOnly applies if '--recursive' is enabled.")
+	cmd.Flags().BoolP("recursive", "r", false, "Look for chart directories recursively.\nArguments are then glob patterns to find directories that contain all of the '--recursive-markers' files.\nUsing '--recursive' with no arguments implies the glob pattern '**/'")
+	cmd.Flags().StringSlice("recursive-markers", DefaultConfig.RecursiveMarkers, "Marker files a directory must contain to be treated as a chart when using '--recursive'.\nSet to empty (--recursive-markers=\"\") to use all directories that match the glob patterns.")
 	cmd.Flags().BoolP("hidden", "H", false, "Include hidden directories (dirs that start with a dot, e.g '.my-hidden-dir/') when using --recursive.")
 	cmd.Flags().Bool("no-gitignore", false, "Disable Git integration when using '--recursive', meaning '.gitignore' files will not be respected.")
 
@@ -274,7 +273,7 @@ var DefaultConfig = Config{
 	Draft:  2020,
 	Indent: 4,
 
-	RecursiveNeeds: []string{"Chart.yaml"},
+	RecursiveMarkers: []string{"Chart.yaml"},
 
 	K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 }
@@ -289,8 +288,7 @@ type Config struct {
 	NoDefaultGlobal        bool     `yaml:"noDefaultGlobal" koanf:"no-default-global"`
 
 	Recursive        bool     `yaml:"recursive" koanf:"recursive"`
-	RecursiveNeeds   []string `yaml:"recursiveNeeds" koanf:"recursive-needs"`
-	NoRecursiveNeeds bool     `yaml:"noRecursiveNeeds" koanf:"no-recursive-needs"`
+	RecursiveMarkers []string `yaml:"recursiveMarkers" koanf:"recursive-markers"`
 	Hidden           bool     `yaml:"hidden" koanf:"hidden"`
 	NoGitIgnore      bool     `yaml:"noGitIgnore" koanf:"no-gitignore"`
 
@@ -309,7 +307,7 @@ type Config struct {
 
 func (c Config) Clone() Config {
 	c.Values = slices.Clone(c.Values)
-	c.RecursiveNeeds = slices.Clone(c.RecursiveNeeds)
+	c.RecursiveMarkers = slices.Clone(c.RecursiveMarkers)
 	c.SchemaRoot = c.SchemaRoot.Clone()
 	return c
 }
