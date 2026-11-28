@@ -1,12 +1,16 @@
 package pkg
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Bundle will use default loader settings to bundle all $ref into $defs
@@ -16,17 +20,48 @@ import (
 //
 // The paths, outputDir & bundleRoot, are only used to change absolute paths
 // into relative paths in a solely cosmetic way.
-func Bundle(ctx context.Context, httpLoader Loader, schema *Schema, outputDir, bundleRoot string, withoutIDs bool) error {
+func Bundle(ctx context.Context, schema *Schema, outputDir, bundleRoot string, withoutIDs bool, k8sSchemaURL, k8sSchemaVersion string, cacheMinDuration time.Duration) error {
 	absOutputDir, err := filepath.Abs(filepath.Dir(filepath.FromSlash(outputDir)))
 	if err != nil {
 		return fmt.Errorf("output %s: get absolute path: %w", outputDir, err)
 	}
-	loader, root, err := NewDefaultLoader(bundleRoot, httpLoader)
+
+	bundleRootAbs, err := filepath.Abs(cmp.Or(filepath.FromSlash(bundleRoot), "."))
 	if err != nil {
-		return err
+		return fmt.Errorf("bundle root %s: get absolute path: %w", bundleRoot, err)
 	}
-	defer root.Close()
+	root, err := os.OpenRoot(bundleRootAbs)
+	if err != nil {
+		return fmt.Errorf("bundle root %s: %w", bundleRoot, err)
+	}
+	defer closeIgnoreError(root)
+
+	loader := k8sAliasLoader{
+		inner:       NewDefaultLoader(http.DefaultClient, (*RootFS)(root), bundleRootAbs, cacheMinDuration),
+		urlTemplate: k8sSchemaURL,
+		version:     k8sSchemaVersion,
+	}
 	return bundleWithLoader(ctx, loader, schema, absOutputDir, withoutIDs)
+}
+
+// k8sAliasLoader wraps a Loader and expands any "$ref: $k8s/..." aliases in
+// each loaded schema. This ensures external schema files that reference k8s
+// schemas via the "$k8s/" alias have those references expanded before bundling.
+type k8sAliasLoader struct {
+	inner       Loader
+	urlTemplate string
+	version     string
+}
+
+func (l k8sAliasLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error) {
+	schema, err := l.inner.Load(ctx, ref)
+	if err != nil || schema == nil {
+		return schema, err
+	}
+	if err := updateRefK8sAlias(schema, l.urlTemplate, l.version); err != nil {
+		return nil, err
+	}
+	return schema, nil
 }
 
 func bundleWithLoader(ctx context.Context, loader Loader, schema *Schema, absOutputDir string, withoutIDs bool) error {

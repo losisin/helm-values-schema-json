@@ -1,0 +1,31 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$ref": "schema/product.json",
+    "type": "object",
+    "properties": {
+        "global": {
+            "description": "Global values shared between all subcharts",
+            "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+            "type": [
+                "object",
+                "null"
+            ]
+        },
+        "resources": {
+            "$ref": "foo.json",
+            "type": "object",
+            "properties": {
+                "limits": {
+                    "type": "object",
+                    "additionalProperties": false
+                },
+                "requests": {
+                    "type": "object",
+                    "additionalProperties": false
+                }
+            },
+            "unevaluatedProperties": false
+        }
+    },
+    "unevaluatedProperties": false
+}

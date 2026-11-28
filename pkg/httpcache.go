@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"encoding/base32"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -47,6 +48,9 @@ func NewHTTPMemoryCache() *HTTPMemoryCache {
 type HTTPMemoryCache struct {
 	Map map[string]CachedResponse
 	Now func() time.Time
+
+	// MinCacheDuration mirrors [HTTPFileCache.MinCacheDuration].
+	MinCacheDuration time.Duration
 }
 
 var _ HTTPCache = &HTTPMemoryCache{}
@@ -64,6 +68,7 @@ func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, body
 		// Response doesn't want to be cached.
 		return CachedResponse{}, nil
 	}
+	maxAge = applyMinCacheDuration(maxAge, h.MinCacheDuration)
 	cached := CachedResponse{
 		Data:     body,
 		CachedAt: h.Now(),
@@ -77,9 +82,15 @@ func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, body
 type HTTPFileCache struct {
 	cacheDirFunc func() string
 	now          func() time.Time
+
+	// MinCacheDuration, when greater than zero, raises a cacheable response's
+	// effective max-age to at least this value. It lets users keep downloaded
+	// schemas cached longer than the short max-age that many schema stores
+	// return. Responses the server marks as uncacheable are still not cached.
+	MinCacheDuration time.Duration
 }
 
-func NewHTTPCache() *HTTPFileCache {
+func NewHTTPCache(minCacheDuration time.Duration) *HTTPFileCache {
 	return &HTTPFileCache{
 		cacheDirFunc: sync.OnceValue(func() string {
 			dir, err := os.UserCacheDir()
@@ -89,32 +100,46 @@ func NewHTTPCache() *HTTPFileCache {
 			}
 			return filepath.Join(dir, "helm-values-schema-json", "httploader")
 		}),
-		now: time.Now,
+		now:              time.Now,
+		MinCacheDuration: minCacheDuration,
 	}
 }
 
 var _ HTTPCache = &HTTPFileCache{}
 
 func (h *HTTPFileCache) LoadCache(req *http.Request) (CachedResponse, error) {
-	path := filepath.Join(h.cacheDirFunc(), urlToCachePath(req.URL)+".cbor.gz")
+	reader, closer, err := openCacheFile(filepath.Join(h.cacheDirFunc(), urlToCachePath(req.URL)))
+	if reader == nil || err != nil {
+		return CachedResponse{}, err
+	}
+	defer closeIgnoreError(closer)
+	defer closeIgnoreError(reader)
 
-	file, err := os.Open(path) // #nosec G304 -- path is known to be safe thanks to [urlToCachePath]
-	if err != nil {
-		return CachedResponse{}, err
-	}
-	defer closeIgnoreError(file)
-	gzipReader, err := gzip.NewReader(file)
-	if err != nil {
-		return CachedResponse{}, err
-	}
-	defer closeIgnoreError(gzipReader)
-	cborDecoder := cbor.NewDecoder(gzipReader)
+	cborDecoder := cbor.NewDecoder(reader)
 	var cached CachedResponse
 	if err := cborDecoder.Decode(&cached); err != nil {
 		return CachedResponse{}, fmt.Errorf("decode cached response: %w", err)
 	}
 	cached.CachedAt = cached.CachedAt.UTC()
 	return cached, nil
+}
+
+func openCacheFile(path string) (io.ReadCloser, io.Closer, error) {
+	file, mainErr := os.Open(path + ".cbor") // #nosec G304 -- path is known to be safe thanks to [urlToCachePath]
+	if mainErr == nil {
+		return file, nil, nil
+	}
+
+	if file, err := os.Open(path + ".cbor.gz"); err == nil { // #nosec G304 -- path is known to be safe thanks to [urlToCachePath]
+		gzipReader, err := gzip.NewReader(file)
+		if err != nil {
+			_ = file.Close()
+			return nil, nil, err
+		}
+		return gzipReader, file, nil
+	}
+
+	return nil, nil, mainErr
 }
 
 func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {
@@ -124,15 +149,16 @@ func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, body [
 		return CachedResponse{}, nil
 	}
 
+	maxAge = applyMinCacheDuration(maxAge, h.MinCacheDuration)
 	cached := CachedResponse{
 		Data:     body,
 		CachedAt: h.now().UTC(),
 		MaxAge:   maxAge,
 		ETag:     resp.Header.Get("ETag"),
 	}
-	path := filepath.Join(h.cacheDirFunc(), urlToCachePath(req.URL)+".cbor.gz")
+	path := filepath.Join(h.cacheDirFunc(), urlToCachePath(req.URL)+".cbor")
 
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return CachedResponse{}, fmt.Errorf("mkdir: %w", err)
 	}
 
@@ -141,9 +167,12 @@ func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, body [
 		return CachedResponse{}, fmt.Errorf("create cache file: %w", err)
 	}
 	defer closeIgnoreError(file)
-	gzipWriter := gzip.NewWriter(file)
-	defer closeIgnoreError(gzipWriter)
-	cborEncoder := cbor.NewEncoder(gzipWriter)
+
+	// We previously used gzip compression, but that got removed.
+	// Clean up old file, only after we know that we can write to the new file
+	_ = os.Remove(path + ".gz")
+
+	cborEncoder := cbor.NewEncoder(file)
 	return cached, cborEncoder.Encode(cached)
 }
 
@@ -163,6 +192,35 @@ func getCacheControlMaxAge(header string) time.Duration {
 		}
 	}
 	return maxAge
+}
+
+// applyMinCacheDuration raises maxAge to minDuration when minDuration is larger.
+// It is only meant to be called for responses that are already cacheable
+// (maxAge > 0); responses the server marked as no-store/no-cache are skipped by
+// the caller and never extended.
+func applyMinCacheDuration(maxAge, minDuration time.Duration) time.Duration {
+	if minDuration > maxAge {
+		return minDuration
+	}
+	return maxAge
+}
+
+// ParseCacheMinDuration parses a --bundle-cache-min value such as "24h" or
+// "30m" into a [time.Duration]. An empty string means "no override" and returns
+// zero. It is the single place that interprets the duration string, so any
+// future support for extended units (1d/1w/1M/1y) only needs to be added here.
+func ParseCacheMinDuration(s string) (time.Duration, error) {
+	if s == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("parse bundle cache min duration %q: %w", s, err)
+	}
+	if d < 0 {
+		return 0, fmt.Errorf("bundle cache min duration %q must not be negative", s)
+	}
+	return d, nil
 }
 
 // urlToCachePath returns a relative path that can be used as a file path

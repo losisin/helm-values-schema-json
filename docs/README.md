@@ -62,10 +62,12 @@ The following annotations are supported:
 * [Validation Keywords for Any Instance Type](#validation-keywords-for-any-instance-type)
     * [Type](#type)
     * [Multiple types](#multiple-types)
+    * [Nullable](#nullable)
     * [Enum](#enum)
     * [ItemEnum](#itemEnum)
     * [Const](#const)
 * [Strings](#strings)
+    * [format](#format)
     * [maxLength](#maxlength)
     * [minLength](#minlength)
     * [pattern](#pattern)
@@ -75,6 +77,10 @@ The following annotations are supported:
     * [minimum](#minimum)
 * [Arrays](#arrays)
     * [item](#item)
+    * [itemFormat](#itemformat)
+    * [itemPattern](#itempattern)
+    * [itemRequired](#itemrequired)
+    * [itemAdditionalProperties](#itemadditionalproperties)
     * [maxItems](#maxitems)
     * [minItems](#minitems)
     * [uniqueItems](#uniqueitems)
@@ -101,6 +107,7 @@ The following annotations are supported:
     * [examples](#examples)
     * [default](#default)
     * [readOnly](#readonly)
+    * [deprecated](#deprecated)
 * [Schema Composition](#schema-composition)
     * [allOf](#allof)
     * [anyOf](#anyof)
@@ -175,6 +182,40 @@ app: &app
 }
 ```
 
+### Nullable
+
+The `nullable` annotation is a shorthand that adds `null` to the value's type, so the value may also be omitted or set to `null`. It is semantically identical to listing `null` in [Multiple types](#multiple-types), but reuses the type inferred from the value instead of repeating it.
+
+```yaml
+# These two are equivalent:
+replicaCount: # @schema type:[integer, null]
+replicaCount: # @schema type: integer; nullable
+```
+
+```json
+"replicaCount": {
+    "type": [
+        "integer",
+        "null"
+    ]
+}
+```
+
+When no explicit `type` is given, `nullable` appends `null` to the type inferred from the YAML value:
+
+```yaml
+nameOverride: "" # @schema nullable
+```
+
+```json
+"nameOverride": {
+    "type": [
+        "string",
+        "null"
+    ]
+}
+```
+
 ### Enum
 
 Array of JSON values. [section 6.1.2](https://json-schema.org/draft/2020-12/json-schema-validation#section-6.1.2)
@@ -233,7 +274,37 @@ nameOverride: foo # @schema const: foo
 }
 ```
 
+Omitting the value (`# @schema const`) reuses the field's own YAML value, so the example above is equivalent to:
+
+```yaml
+nameOverride: foo # @schema const
+```
+
+The same rules as [`default`](#default) apply: `# @schema const:` with a colon
+and no value stays an error, maps and lists are reused whole, `hidden` still
+removes what it removes, and `skipProperties` affects the generated schema
+only.
+
 ## Strings
+
+### format
+
+String naming the format of the value. The specification defines [a set of formats](https://json-schema.org/draft/2020-12/json-schema-validation#section-7.3) (`date-time`, `email`, `hostname`, `uri`, `uuid`, …), and custom formats are allowed too.
+
+With draft 2019-09 and 2020-12, `format` is an annotation by default: validators that don't assert formats, Helm included, accept any string. With draft 7 and earlier, validators check known formats, and Helm rejects values that don't match.
+
+```yaml
+contactEmail: "admin@example.com" # @schema format:email
+```
+
+This will generate the following schema:
+
+```json
+"contactEmail": {
+    "format": "email",
+    "type": "string"
+}
+```
 
 ### maxLength
 
@@ -347,6 +418,84 @@ This will generate following schema:
 ```json
 "imagePullSecrets": {
     "items": {
+        "type": "object"
+    }
+}
+```
+
+### itemFormat
+
+This is a special annotation that applies [format](#format) to string items of an array.
+
+```yaml
+hostnames: [] # @schema item:string; itemFormat:hostname
+```
+
+This will generate the following schema:
+
+```json
+"hostnames": {
+    "items": {
+        "format": "hostname",
+        "type": "string"
+    }
+}
+```
+
+### itemPattern
+
+This is a special annotation that applies [pattern](#pattern) to string items of an array.
+
+```yaml
+hostnames: [] # @schema item:string; itemPattern:^[a-z0-9.-]+$
+```
+
+This will generate the following schema:
+
+```json
+"hostnames": {
+    "items": {
+        "pattern": "^[a-z0-9.-]+$",
+        "type": "string"
+    }
+}
+```
+
+### itemRequired
+
+This is a special annotation that sets required properties on items of an array.
+
+```yaml
+env: [] # @schema item:object; itemRequired:[name, value]
+```
+
+This will generate following schema:
+
+```json
+"env": {
+    "items": {
+        "required": [
+            "name",
+            "value"
+        ],
+        "type": "object"
+    }
+}
+```
+
+### itemAdditionalProperties
+
+This is a special annotation that sets `additionalProperties` on object items
+of an array. It accepts a boolean or a schema object.
+
+```yaml
+env: [] # @schema item:object; itemAdditionalProperties:false
+```
+
+```json
+"env": {
+    "items": {
+        "additionalProperties": false,
         "type": "object"
     }
 }
@@ -844,6 +993,14 @@ result in `$defs`. To enable bundling, use the command-line flags:
 - `--bundle-root /some/path` sets the root directory from which file `$ref` are
   allowed to read files from (default: current working directory)
 
+- `--bundle-cache-min 24h` raises the minimum cache duration for downloaded
+  schemas. Many schema stores return a short `Cache-Control` max-age (5 or 30
+  minutes); this overrides it so cacheable schemas stay cached for at least the
+  given duration. The value uses Go's
+  [duration syntax](https://pkg.go.dev/time#ParseDuration) (e.g. `24h`, `30m`).
+  An empty value (default) follows the server's caching headers, and responses
+  the server marks as uncacheable are still not cached.
+
 - `--bundle-without-id` works as a compatibility mode by disabling usage of
   `$id` and overriding `$ref` with syntax like `"$ref": "#/$defs/schema.json"`
   instead of retaining the original `$ref`. This is helpful for VSCode and
@@ -1002,6 +1159,91 @@ tolerations: [] # @schema default: [{key: foo, operator: Equal, value: bar, effe
 }
 ```
 
+Omitting the value (`# @schema default`) reuses the field's own YAML value:
+
+```yaml
+replicas: 3 # @schema default
+```
+
+```json
+"replicas": {
+    "default": 3,
+    "type": "integer"
+}
+```
+
+Note the missing colon. `# @schema default:` is the explicit form with its value
+left out, and stays an error.
+
+Maps and lists are reused as well, which keeps `nodeSelector: {}` and
+`tolerations: []` working without repeating them in the comment:
+
+```yaml
+nodeSelector: {} # @schema default
+args: # @schema default
+  - --verbose
+```
+
+```json
+"nodeSelector": {
+    "default": {},
+    "type": "object"
+},
+"args": {
+    "default": [
+        "--verbose"
+    ],
+    "type": "array",
+    "items": {
+        "type": "string"
+    }
+}
+```
+
+A property marked [`hidden`](#hidden) is kept out of the reused value too, so
+the shorthand cannot put back what you removed.
+
+`skipProperties` is different: it only drops the properties
+from the generated schema, and the reused value still carries what the YAML
+defines. That is what makes it useful with [`$ref`](#ref): the `$ref` supplies
+the schema, and `default` keeps your chart's own value:
+
+```yaml
+resources: # @schema default
+  limits:
+    cpu: 100m
+  token: s3cr3t # @schema hidden
+podLabels: # @schema skipProperties; default
+  app: nginx
+```
+
+```json
+"resources": {
+    "default": {
+        "limits": {
+            "cpu": "100m"
+        }
+    },
+    "type": "object",
+    "properties": {
+        "limits": {
+            "type": "object",
+            "properties": {
+                "cpu": {
+                    "type": "string"
+                }
+            }
+        }
+    }
+},
+"podLabels": {
+    "default": {
+        "app": "nginx"
+    },
+    "type": "object"
+}
+```
+
 ### readOnly
 
 Boolean. [section 9.4](https://json-schema.org/draft/2020-12/json-schema-validation#section-9.4)
@@ -1027,6 +1269,28 @@ image:
         }
     },
     "type": "object"
+}
+```
+
+### deprecated
+
+Boolean. [section 9.3](https://json-schema.org/draft/2020-12/json-schema-validation#section-9.3)
+
+Marks the instance as deprecated — tooling may surface this to users. The `:true` part of `deprecated:true` is optional.
+
+```yaml
+replicas: 2 # @schema deprecated:true
+scale: 1   # @schema deprecated
+```
+
+```json
+"replicas": {
+    "deprecated": true,
+    "type": "integer"
+},
+"scale": {
+    "deprecated": true,
+    "type": "integer"
 }
 ```
 

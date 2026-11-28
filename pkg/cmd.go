@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,8 +70,7 @@ func NewCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			httpLoader := NewCacheLoader(NewHTTPLoader(http.DefaultClient, NewHTTPCache()))
-			return GenerateForCharts(cmd.Context(), cmd, httpLoader, dirs, cb)
+			return GenerateForCharts(cmd.Context(), dirs, cb)
 		},
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -92,14 +90,15 @@ func NewCmd() *cobra.Command {
 		},
 	}
 	cmd.AddCommand(versionCmd)
+	cmd.AddCommand(newLintCmd())
+	cmd.AddCommand(newBundleCmd())
 
 	cmd.PersistentFlags().String("config", ".schema.yaml", "Config file for setting defaults.")
 
 	cmd.Flags().StringSliceP("values", "f", DefaultConfig.Values, "One or more YAML files as inputs. Use comma-separated list or supply flag multiple times")
 	cmd.Flags().StringP("output", "o", DefaultConfig.Output, "Output file path")
 	cmd.Flags().Int("draft", DefaultConfig.Draft, "Draft version (4, 6, 7, 2019, or 2020)")
-	cmd.Flags().Int("indent", DefaultConfig.Indent, "Indentation spaces (even number)")
-	cmd.Flags().Bool("no-additional-properties", false, "Default additionalProperties to false for all objects in the schema")
+	cmd.Flags().Bool("no-additional-properties", false, "Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf")
 	cmd.Flags().Bool("no-default-global", false, "Disable automatic injection of 'global' property when schema root does not allow it")
 
 	cmd.Flags().BoolP("recursive", "r", false, "Look for chart directories recursively.\nArguments are then glob patterns to find directories that contain one of the '--recursive-needs' files.\nUsing '--recursive' with no arguments implies the glob pattern '**/'")
@@ -109,11 +108,7 @@ func NewCmd() *cobra.Command {
 	cmd.Flags().Bool("no-gitignore", false, "Disable Git integration when using '--recursive', meaning '.gitignore' files will not be respected.")
 
 	cmd.Flags().Bool("bundle", false, "Bundle referenced ($ref) subschemas into a single file inside $defs")
-	cmd.Flags().Bool("bundle-without-id", false, "Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension")
-	cmd.Flags().String("bundle-root", "", "Root directory to allow local referenced files to be loaded from (default current working directory)")
-
-	cmd.Flags().String("k8s-schema-url", DefaultConfig.K8sSchemaURL, "URL template used in $ref: $k8s/... alias")
-	cmd.Flags().String("k8s-schema-version", "", "Version used in the --k8s-schema-url template for $ref: $k8s/... alias")
+	registerSharedFlags(cmd.Flags())
 
 	cmd.Flags().Bool("use-helm-docs", false, "Read description from https://github.com/norwoodj/helm-docs comments")
 
@@ -215,7 +210,9 @@ func (b *ConfigBuilder) LoadFlags(cmd *cobra.Command) error {
 		return fmt.Errorf("load flags: %w", err)
 	}
 
-	if cmd.Flag(schemaRootRefKey).Changed {
+	// The schema-root.ref flag is only registered on the generate command, so it
+	// may be absent on subcommands such as "lint".
+	if f := cmd.Flag(schemaRootRefKey); f != nil && f.Changed {
 		cwd, err := os.Getwd()
 		if err != nil {
 			return fmt.Errorf("resolve current working directory: %w", err)
@@ -300,6 +297,7 @@ type Config struct {
 	Bundle          bool   `yaml:"bundle" koanf:"bundle"`
 	BundleRoot      string `yaml:"bundleRoot" koanf:"bundle-root"`
 	BundleWithoutID bool   `yaml:"bundleWithoutID" koanf:"bundle-without-id"`
+	BundleCacheMin  string `yaml:"bundleCacheMin" koanf:"bundle-cache-min"`
 
 	K8sSchemaURL     string `yaml:"k8sSchemaURL" koanf:"k8s-schema-url"`
 	K8sSchemaVersion string `yaml:"k8sSchemaVersion" koanf:"k8s-schema-version"`

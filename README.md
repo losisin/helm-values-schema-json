@@ -2,7 +2,6 @@
 
 [![ci](https://github.com/losisin/helm-values-schema-json/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/losisin/helm-values-schema-json/actions/workflows/ci.yaml)
 [![codecov](https://codecov.io/gh/losisin/helm-values-schema-json/graph/badge.svg?token=0QQVCFJH84)](https://codecov.io/gh/losisin/helm-values-schema-json)
-[![Go Report Card](https://goreportcard.com/badge/github.com/losisin/helm-values-schema-json)](https://goreportcard.com/report/github.com/losisin/helm-values-schema-json)
 [![Static Badge](https://img.shields.io/badge/licence%20-%20MIT-green)](https://github.com/losisin/helm-values-schema-json/blob/main/LICENSE)
 [![GitHub release (with filter)](https://img.shields.io/github/v/release/losisin/helm-values-schema-json)](https://github.com/losisin/helm-values-schema-json/releases)
 ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/losisin/helm-values-schema-json/total)
@@ -126,6 +125,7 @@ Usage:
 
 Flags:
       --bundle                              Bundle referenced ($ref) subschemas into a single file inside $defs
+      --bundle-cache-min string             Minimum cache duration for downloaded schemas, e.g. 24h or 30m. Raises short server Cache-Control max-age values; empty follows the server
       --bundle-root string                  Root directory to allow local referenced files to be loaded from (default current working directory)
       --bundle-without-id                   Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension
       --config string                       Config file for setting defaults. (default ".schema.yaml")
@@ -134,7 +134,7 @@ Flags:
       --indent int                          Indentation spaces (even number) (default 4)
       --k8s-schema-url string               URL template used in $ref: $k8s/... alias (default "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/")
       --k8s-schema-version string           Version used in the --k8s-schema-url template for $ref: $k8s/... alias
-      --no-additional-properties            Default additionalProperties to false for all objects in the schema
+      --no-additional-properties            Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf
       --no-default-global                   Disable automatic injection of 'global' property when schema root does not allow it
   -o, --output string                       Output file path (default "values.schema.json")
       --schema-root.additional-properties   Allow additional properties
@@ -146,6 +146,85 @@ Flags:
   -f, --values strings                      One or more YAML files as inputs. Use comma-separated list or supply flag multiple times (default [values.yaml])
   -v, --version                             version for helm schema
 ```
+
+### Lint subcommand
+
+Use `helm schema lint` to validate your config file and its input values files
+without generating a schema. It parses the input files using the same parsing as
+schema generation and reports any errors, and warns about unknown fields in the
+config file (`.schema.yaml`):
+
+```bash
+$ helm schema lint
+No issues found
+```
+
+Pass `--strict` to exit with a non-zero code when any warning is reported, which
+is useful in CI:
+
+```bash
+$ helm schema lint --strict
+warning: line 4: field fooBar is not a known config field
+Found 1 warning(s)
+Error: found 1 warning(s) in strict mode
+```
+
+```bash
+$ helm schema lint --help
+Usage:
+  helm schema lint [flags]
+
+Flags:
+  -h, --help     help for lint
+      --strict   Fail with a non-zero exit code when any warning is reported
+
+Global Flags:
+      --config string   Config file for setting defaults. (default ".schema.yaml")
+```
+
+### Bundle subcommand
+
+Use `helm schema bundle` to run only the bundler on an existing JSON schema file
+and print the bundled result to stdout, without generating a new schema from
+values files:
+
+```bash
+$ helm schema bundle values.schema.json
+{
+  ...
+}
+```
+
+This resolves every `$ref` in the file, stores the referenced subschemas inside
+`$defs`, and prints the bundled schema. It is the same bundling that
+`helm schema --bundle` performs while generating a schema, but applied to an
+already-existing schema file.
+
+```bash
+$ helm schema bundle --help
+Usage:
+  helm schema bundle SCHEMA_FILE [flags]
+
+Flags:
+      --bundle-cache-min string     Minimum cache duration for downloaded schemas, e.g. 24h or 30m. Raises short server Cache-Control max-age values; empty follows the server
+      --bundle-root string          Root directory to allow local referenced files to be loaded from (default current working directory)
+      --bundle-without-id           Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension
+  -h, --help                        help for bundle
+      --indent int                  Indentation spaces (even number) (default 4)
+      --k8s-schema-url string       URL template used in $ref: $k8s/... alias (default "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/")
+      --k8s-schema-version string   Version used in the --k8s-schema-url template for $ref: $k8s/... alias
+
+Global Flags:
+      --config string   Config file for setting defaults. (default ".schema.yaml")
+```
+
+> [!NOTE]
+> The `bundle` command does **not** load settings from `.schema.yaml` (or `--config`).
+> It applies only the flags shown above. Config-file fields such as `bundleRoot`,
+> `indent`, and `k8sSchemaVersion` are ignored when bundling an existing schema file —
+> pass the corresponding `--bundle-root`, `--indent`, and `--k8s-schema-version` flags
+> directly instead. The `--config` flag is inherited from the root command but has no
+> effect on `bundle`.
 
 ### Configuration file
 
@@ -166,6 +245,7 @@ output: values.schema.json
 bundle: false
 bundleRoot: ""
 bundleWithoutID: false
+bundleCacheMin: ""
 
 k8sSchemaURL: https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/{{ .K8sSchemaVersion }}/
 k8sSchemaVersion: "v1.33.1"

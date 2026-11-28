@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -93,6 +94,44 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Output: "../testdata/ref-draft2020_output.json",
 			},
 			templateSchemaFile: "../testdata/ref-draft2020.schema.json",
+		},
+
+		{
+			// A $ref node with noAdditionalProperties must be closed with
+			// unevaluatedProperties (not additionalProperties) at draft 2019+, while
+			// nested plain-object nodes still get additionalProperties:false.
+			// https://github.com/losisin/helm-values-schema-json/issues/317
+			name: "ref draft 2020 noAdditionalProperties",
+			config: &Config{
+				Draft:                  2020,
+				Indent:                 4,
+				NoAdditionalProperties: true,
+				Values: []string{
+					"../testdata/ref.yaml",
+				},
+				Output: "../testdata/ref-draft2020-noadditional_output.json",
+			},
+			templateSchemaFile: "../testdata/ref-draft2020-noadditional.schema.json",
+		},
+		{
+			// The schema root carries a $ref too when --schema-root.ref is used, so it
+			// must be closed with unevaluatedProperties for the same reason, and must
+			// still get the injected "global" property.
+			// https://github.com/losisin/helm-values-schema-json/issues/317
+			name: "root ref draft 2020 noAdditionalProperties",
+			config: &Config{
+				Draft:                  2020,
+				Indent:                 4,
+				NoAdditionalProperties: true,
+				Values: []string{
+					"../testdata/ref.yaml",
+				},
+				SchemaRoot: SchemaRoot{
+					Ref: "schema/product.json",
+				},
+				Output: "../testdata/root-ref-draft2020-noadditional_output.json",
+			},
+			templateSchemaFile: "../testdata/root-ref-draft2020-noadditional.schema.json",
 		},
 
 		{
@@ -243,6 +282,32 @@ func TestGenerateJsonSchema(t *testing.T) {
 			templateSchemaFile: "../testdata/bundle/simple-root-ref.schema.json",
 		},
 		{
+			// The whole point of the exercise: --schema-root.ref bundled into $defs, with
+			// noAdditionalProperties. The root is closed with unevaluatedProperties so it
+			// accepts what the $ref contributes, and the bundled $defs entry is left open
+			// so it does not reject the root's own properties. Both are needed for
+			// "helm template" to accept either side's values.
+			// https://github.com/losisin/helm-values-schema-json/issues/317
+			// https://github.com/losisin/helm-values-schema-json/issues/324
+			name: "bundle/root-ref-noAdditionalProperties",
+			config: &Config{
+				Draft:                  2020,
+				Indent:                 4,
+				Bundle:                 true,
+				BundleRoot:             "..",
+				NoAdditionalProperties: true,
+				SchemaRoot: SchemaRoot{
+					// Should be relative to CWD, which is this ./pkg dir
+					Ref: "../testdata/bundle/root-ref-subschema.schema.json",
+				},
+				Values: []string{
+					"../testdata/bundle/root-ref-noadditional.yaml",
+				},
+				Output: "../testdata/bundle/root-ref-noadditional_output.json",
+			},
+			templateSchemaFile: "../testdata/bundle/root-ref-noadditional.schema.json",
+		},
+		{
 			// https://github.com/losisin/helm-values-schema-json/issues/286
 			name: "bundle/root-ref-draft7",
 			config: &Config{
@@ -378,7 +443,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			tt.config.SchemaRoot.RefReferrer = ReferrerDir(cwd)
 
 			ctx := ContextWithLogger(t.Context(), t)
-			err = GenerateJsonSchema(ctx, nil, tt.config)
+			err = GenerateJsonSchema(ctx, tt.config)
 			require.NoError(t, err, "Error from pkg.GenerateJsonSchema")
 
 			generatedBytes, err := os.ReadFile(tt.config.Output)
@@ -484,6 +549,21 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 			expectedErr: errors.New("write output schema:"),
 		},
 		{
+			name: "bundle invalid cache min duration",
+			config: &Config{
+				Draft:          2020,
+				Indent:         4,
+				Bundle:         true,
+				BundleRoot:     "..",
+				BundleCacheMin: "not-a-duration",
+				Values: []string{
+					"../testdata/bundle/simple.yaml",
+				},
+				Output: "../testdata/bundle_output.json",
+			},
+			expectedErr: errors.New("parse bundle cache min duration"),
+		},
+		{
 			name: "bundle invalid root path",
 			config: &Config{
 				Draft:      2020,
@@ -546,6 +626,24 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 			expectedErr: errors.New("/properties/memory: must set k8sSchemaVersion config when using \"$ref: $k8s/...\""),
 		},
 		{
+			// When a local schema file (loaded during bundling) contains $ref: $k8s/...,
+			// the error should be about the missing k8sSchemaVersion, not "no such file or directory".
+			name: "k8s ref alias in external schema loaded during bundling",
+			config: &Config{
+				Draft:            2020,
+				Indent:           4,
+				Bundle:           true,
+				BundleRoot:       "../testdata/bundle",
+				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/{{ .K8sSchemaVersion }}/",
+				K8sSchemaVersion: "",
+				Values: []string{
+					"../testdata/bundle/k8s-alias.yaml",
+				},
+				Output: "../testdata/bundle/k8s-alias_output.json",
+			},
+			expectedErr: errors.New("must set k8sSchemaVersion config when using \"$ref: $k8s/...\""),
+		},
+		{
 			name: "invalid subschema type",
 			config: &Config{
 				Draft:  2020,
@@ -592,7 +690,7 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 			}
 
 			ctx := ContextWithLogger(t.Context(), t)
-			err = GenerateJsonSchema(ctx, nil, tt.config)
+			err = GenerateJsonSchema(ctx, tt.config)
 			assert.Error(t, err)
 			if err != nil {
 				assert.Contains(t, err.Error(), tt.expectedErr.Error())
@@ -605,7 +703,7 @@ func TestGenerateJsonSchema_AbsInputError(t *testing.T) {
 	testutil.MakeGetwdFail(t)
 
 	ctx := ContextWithLogger(t.Context(), t)
-	err := GenerateJsonSchema(ctx, nil, &Config{
+	err := GenerateJsonSchema(ctx, &Config{
 		Values: []string{"foo/bar.yaml"},
 		Draft:  2020,
 		Indent: 4,
@@ -619,7 +717,7 @@ func TestGenerateJsonSchema_AbsOutputError(t *testing.T) {
 	testutil.MakeGetwdFail(t)
 
 	ctx := ContextWithLogger(t.Context(), t)
-	err := GenerateJsonSchema(ctx, nil, &Config{
+	err := GenerateJsonSchema(ctx, &Config{
 		Values: []string{input.Name()}, // unaffected by failing [os.Getwd] because it is an absolute path
 		Output: "foo.json",
 		Draft:  2020,
@@ -683,7 +781,7 @@ func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
 			}
 
 			ctx := ContextWithLogger(t.Context(), t)
-			err := GenerateJsonSchema(ctx, nil, config)
+			err := GenerateJsonSchema(ctx, config)
 			assert.NoError(t, err)
 
 			generatedBytes, err := os.ReadFile(config.Output)
@@ -786,6 +884,34 @@ func TestWriteOutputFile_WriteToFile(t *testing.T) {
 	}()
 }
 
+func TestWriteOutputFile_UnchangedContentIsNotRewritten(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "values.schema.json")
+	content := []byte("some content\n")
+	require.NoError(t, writeOutputFile(nil, path, content))
+
+	before, err := os.Stat(path)
+	require.NoError(t, err)
+
+	// Make sure a rewrite would be observable on filesystems with coarse
+	// modification time resolution.
+	stale := before.ModTime().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(path, stale, stale))
+
+	require.NoError(t, writeOutputFile(nil, path, content))
+
+	after, err := os.Stat(path)
+	require.NoError(t, err)
+	testutil.Equal(t, stale.UnixNano(), after.ModTime().UnixNano())
+
+	// A changed schema must still be written.
+	require.NoError(t, writeOutputFile(nil, path, []byte("other content\n")))
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	testutil.Equal(t, "other content\n", string(got))
+}
+
 func TestWriteOutputFile_WriteToStdout(t *testing.T) {
 	var stdout bytes.Buffer
 	err := writeOutputFile(&stdout, "-", []byte("some stdout content\n"))
@@ -797,6 +923,39 @@ func TestWriteOutputFile_WriteToStdout(t *testing.T) {
 		// Just in case it creates a file
 		_ = os.Remove("-")
 	}()
+}
+
+func TestGenerateJsonSchema_K8sAliasInExternalSchema(t *testing.T) {
+	// When a local schema file referenced from values.yaml contains $ref: $k8s/...,
+	// bundling should expand the alias and load the referenced schema — not fail
+	// with "no such file or directory $k8s/...".
+	//
+	// K8sSchemaURL "." is used so the expanded ref points to the local _definitions.json
+	// stub, avoiding network calls in the test.
+	t.Parallel()
+
+	outputFile := "../testdata/bundle/k8s-alias-success_output.json"
+	t.Cleanup(func() { _ = os.Remove(outputFile) })
+
+	config := &Config{
+		Draft:            2020,
+		Indent:           4,
+		Bundle:           true,
+		BundleWithoutID:  true,
+		BundleRoot:       "../testdata/bundle",
+		K8sSchemaURL:     ".",
+		K8sSchemaVersion: "test",
+		Values:           []string{"../testdata/bundle/k8s-alias.yaml"},
+		Output:           outputFile,
+	}
+
+	ctx := ContextWithLogger(t.Context(), t)
+	require.NoError(t, GenerateJsonSchema(ctx, config))
+
+	out, err := os.ReadFile(outputFile)
+	require.NoError(t, err)
+	assert.NotContains(t, string(out), "$k8s/", "all $k8s/ aliases should be expanded")
+	assert.Contains(t, string(out), "initialDelaySeconds", "stub probe schema should be bundled in output")
 }
 
 func TestWriteOutputFile_WriteToStdoutError(t *testing.T) {

@@ -38,6 +38,12 @@ bundleRoot: "" # @schema default: ""; examples: [./, ../]
 # Flag: --bundle-without-id
 bundleWithoutID: false # @schema default: false
 
+# -- Minimum cache duration for downloaded schemas, e.g. "24h" or "30m".
+# Raises short server Cache-Control max-age values so schemas stay cached
+# longer. An empty string follows the server's caching headers.
+# Flag: --bundle-cache-min
+bundleCacheMin: "" # @schema default: ""; examples: [24h, 30m]
+
 # -- URL template used in "$ref: $k8s/..." alias.
 # Uses Go text templating, where "{{ .K8sSchemaVersion }}" maps to the k8sSchemaVersion config.
 # Flag: --k8s-schema-url
@@ -55,6 +61,10 @@ k8sSchemaVersion: "v1.33.1"
 useHelmDocs: true # @schema default: false
 
 # -- Default additionalProperties to false for all objects in the schema.
+# Objects that also get properties from an in-place applicator ("$ref", "allOf",
+# "anyOf", "oneOf", "if"/"then"/"else", "dependentSchemas") get
+# "unevaluatedProperties" instead on draft 2019-09 and later, because
+# "additionalProperties" cannot see those properties and would reject them.
 # Flag: --no-additional-properties
 noAdditionalProperties: true # @schema default: false
 

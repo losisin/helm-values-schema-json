@@ -89,7 +89,7 @@ type Schema struct {
 	Description           string              `json:"description,omitempty" yaml:"description,omitempty"`
 	Comment               string              `json:"$comment,omitempty" yaml:"$comment,omitempty"`
 	Examples              []any               `json:"examples,omitempty" yaml:"examples,omitempty"`
-	Deprecated            bool                `json:"decrecated,omitempty" yaml:"deprecated,omitempty"`
+	Deprecated            bool                `json:"deprecated,omitempty" yaml:"deprecated,omitempty"`
 	ReadOnly              bool                `json:"readOnly,omitempty" yaml:"readOnly,omitempty"`
 	WriteOnly             bool                `json:"writeOnly,omitempty" yaml:"writeOnly,omitempty"`
 	Default               any                 `json:"default,omitempty" yaml:"default,omitempty"`
@@ -416,11 +416,7 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 		}
 
 	case yaml.ScalarNode:
-		if valNode.Style == yaml.DoubleQuotedStyle || valNode.Style == yaml.SingleQuotedStyle {
-			schema.Type = "string"
-		} else {
-			schema.Type = getYAMLKind(valNode.Value)
-		}
+		schema.Type = getScalarType(valNode.ShortTag())
 	}
 
 	schemaComments, helmDocsComments := getComments(keyNode, valNode, useHelmDocs)
@@ -435,7 +431,7 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 		}
 	}
 
-	if err := processComment(schema, schemaComments); err != nil {
+	if err := processComment(schema, schemaComments, valNode); err != nil {
 		return nil, fmt.Errorf("%s: parse @schema comments: %w", ptr, err)
 	}
 
@@ -466,7 +462,7 @@ func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
 			}
 		}
 		for index, subSchema := range schema.OneOf {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("anyOf").Item(index), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("oneOf").Item(index), subSchema) {
 				return
 			}
 		}

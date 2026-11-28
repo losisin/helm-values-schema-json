@@ -444,7 +444,7 @@ func TestSchemaSetKind_panics(t *testing.T) {
 	}
 }
 
-func TestGetYAMLKind(t *testing.T) {
+func TestGetScalarType(t *testing.T) {
 	tests := []struct {
 		name     string
 		value    string
@@ -491,16 +491,23 @@ func TestGetYAMLKind(t *testing.T) {
 			expected: "string",
 		},
 		{
-			name:     "Empty string",
-			value:    "",
-			expected: "null",
+			name:     "Unknown tag",
+			value:    "!!foo hello",
+			expected: "string",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := getYAMLKind(tt.value)
-			testutil.Equal(t, tt.expected, result)
+			var doc yaml.Node
+			if err := yaml.Unmarshal([]byte(tt.value), &doc); err != nil {
+				t.Fatal(err)
+			}
+			require.Equal(t, yaml.DocumentNode, doc.Kind, "document node kind")
+			require.Len(t, doc.Content, 1, "document content")
+			node := doc.Content[0]
+			require.Equal(t, yaml.ScalarNode, node.Kind, "scalar node kind")
+			require.Equal(t, tt.expected, getScalarType(node.ShortTag()), "scalar node type")
 		})
 	}
 }
@@ -623,6 +630,20 @@ func TestParseNode(t *testing.T) {
 			expectedType: "string",
 		},
 		{
+			name: "parse scalar null node",
+			valNode: &yaml.Node{
+				Kind:  yaml.ScalarNode,
+				Tag:   "!!null",
+				Value: "null",
+			},
+			expectedType: "null",
+		},
+		{
+			name:         "parse scalar string null node",
+			valNode:      yamlutil.String("null"),
+			expectedType: "string",
+		},
+		{
 			name: "parse object node with skipProperties:true",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
@@ -668,6 +689,94 @@ func TestParseNode(t *testing.T) {
 			},
 			expectedReq: nil,
 		},
+		{
+			// The shorthand goes through processComment, which parseNode is
+			// the only caller of, so these cases exercise the real path.
+			name: "parse shorthand default from map value",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.WithLineComment("# @schema default", yamlutil.Map(
+					yamlutil.String("x"),
+					yamlutil.Int(1),
+				)),
+			),
+			expectedType: "object",
+			expectedProps: map[string]*Schema{"key": {
+				Type:       "object",
+				Properties: map[string]*Schema{"x": {Type: "integer"}},
+				Default:    map[string]any{"x": 1},
+			}},
+			expectedReq: nil,
+		},
+		{
+			name: "parse shorthand default from list value",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.WithLineComment("# @schema default", yamlutil.Seq(
+					yamlutil.String("a"),
+					yamlutil.String("b"),
+				)),
+			),
+			expectedType: "object",
+			expectedProps: map[string]*Schema{"key": {
+				Type:    "array",
+				Items:   &Schema{Type: "string"},
+				Default: []any{"a", "b"},
+			}},
+			expectedReq: nil,
+		},
+		{
+			name: "parse shorthand const and default from one comment",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.WithLineComment("# @schema const; default", yamlutil.String("foo")),
+			),
+			expectedType:  "object",
+			expectedProps: map[string]*Schema{"key": {Type: "string", Const: "foo", Default: "foo"}},
+			expectedReq:   nil,
+		},
+		{
+			// A hidden property is left out of the schema, so it must be left
+			// out of the derived default too.
+			name: "parse shorthand default skips hidden property",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.WithLineComment("# @schema default", yamlutil.Map(
+					yamlutil.String("keep"),
+					yamlutil.String("ok"),
+					yamlutil.WithLineComment("# @schema hidden", yamlutil.String("drop")),
+					yamlutil.String("secret-token"),
+				)),
+			),
+			expectedType: "object",
+			expectedProps: map[string]*Schema{"key": {
+				Type:       "object",
+				Properties: map[string]*Schema{"keep": {Type: "string"}},
+				Default:    map[string]any{"keep": "ok"},
+			}},
+			expectedReq: nil,
+		},
+		{
+			// skipProperties drops the properties from the schema but leaves
+			// the value alone, so the derived default still carries them.
+			// Annotation order in the comment must not matter.
+			name: "parse shorthand default keeps the value under skipProperties",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.WithLineComment("# @schema skipProperties; default", yamlutil.Map(
+					yamlutil.String("x"),
+					yamlutil.Int(1),
+				)),
+			),
+			expectedType: "object",
+			expectedProps: map[string]*Schema{"key": {
+				Type:           "object",
+				Properties:     nil,
+				SkipProperties: true,
+				Default:        map[string]any{"x": 1},
+			}},
+			expectedReq: nil,
+		},
 	}
 
 	for _, tt := range tests {
@@ -699,6 +808,24 @@ func TestParseNode_Error(t *testing.T) {
 			),
 			useHelmDocs: true,
 			wantErr:     "/key: parse @schema comments: hidden: invalid boolean",
+		},
+		{
+			// "default:" with a colon but no value is the explicit long form
+			// missing its value, not the shorthand, so it must still error.
+			name: "shorthand default with colon and no value",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.WithLineComment("# @schema default:", yamlutil.String("value")),
+			),
+			wantErr: `/key: parse @schema comments: default: parse object "": missing value`,
+		},
+		{
+			name: "shorthand const with colon and no value",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.WithLineComment("# @schema const:", yamlutil.String("value")),
+			),
+			wantErr: `/key: parse @schema comments: const: parse object "": missing value`,
 		},
 		{
 			name: "helm-docs map",
@@ -895,6 +1022,90 @@ func TestSchemaSubschemas_order(t *testing.T) {
 				testutil.MustEqual(t, "abc", strings.Join(ids, ""))
 			}
 		})
+	}
+}
+
+func TestSchemaSubschemas_pointers(t *testing.T) {
+	// A comprehensive test that verifies Subschema() yields correct pointers
+	// for all supported applicator keywords. This prevents copy-paste bugs
+	// like the one where "oneOf" was yielding "anyOf" pointers.
+	schema := &Schema{
+		AllOf:                 []*Schema{{ID: "allOf-0"}, {ID: "allOf-1"}},
+		AnyOf:                 []*Schema{{ID: "anyOf-0"}, {ID: "anyOf-1"}},
+		OneOf:                 []*Schema{{ID: "oneOf-0"}, {ID: "oneOf-1"}},
+		Not:                   &Schema{ID: "not"},
+		If:                    &Schema{ID: "if"},
+		Then:                  &Schema{ID: "then"},
+		Else:                  &Schema{ID: "else"},
+		ContentSchema:         &Schema{ID: "contentSchema"},
+		Contains:              &Schema{ID: "contains"},
+		PrefixItems:           []*Schema{{ID: "prefixItems-0"}, {ID: "prefixItems-1"}},
+		Items:                 &Schema{ID: "items"},
+		AdditionalItems:       &Schema{ID: "additionalItems"},
+		UnevaluatedItems:      &Schema{ID: "unevaluatedItems"},
+		PropertyNames:         &Schema{ID: "propertyNames"},
+		Properties:            map[string]*Schema{"propA": {ID: "properties-propA"}, "propB": {ID: "properties-propB"}},
+		PatternProperties:     map[string]*Schema{"^[a-z]+$": {ID: "patternProperties-key"}},
+		AdditionalProperties:  &Schema{ID: "additionalProperties"},
+		UnevaluatedProperties: &Schema{ID: "unevaluatedProperties"},
+		DependentSchemas:      map[string]*Schema{"depA": {ID: "dependentSchemas-depA"}},
+		Defs:                  map[string]*Schema{"defA": {ID: "$defs-defA"}},
+		Definitions:           map[string]*Schema{"defB": {ID: "definitions-defB"}},
+	}
+
+	want := map[string]string{
+		"/allOf/0":                    "allOf-0",
+		"/allOf/1":                    "allOf-1",
+		"/anyOf/0":                    "anyOf-0",
+		"/anyOf/1":                    "anyOf-1",
+		"/oneOf/0":                    "oneOf-0",
+		"/oneOf/1":                    "oneOf-1",
+		"/not":                        "not",
+		"/if":                         "if",
+		"/then":                       "then",
+		"/else":                       "else",
+		"/contentSchema":              "contentSchema",
+		"/contains":                   "contains",
+		"/prefixItems/0":              "prefixItems-0",
+		"/prefixItems/1":              "prefixItems-1",
+		"/items":                      "items",
+		"/additionalItems":            "additionalItems",
+		"/unevaluatedItems":           "unevaluatedItems",
+		"/propertyNames":              "propertyNames",
+		"/properties/propA":           "properties-propA",
+		"/properties/propB":           "properties-propB",
+		"/patternProperties/^[a-z]+$": "patternProperties-key",
+		"/additionalProperties":       "additionalProperties",
+		"/unevaluatedProperties":      "unevaluatedProperties",
+		"/dependentSchemas/depA":      "dependentSchemas-depA",
+		"/$defs/defA":                 "$defs-defA",
+		"/definitions/defB":           "definitions-defB",
+	}
+
+	got := map[string]string{}
+	for ptr, s := range schema.Subschemas() {
+		got[ptr.String()] = s.ID
+	}
+
+	if len(got) != len(want) {
+		t.Errorf("got %d pointers, want %d", len(got), len(want))
+	}
+
+	for path, wantID := range want {
+		gotID, ok := got[path]
+		if !ok {
+			t.Errorf("missing pointer %q", path)
+			continue
+		}
+		if gotID != wantID {
+			t.Errorf("pointer %q: got ID %q, want %q", path, gotID, wantID)
+		}
+	}
+
+	for path, gotID := range got {
+		if _, ok := want[path]; !ok {
+			t.Errorf("unexpected pointer %q (ID=%q)", path, gotID)
+		}
 	}
 }
 

@@ -11,12 +11,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 )
 
 // Generate JSON schema for multiple chart directories
-func GenerateForCharts(ctx context.Context, cmd *cobra.Command, httpLoader Loader, dirs []string, cb *ConfigBuilder) error {
+func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder) error {
 	previousWorkingDir, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("get current working directory: %w", err)
@@ -37,7 +36,7 @@ func GenerateForCharts(ctx context.Context, cmd *cobra.Command, httpLoader Loade
 		if err := os.Chdir(dir); err != nil {
 			return fmt.Errorf("chdir into chart %q: %w", dir, err)
 		}
-		if err := GenerateJsonSchema(ctx, httpLoader, nestedConfig); err != nil {
+		if err := GenerateJsonSchema(ctx, nestedConfig); err != nil {
 			return fmt.Errorf("generate schema for %q: %w", dir, err)
 		}
 		if err := os.Chdir(previousWorkingDir); err != nil {
@@ -47,30 +46,43 @@ func GenerateForCharts(ctx context.Context, cmd *cobra.Command, httpLoader Loade
 	return nil
 }
 
-// Generate JSON schema for a single chart directory
-func GenerateJsonSchema(ctx context.Context, httpLoader Loader, config *Config) error {
+// Generate JSON schema
+func GenerateJsonSchema(ctx context.Context, config *Config) error {
+	mergedSchema, err := buildJSONSchema(ctx, config)
+	if err != nil {
+		return err
+	}
+
+	indentString := strings.Repeat(" ", config.Indent)
+	return WriteOutput(ctx, mergedSchema, filepath.FromSlash(config.Output), indentString)
+}
+
+// buildJSONSchema parses and validates the configured input files and returns
+// the merged, JSON-Schema-compliant schema, without writing any output. It is
+// shared by [GenerateJsonSchema] and "helm schema lint" so both run the exact
+// same parsing and validation.
+func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 	// Check if the values flag is set
 	if len(config.Values) == 0 {
-		return errors.New("values flag is required")
+		return nil, errors.New("values flag is required")
 	}
 	if countOccurrencesSlice(config.Values, "-") > 1 {
-		return errors.New("values flag must not contain multiple stdin (\"-f -\")")
+		return nil, errors.New("values flag must not contain multiple stdin (\"-f -\")")
 	}
 
 	// Determine the schema URL based on the draft version
 	schemaURL, err := getSchemaURL(config.Draft)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	// Determine the indentation string based on the number of spaces
+	// Validate the indentation
 	if config.Indent <= 0 {
-		return errors.New("indentation must be a positive number")
+		return nil, errors.New("indentation must be a positive number")
 	}
 	if config.Indent%2 != 0 {
-		return errors.New("indentation must be an even number")
+		return nil, errors.New("indentation must be an even number")
 	}
-	indentString := strings.Repeat(" ", config.Indent)
 
 	// Initialize a Schema to hold the merged YAML data
 	mergedSchema := &Schema{}
@@ -79,7 +91,7 @@ func GenerateJsonSchema(ctx context.Context, httpLoader Loader, config *Config) 
 	for _, filePath := range config.Values {
 		fileReferrer, content, err := readInputFile(os.Stdin, filePath)
 		if err != nil {
-			return fmt.Errorf("read --values=%q: %w", filePath, err)
+			return nil, fmt.Errorf("read --values=%q: %w", filePath, err)
 		}
 
 		// Change Window's CRLF to LF line endings
@@ -88,7 +100,7 @@ func GenerateJsonSchema(ctx context.Context, httpLoader Loader, config *Config) 
 
 		var node yaml.Node
 		if err := yaml.Unmarshal(content, &node); err != nil {
-			return errors.New("error unmarshalling YAML")
+			return nil, errors.New("error unmarshalling YAML")
 		}
 
 		if len(node.Content) == 0 {
@@ -104,7 +116,7 @@ func GenerateJsonSchema(ctx context.Context, httpLoader Loader, config *Config) 
 			valNode := rootNode.Content[i+1]
 			schema, err := parseNode(NewPtr(keyNode.Value), keyNode, valNode, config.UseHelmDocs)
 			if err != nil {
-				return fmt.Errorf("parse schema: %w", err)
+				return nil, fmt.Errorf("parse schema: %w", err)
 			}
 
 			// Exclude hidden nodes
@@ -135,7 +147,7 @@ func GenerateJsonSchema(ctx context.Context, httpLoader Loader, config *Config) 
 
 		// Apply "$ref: $k8s/..." transformation
 		if err := updateRefK8sAlias(tempSchema, config.K8sSchemaURL, config.K8sSchemaVersion); err != nil {
-			return fmt.Errorf("%s: %w", filePath, err)
+			return nil, fmt.Errorf("%s: %w", filePath, err)
 		}
 
 		// Merge with existing data
@@ -144,25 +156,31 @@ func GenerateJsonSchema(ctx context.Context, httpLoader Loader, config *Config) 
 	}
 
 	if config.Bundle {
-		if err := Bundle(ctx, httpLoader, mergedSchema, config.Output, config.BundleRoot, config.BundleWithoutID); err != nil {
-			return err
+		cacheMinDuration, err := ParseCacheMinDuration(config.BundleCacheMin)
+		if err != nil {
+			return nil, err
+		}
+		if err := Bundle(ctx, mergedSchema, config.Output, config.BundleRoot, config.BundleWithoutID, config.K8sSchemaURL, config.K8sSchemaVersion, cacheMinDuration); err != nil {
+			return nil, err
 		}
 	}
 
 	if config.SchemaRoot.AdditionalProperties != nil {
 		mergedSchema.AdditionalProperties = SchemaBool(*config.SchemaRoot.AdditionalProperties)
 	} else if config.NoAdditionalProperties {
-		mergedSchema.AdditionalProperties = SchemaFalse()
+		// The root carries a $ref of its own when --schema-root.ref is used, so it needs
+		// the same applicator-aware treatment as every node below it.
+		setNoAdditionalProperties(mergedSchema, config.Draft)
 	}
 
 	// Ensure merged Schema is JSON Schema compliant
 	if err := ensureCompliant(mergedSchema, config.NoAdditionalProperties, config.NoDefaultGlobal, config.Draft); err != nil {
-		return err
+		return nil, err
 	}
 	mergedSchema.Schema = schemaURL // Include the schema draft version
 	mergedSchema.Type = "object"
 
-	return WriteOutput(ctx, mergedSchema, filepath.FromSlash(config.Output), indentString)
+	return mergedSchema, nil
 }
 
 func readInputFile(stdin io.Reader, filePath string) (Referrer, []byte, error) {
@@ -212,6 +230,7 @@ func WriteOutput(ctx context.Context, mergedSchema *Schema, outputPath, indent s
 	return nil
 }
 
+//gosec:disable G304 -- path is provided by the user, but that's intentional.
 func writeOutputFile(stdout io.Writer, path string, content []byte) error {
 	if path == "-" {
 		if _, err := stdout.Write(content); err != nil {
@@ -220,7 +239,13 @@ func writeOutputFile(stdout io.Writer, path string, content []byte) error {
 		return nil
 	}
 
-	if err := os.WriteFile(path, content, 0600); err != nil {
+	// Don't touch the file if its content is already up to date, so that
+	// modification times stay stable for tooling that watches the file.
+	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, content) {
+		return nil
+	}
+
+	if err := os.WriteFile(path, content, 0o600); err != nil {
 		return fmt.Errorf("write output schema: %w", err)
 	}
 	return nil
