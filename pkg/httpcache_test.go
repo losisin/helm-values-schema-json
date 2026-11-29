@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -315,7 +316,7 @@ func TestSaveCache_Error(t *testing.T) {
 				http.CanonicalHeaderKey("ETag"):          []string{"myETag"},
 			},
 		}, nil)
-		assert.ErrorContains(t, err, "mkdir:")
+		assert.ErrorContains(t, err, "create cache file: mkdir ")
 	})
 
 	t.Run("create file", func(t *testing.T) {
@@ -406,6 +407,72 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestWriteCBORAtomic(t *testing.T) {
+	dir := t.TempDir()
+
+	content := struct {
+		Foo string `cbor:"foo"`
+		Bar uint64 `cbor:"bar"`
+	}{
+		Foo: "hello",
+		Bar: 1337,
+	}
+
+	path := filepath.Join(dir, "my-file.cbor")
+	require.NoError(t, writeCBORAtomic(path, content))
+	require.FileExists(t, path)
+
+	dirEntries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, dirEntries, 1)
+
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	var got map[string]any
+	require.NoError(t, cbor.Unmarshal(b, &got))
+
+	want := map[string]any{
+		"foo": "hello",
+		"bar": uint64(1337),
+	}
+	testutil.Equal(t, want, got)
+}
+
+func TestWriteCBORAtomic_CleanupOnEncodeError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "my-file.cbor")
+
+	require.Error(t, writeCBORAtomic(path, func() {}))
+
+	require.NoFileExists(t, path)
+	dirEntries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, dirEntries, "should have been cleaned up")
+}
+
+func TestWriteCBORAtomic_CleanupOnRenameError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "my-file.cbor")
+
+	// there's a dir where we want to rename a file to
+	require.NoError(t, os.Mkdir(path, 0o755))
+
+	require.Error(t, writeCBORAtomic(path, "some content"))
+
+	dirEntries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Len(t, dirEntries, 1, "should only be the dir entry")
+	assert.Equal(t, "my-file.cbor", dirEntries[0].Name())
+	assert.True(t, dirEntries[0].IsDir(), "should be the original dir we created")
+}
+
+func TestWriteCBORAtomic_Error(t *testing.T) {
+	dir := t.TempDir()
+	err := writeCBORAtomic(filepath.Join(dir, "bad\000name.cbor"), "some content")
+	require.ErrorIs(t, err, syscall.EINVAL)
 }
 
 func TestApplyMinCacheDuration(t *testing.T) {

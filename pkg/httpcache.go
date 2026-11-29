@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"compress/gzip"
 	"encoding/base32"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -158,22 +159,44 @@ func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, body [
 	}
 	path := filepath.Join(h.cacheDirFunc(), urlToCachePath(req.URL)+".cbor")
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return CachedResponse{}, fmt.Errorf("mkdir: %w", err)
-	}
-
-	file, err := os.Create(path) // #nosec G304 -- path is known to be safe thanks to [urlToCachePath]
-	if err != nil {
+	if err := writeCBORAtomic(path, cached); err != nil {
 		return CachedResponse{}, fmt.Errorf("create cache file: %w", err)
 	}
-	defer closeIgnoreError(file)
 
 	// We previously used gzip compression, but that got removed.
 	// Clean up old file, only after we know that we can write to the new file
 	_ = os.Remove(path + ".gz")
+	return cached, nil
+}
+
+func writeCBORAtomic(path string, content any) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmpPath, err := writeCBORTemp(path, content)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return errors.Join(err, os.Remove(tmpPath))
+	}
+	return nil
+}
+
+func writeCBORTemp(originalPath string, content any) (string, error) {
+	file, err := os.CreateTemp(filepath.Dir(originalPath), filepath.Base(originalPath)+"-*.tmp")
+	if err != nil {
+		return "", err
+	}
 
 	cborEncoder := cbor.NewEncoder(file)
-	return cached, cborEncoder.Encode(cached)
+	encodeErr := cborEncoder.Encode(content)
+	closeErr := file.Close()
+
+	if encodeErr != nil || closeErr != nil {
+		return "", errors.Join(encodeErr, closeErr, os.Remove(file.Name()))
+	}
+	return file.Name(), nil
 }
 
 func getCacheControlMaxAge(header string) time.Duration {
