@@ -131,6 +131,31 @@ func TestFindCharts(t *testing.T) {
 			want: []string{"charts/.hidden"},
 		},
 		{
+			name: "version control dirs are skipped, even with hidden dirs",
+			fsys: fstest.MapFS{
+				"a/Chart.yaml":          {},
+				".git/Chart.yaml":       {},
+				".git/sub/Chart.yaml":   {},
+				".jj/Chart.yaml":        {},
+				".my-hidden/Chart.yaml": {},
+			},
+			args: []string{"."},
+			opts: ParseArgsOptions{Hidden: true},
+			want: []string{".my-hidden", "a"},
+		},
+		{
+			// highly unlikely, but a user could still use ".git" if they
+			// mention it explicitly: "helm schema -r .git"
+			// which this test case checks for
+			name: "version control dir as arg",
+			fsys: fstest.MapFS{
+				".git/Chart.yaml":     {},
+				".git/sub/Chart.yaml": {},
+			},
+			args: []string{".git"},
+			want: []string{".git", ".git/sub"},
+		},
+		{
 			name: "exclude by name skips everything inside",
 			args: []string{"charts"},
 			opts: ParseArgsOptions{Exclude: []string{"tmp-1"}},

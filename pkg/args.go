@@ -17,7 +17,7 @@ import (
 func registerParseArgsFlags(fs *pflag.FlagSet, opts *ParseArgsOptions) {
 	fs.BoolVarP(&opts.Recursive, "recursive", "r", false, "Look for chart directories recursively inside the current or provided directories,\ni.e directories that contain all of the '--recursive-markers' files.")
 	fs.StringSliceVar(&opts.RecursiveMarkers, "recursive-markers", []string{"Chart.yaml"}, "Files that '--recursive' searches for when picking directories.\nSet to empty (--recursive-markers=\"\") to use all nested directories.")
-	fs.BoolVarP(&opts.Hidden, "hidden", "H", false, "Include hidden directories (dirs that start with a dot, e.g '.my-hidden-dir/' or '.git') when using '--recursive'.")
+	fs.BoolVarP(&opts.Hidden, "hidden", "H", false, "Include hidden directories (dirs that start with a dot, e.g '.my-hidden-dir/') when using '--recursive'.\nVersion control directories like '.git' are always skipped.")
 	fs.StringSliceVar(&opts.Exclude, "exclude", nil, "Directory names to skip when using '--recursive', e.g '--exclude=node_modules,vendor'.\nSupports wildcards like 'tmp-*', which are matched against the directory name only.")
 }
 
@@ -104,8 +104,16 @@ func isDir(fsys fs.FS, p string, d fs.DirEntry) bool {
 	return d.IsDir()
 }
 
+// vcsDirs are directories of version control systems, which are always
+// skipped when looking for charts, even when including hidden directories,
+// as they can be large and won't contain the user's charts.
+var vcsDirs = []string{".bzr", ".git", ".hg", ".jj", ".svn", "_darcs"}
+
 // isExcluded reports whether a directory should be skipped, based on its name.
 func (opts ParseArgsOptions) isExcluded(name string) bool {
+	if slices.Contains(vcsDirs, name) {
+		return true
+	}
 	if !opts.Hidden && strings.HasPrefix(name, ".") {
 		return true
 	}
