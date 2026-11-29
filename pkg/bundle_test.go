@@ -3,7 +3,10 @@ package pkg
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
 	"testing"
 
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
@@ -30,6 +33,52 @@ func TestBundleWithLoader_RemoveIDsError(t *testing.T) {
 	ctx := ContextWithLogger(t.Context(), t)
 	err := bundleWithLoader(ctx, loader, schema, absOutputDir, withoutIDs)
 	assert.ErrorContains(t, err, "remove bundled $id: /$ref: no $defs found that matches $ref=\"foo.json\"")
+}
+
+// Regression test for when relative $refs inside cached remote schemas
+// were resolved as local files, instead of relative to the schema's URL.
+func TestBundleWithLoader_RelativeRefInCachedHTTPSchema(t *testing.T) {
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requests = append(requests, req.URL.Path)
+		w.Header().Set("Cache-Control", "max-age=300")
+		w.Header().Set("Content-Type", "application/json")
+		switch req.URL.Path {
+		case "/v1/deployment.json":
+			_, _ = w.Write([]byte(`{"$ref": "_definitions.json#/definitions/Deployment"}`))
+		case "/v1/_definitions.json":
+			_, _ = w.Write([]byte(`{"definitions": {"Deployment": {"type": "object"}}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	dir := testutil.CreateTempDir(t, "schema-bundle-*")
+	root, err := os.OpenRoot(dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, root.Close()) })
+
+	// Shared between runs, same as the file cache is shared between CLI invocations
+	httpCache := NewHTTPMemoryCache()
+
+	for _, run := range []string{"first run", "second run, using cache"} {
+		httpLoader := NewHTTPLoader(server.Client(), httpCache)
+		loader := NewCacheLoader(URLSchemeLoader{
+			"http": httpLoader,
+			"":     NewFileLoader((*RootFS)(root), dir),
+		})
+		schema := &Schema{Properties: map[string]*Schema{
+			"deploy": {Ref: server.URL + "/v1/deployment.json"},
+		}}
+
+		ctx := ContextWithLogger(t.Context(), t)
+		require.NoError(t, bundleWithLoader(ctx, loader, schema, dir, false), run)
+		assert.Len(t, schema.Defs, 2, run)
+	}
+
+	// The second run must have used the cache
+	testutil.Equal(t, []string{"/v1/deployment.json", "/v1/_definitions.json"}, requests, "requests")
 }
 
 func TestRefRelativeToNearestID(t *testing.T) {
