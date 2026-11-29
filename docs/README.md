@@ -991,7 +991,8 @@ result in `$defs`. To enable bundling, use the command-line flags:
 - `--bundle` enables bundling (default: `false`)
 
 - `--bundle-root /some/path` sets the root directory from which file `$ref` are
-  allowed to read files from (default: current working directory)
+  allowed to read files from (default: current working directory, or the chart
+  directory when passing chart directories as arguments)
 
 - `--bundle-cache-min 24h` raises the minimum cache duration for downloaded
   schemas. Many schema stores return a short `Cache-Control` max-age (5 or 30
