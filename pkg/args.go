@@ -1,6 +1,7 @@
 package pkg
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -41,12 +42,37 @@ func ParseArgs(args []string, opts ParseArgsOptions) ([]string, error) {
 	if len(args) == 0 {
 		args = []string{"."}
 	}
+	for _, dir := range args {
+		if err := assertIsDir(dir); err != nil {
+			return nil, err
+		}
+	}
 	if !opts.Recursive {
 		return args, nil
 	}
 	// Intentionally not using [os.Root], as the arguments come from the user,
 	// and are allowed to point anywhere, e.g "../charts" or "/abs/path".
 	return findCharts(os.DirFS, args, opts)
+}
+
+func assertIsDir(dir string) error {
+	info, err := os.Stat(dir)
+	if err != nil {
+		// Unwrap the [fs.PathError], as it repeats the path in the message
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+			err = pathErr.Err
+		}
+		return fmt.Errorf("directory %q: %w", dir, err)
+	}
+	if info.IsDir() {
+		return nil
+	}
+	switch strings.ToLower(filepath.Ext(dir)) {
+	case ".yaml", ".yml":
+		return fmt.Errorf("%q is not a directory (did you mean %q?)", dir, "--values "+dir)
+	default:
+		return fmt.Errorf("%q is not a directory", dir)
+	}
 }
 
 // findCharts looks for chart directories recursively inside the given directories.

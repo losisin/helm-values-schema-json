@@ -2,6 +2,7 @@ package pkg
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -58,8 +59,8 @@ func TestParseArgs_NotRecursive(t *testing.T) {
 		},
 		{
 			name: "args are used as-is",
-			args: []string{"charts/a", "does-not-exist"},
-			want: []string{"charts/a", "does-not-exist"},
+			args: []string{"../testdata/helm-docs", "./"},
+			want: []string{"../testdata/helm-docs", "./"},
 		},
 	}
 
@@ -68,6 +69,45 @@ func TestParseArgs_NotRecursive(t *testing.T) {
 			got, err := ParseArgs(tt.args, ParseArgsOptions{})
 			require.NoError(t, err)
 			testutil.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestAssertIsDir(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-check-dir-*")
+	for _, name := range []string{"values.yaml", "values.YML", "Chart.lock"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
+	}
+
+	t.Run("dir", func(t *testing.T) {
+		require.NoError(t, assertIsDir(dir))
+	})
+
+	t.Run("does not exist", func(t *testing.T) {
+		p := filepath.Join(dir, "does-not-exist")
+		err := assertIsDir(p)
+		require.ErrorIs(t, err, fs.ErrNotExist)
+		require.ErrorContains(t, err, fmt.Sprintf("directory %q: ", p))
+		require.NotContains(t, err.Error(), "stat ", "path should not be repeated")
+	})
+
+	tests := []struct {
+		name     string
+		file     string
+		wantHint bool
+	}{
+		{name: "yaml file", file: "values.yaml", wantHint: true},
+		{name: "yml file with uppercase", file: "values.YML", wantHint: true},
+		{name: "other file", file: "Chart.lock", wantHint: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := filepath.Join(dir, tt.file)
+			want := fmt.Sprintf("%q is not a directory", p)
+			if tt.wantHint {
+				want += fmt.Sprintf(" (did you mean \"--values %s\"?)", p)
+			}
+			require.EqualError(t, assertIsDir(p), want)
 		})
 	}
 }

@@ -38,7 +38,12 @@ func TestExecute(t *testing.T) {
 		{
 			name:    "fail finding charts",
 			args:    []string{"--recursive", "non-existing-dir"},
-			wantErr: "find charts in \"non-existing-dir\": ",
+			wantErr: `directory "non-existing-dir": `,
+		},
+		{
+			name:    "values file as arg",
+			args:    []string{"../testdata/basic.yaml"},
+			wantErr: `"../testdata/basic.yaml" is not a directory (did you mean "--values ../testdata/basic.yaml"?)`,
 		},
 		{
 			name:    "fail stdin with recursive",
