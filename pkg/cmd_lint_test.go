@@ -3,6 +3,7 @@ package pkg
 import (
 	"bytes"
 	"context"
+	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -144,7 +145,8 @@ func TestLintCmd(t *testing.T) {
 			cmd.SetOut(&buf)
 			cmd.SetErr(&buf)
 			cmd.SetArgs(tt.args)
-			err := cmd.Execute()
+			ctx := ContextWithLogger(t.Context(), NewLogger(io.Discard))
+			err := cmd.ExecuteContext(ctx)
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
 				return
