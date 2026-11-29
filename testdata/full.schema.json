@@ -126,6 +126,7 @@
             "properties": {
                 "pullPolicy": {
                     "deprecated": true,
+                    "deprecationMessage": "Deprecated",
                     "type": "string"
                 },
                 "repository": {
