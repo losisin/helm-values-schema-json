@@ -354,7 +354,7 @@ schemaRoot:
 					Ref:                  "schema/product.json",
 					RefReferrer:          ReferrerDir(filepath.Dir(tmpFile.Name())),
 					Description:          "Schema for Helm values",
-					AdditionalProperties: boolPtr(true),
+					AdditionalProperties: new(true),
 				},
 			},
 		},
@@ -596,7 +596,7 @@ schemaRoot:
 					RefReferrer:          ReferrerDir(cwd),
 					Title:                "flagTitle",
 					Description:          "flagDescription",
-					AdditionalProperties: boolPtr(false),
+					AdditionalProperties: new(false),
 				},
 			},
 		},
@@ -640,7 +640,7 @@ schemaRoot:
 					RefReferrer:          ReferrerDir(filepath.Dir(tmpFile.Name())),
 					Title:                "fileTitle",
 					Description:          "fileDescription",
-					AdditionalProperties: boolPtr(true),
+					AdditionalProperties: new(true),
 				},
 			},
 		},
@@ -686,7 +686,7 @@ schemaRoot:
 					RefReferrer:          ReferrerDir(filepath.Dir(tmpFile.Name())),
 					Title:                "fileTitle",
 					Description:          "fileDescription",
-					AdditionalProperties: boolPtr(true),
+					AdditionalProperties: new(true),
 				},
 			},
 		},
@@ -727,7 +727,7 @@ schemaRoot:
 					RefReferrer:          ReferrerDir(cwd),
 					Title:                "flagTitle",
 					Description:          "flagDescription",
-					AdditionalProperties: boolPtr(false),
+					AdditionalProperties: new(false),
 				},
 			},
 		},
@@ -755,7 +755,7 @@ func TestConfigClone(t *testing.T) {
 	before := &Config{
 		Values: []string{"foo"},
 		SchemaRoot: SchemaRoot{
-			AdditionalProperties: boolPtr(true),
+			AdditionalProperties: new(true),
 		},
 	}
 

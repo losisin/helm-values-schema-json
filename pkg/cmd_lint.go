@@ -125,8 +125,7 @@ func lintConfigUnknownFields(configPath string) ([]string, error) {
 		// KnownFields(true) reports both unknown fields and type mismatches as a
 		// *yaml.TypeError. Only unknown fields are lint warnings; a type mismatch
 		// means the config is invalid, so surface it as a hard error.
-		var typeErr *yaml.TypeError
-		if errors.As(err, &typeErr) {
+		if typeErr, ok := errors.AsType[*yaml.TypeError](err); ok {
 			var warnings, invalid []string
 			for _, msg := range typeErr.Errors {
 				if cleaned, ok := unknownFieldWarning(msg); ok {
@@ -153,8 +152,8 @@ func lintConfigUnknownFields(configPath string) ([]string, error) {
 // This is coupled to the go.yaml.in/yaml/v3 error wording; TestCleanUnknownFieldMessage
 // guards the phrasing so a library bump surfaces as a test failure.
 func unknownFieldWarning(msg string) (string, bool) {
-	if idx := strings.Index(msg, " not found in type "); idx != -1 {
-		return msg[:idx] + " is not a known config field", true
+	if before, _, ok := strings.Cut(msg, " not found in type "); ok {
+		return before + " is not a known config field", true
 	}
 	return msg, false
 }

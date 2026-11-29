@@ -469,9 +469,9 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema multipleOf:2; minimum:1; maximum:10",
 			wantSchema: &Schema{
-				MultipleOf: float64Ptr(2),
-				Minimum:    float64Ptr(1),
-				Maximum:    float64Ptr(10),
+				MultipleOf: new(float64(2)),
+				Minimum:    new(float64(1)),
+				Maximum:    new(float64(10)),
 			},
 		},
 		{
@@ -479,9 +479,9 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema multipleOf:2.5; minimum:1.5; maximum:10.5",
 			wantSchema: &Schema{
-				MultipleOf: float64Ptr(2.5),
-				Minimum:    float64Ptr(1.5),
-				Maximum:    float64Ptr(10.5),
+				MultipleOf: new(2.5),
+				Minimum:    new(1.5),
+				Maximum:    new(10.5),
 			},
 		},
 		{
@@ -500,12 +500,12 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema minLength:1; maxLength:2; minItems:3; maxItems:4; minProperties:5; maxProperties:6",
 			wantSchema: &Schema{
-				MinLength:     uint64Ptr(1),
-				MaxLength:     uint64Ptr(2),
-				MinItems:      uint64Ptr(3),
-				MaxItems:      uint64Ptr(4),
-				MinProperties: uint64Ptr(5),
-				MaxProperties: uint64Ptr(6),
+				MinLength:     new(uint64(1)),
+				MaxLength:     new(uint64(2)),
+				MinItems:      new(uint64(3)),
+				MaxItems:      new(uint64(4)),
+				MinProperties: new(uint64(5)),
+				MaxProperties: new(uint64(6)),
 			},
 		},
 		{
@@ -526,7 +526,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set string",
 			schema:     &Schema{},
 			comment:    "# @schema pattern:^abv$;minLength:2;maxLength:10",
-			wantSchema: &Schema{Pattern: "^abv$", MinLength: uint64Ptr(2), MaxLength: uint64Ptr(10)},
+			wantSchema: &Schema{Pattern: "^abv$", MinLength: new(uint64(2)), MaxLength: new(uint64(10))},
 		},
 		{
 			name:       "Set string format",
@@ -538,7 +538,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set array",
 			schema:     &Schema{},
 			comment:    "# @schema minItems:1;maxItems:10;uniqueItems:true;item:object;itemProperties:{\"key\": {\"type\": \"string\"}}",
-			wantSchema: &Schema{MinItems: uint64Ptr(1), MaxItems: uint64Ptr(10), UniqueItems: true, Items: &Schema{Type: "object", Properties: map[string]*Schema{"key": {Type: "string"}}}},
+			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: "object", Properties: map[string]*Schema{"key": {Type: "string"}}}},
 		},
 		{
 			name:       "Set array only item enum",
@@ -592,13 +592,13 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set array item type and enum",
 			schema:     &Schema{},
 			comment:    "# @schema minItems:1;maxItems:10;uniqueItems:true;item:string;itemEnum:[\"one\",\"two\"]",
-			wantSchema: &Schema{MinItems: uint64Ptr(1), MaxItems: uint64Ptr(10), UniqueItems: true, Items: &Schema{Type: "string", Enum: []any{"one", "two"}}},
+			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: "string", Enum: []any{"one", "two"}}},
 		},
 		{
 			name:       "Set object",
 			schema:     &Schema{},
 			comment:    "# @schema minProperties:1;maxProperties:10;additionalProperties:false;$id:https://example.com/schema;$ref:schema/product.json",
-			wantSchema: &Schema{MinProperties: uint64Ptr(1), MaxProperties: uint64Ptr(10), AdditionalProperties: SchemaFalse(), ID: "https://example.com/schema", Ref: "schema/product.json"},
+			wantSchema: &Schema{MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), AdditionalProperties: SchemaFalse(), ID: "https://example.com/schema", Ref: "schema/product.json"},
 		},
 		{
 			name:       "Set additionalProperties object",
@@ -1087,7 +1087,7 @@ func TestProcessObjectComment(t *testing.T) {
 
 	t.Run("overrides instead of merges", func(t *testing.T) {
 		schema := &Schema{
-			Minimum: float64Ptr(123),
+			Minimum: new(float64(123)),
 		}
 		err := processObjectComment(&schema, "{\"type\": \"string\"}")
 		require.NoError(t, err)
@@ -1167,7 +1167,7 @@ func TestProcessUint64PtrComment(t *testing.T) {
 		{name: "empty", comment: "", wantErr: "invalid integer \"\": invalid syntax"},
 		{name: "only spacing", comment: "  \t ", wantErr: "invalid integer \"\": invalid syntax"},
 		{name: "null", comment: "null", want: nil},
-		{name: "integer", comment: "123", want: uint64Ptr(123)},
+		{name: "integer", comment: "123", want: new(uint64(123))},
 		{name: "negative integer", comment: "-123", wantErr: "invalid integer \"-123\": negative values not allowed"},
 		{name: "float", comment: "1.23", wantErr: "invalid integer \"1.23\": invalid syntax"},
 		{name: "hex", comment: "0x123", wantErr: "invalid integer \"0x123\": invalid syntax"},
@@ -1180,7 +1180,7 @@ func TestProcessUint64PtrComment(t *testing.T) {
 				value *uint64
 			}{
 				{name: "overriding nil", value: nil},
-				{name: "overriding value", value: uint64Ptr(123)},
+				{name: "overriding value", value: new(uint64(123))},
 			}
 
 			for _, startVal := range startValues {
