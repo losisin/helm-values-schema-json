@@ -382,7 +382,7 @@ type SchemaRoot struct {
 
 func (s SchemaRoot) Clone() SchemaRoot {
 	if s.AdditionalProperties != nil {
-		s.AdditionalProperties = boolPtr(*s.AdditionalProperties)
+		s.AdditionalProperties = new(*s.AdditionalProperties)
 	}
 	return s
 }
