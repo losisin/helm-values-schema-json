@@ -35,6 +35,7 @@ func mergeSchemas(dest, src *Schema) *Schema {
 		dest.Examples = src.Examples
 	}
 	dest.Deprecated = dest.Deprecated || src.Deprecated
+	dest.DeprecationMessage = cmp.Or(src.DeprecationMessage, dest.DeprecationMessage)
 	dest.ReadOnly = dest.ReadOnly || src.ReadOnly
 	dest.WriteOnly = dest.WriteOnly || src.WriteOnly
 	if src.Default != nil {
