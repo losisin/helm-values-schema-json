@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,6 +34,21 @@ func TestExecute(t *testing.T) {
 			name:    "fail execution",
 			args:    []string{"--values=/non/existing/file.yaml"},
 			wantErr: "error reading YAML file(s)",
+		},
+		{
+			name:    "fail finding charts",
+			args:    []string{"--recursive", "non-existing-dir"},
+			wantErr: `directory "non-existing-dir": `,
+		},
+		{
+			name:    "values file as arg",
+			args:    []string{"../testdata/basic.yaml"},
+			wantErr: `"../testdata/basic.yaml" is not a directory (did you mean "--values ../testdata/basic.yaml"?)`,
+		},
+		{
+			name:    "fail stdin with recursive",
+			args:    []string{"--recursive", "--values=-", "../testdata/helm-docs"},
+			wantErr: `reading values from stdin (--values="-") is not supported when targeting multiple charts or using --recursive`,
 		},
 		{
 			name:    "version flag",
@@ -84,6 +100,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2020,
 				Indent:       4,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 		{
@@ -94,6 +112,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2020,
 				Indent:       4,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 
@@ -105,6 +125,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2020,
 				Indent:       2,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 
@@ -116,6 +138,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2019,
 				Indent:       2,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 
@@ -127,6 +151,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2019,
 				Indent:       4,
 				K8sSchemaURL: "foobar",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 
@@ -138,6 +164,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2020,
 				Indent:       4,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 				SchemaRoot: SchemaRoot{
 					ID:          "http://example.com/schema",
 					Ref:         "schema/product.json",
@@ -156,6 +184,7 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:          "values.schema.json",
 				Draft:           2020,
 				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:         ".",
 				Bundle:          true,
 				BundleRoot:      "/foo/bar",
 				BundleWithoutID: true,
@@ -169,6 +198,7 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:          "values.schema.json",
 				Draft:           2020,
 				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:         ".",
 				Bundle:          true,
 				BundleRoot:      "/foo/bar",
 				BundleWithoutID: true,
@@ -182,8 +212,9 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:          "values.schema.json",
 				Draft:           2020,
 				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:         ".",
 				Bundle:          false,
-				BundleRoot:      "",
+				BundleRoot:      ".",
 				BundleWithoutID: false,
 			},
 		},
@@ -196,6 +227,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:       "values.schema.json",
 				Draft:        2020,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 				UseHelmDocs:  true,
 			},
 		},
@@ -207,6 +240,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:       "values.schema.json",
 				Draft:        2020,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 				UseHelmDocs:  false,
 			},
 		},
@@ -216,7 +251,11 @@ func TestParseFlagsPass(t *testing.T) {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			cmd := NewCmd()
 			require.NoError(t, cmd.ParseFlags(tt.args))
-			conf, err := LoadConfig(cmd)
+
+			cb, err := NewConfigBuilder(cmd)
+			require.NoError(t, err)
+
+			conf, err := cb.Build(".")
 			assert.NoError(t, err)
 			testutil.Equal(t, &tt.conf, conf, "conf")
 		})
@@ -235,6 +274,8 @@ func TestParseFlagsFail(t *testing.T) {
 		{[]string{"--bundle=123"}, "must be true or false"},
 		{[]string{"--bundle-without-id=123"}, "must be true or false"},
 		{[]string{"--use-helm-docs=123"}, "must be true or false"},
+		{[]string{"--recursive=yes"}, "must be true or false"},
+		{[]string{"--hidden=yes"}, "must be true or false"},
 	}
 
 	for _, tt := range tests {
@@ -275,15 +316,25 @@ schemaRoot:
   additionalProperties: true
 `,
 			want: Config{
-				Values:          []string{"testdata/empty.yaml", "testdata/meta.yaml"},
+				Values: []string{
+					testutil.PerGOOS{
+						Default: `testdata/empty.yaml`,
+						Windows: `testdata\empty.yaml`,
+					}.String(),
+					testutil.PerGOOS{
+						Default: `testdata/meta.yaml`,
+						Windows: `testdata\meta.yaml`,
+					}.String(),
+				},
 				Output:          "values.schema.json",
 				Draft:           2020,
 				Indent:          2,
 				Bundle:          true,
-				BundleRoot:      "./",
+				BundleRoot:      ".",
 				BundleWithoutID: true,
 				UseHelmDocs:     true,
 				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:         ".",
 				SchemaRoot: SchemaRoot{
 					Title:                "Helm Values Schema",
 					ID:                   "https://example.com/schema",
@@ -303,6 +354,8 @@ schemaRoot:
 				Draft:        2020,
 				Indent:       4,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 	}
@@ -314,9 +367,13 @@ schemaRoot:
 
 			cmd := NewCmd()
 			require.NoError(t, cmd.ParseFlags([]string{"--config=" + tmpFile.Name()}))
-			conf, err := LoadConfig(cmd)
 
+			cb, err := NewConfigBuilder(cmd)
 			require.NoError(t, err)
+
+			conf, err := cb.Build(".")
+			require.NoError(t, err)
+
 			require.NotNil(t, conf)
 			testutil.Equal(t, tt.want, *conf, "conf")
 		})
@@ -336,16 +393,17 @@ func TestLoadConfig_Error(t *testing.T) {
 values: "invalid" "syntax"
 values:
 `,
-			wantErr: "yaml: line 1: did not find expected key",
+			wantErr: "parsing config: yaml: line 1: did not find expected key",
 		},
 		{
 			name:    "invalid value for type",
 			config:  `draft: "invalid"`,
-			wantErr: "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `invalid` into int",
+			wantErr: "parsing config: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `invalid` into int",
 		},
 		{
 			name:      "missing file",
 			config:    "",
+			wantErr:   "load config file nonexistent.yaml: open nonexistent.yaml: ",
 			wantErrIs: os.ErrNotExist,
 		},
 	}
@@ -360,14 +418,15 @@ values:
 			}
 			cmd := NewCmd()
 			require.NoError(t, cmd.ParseFlags([]string{"--config=" + configFilePath}))
-			conf, err := LoadConfig(cmd)
 
+			cb, err := NewConfigBuilder(cmd)
+			require.NoError(t, err)
+			_, err = cb.Build(".")
+
+			require.ErrorContains(t, err, tt.wantErr)
 			if tt.wantErrIs != nil {
 				require.ErrorIs(t, err, tt.wantErrIs)
-			} else {
-				require.ErrorContains(t, err, tt.wantErr)
 			}
-			assert.Nil(t, conf)
 		})
 	}
 }
@@ -377,8 +436,22 @@ func TestLoadConfig_LoadFlagError(t *testing.T) {
 	defer func() { failConfigFlagLoad = false }()
 
 	cmd := NewCmd()
-	_, err := LoadConfig(cmd)
+	_, err := NewConfigBuilder(cmd)
 	assert.ErrorContains(t, err, "load flags: ")
+}
+
+func TestExecute_LoadFlagError(t *testing.T) {
+	failConfigFlagLoad = true
+	defer func() { failConfigFlagLoad = false }()
+
+	for _, args := range [][]string{{}, {"lint"}} {
+		t.Run(strings.Join(append([]string{"helm schema"}, args...), " "), func(t *testing.T) {
+			cmd := NewCmd()
+			cmd.SetArgs(args)
+			err := cmd.Execute()
+			assert.ErrorContains(t, err, "load flags: ")
+		})
+	}
 }
 
 func TestLoadConfig_UnmarshalError(t *testing.T) {
@@ -386,8 +459,35 @@ func TestLoadConfig_UnmarshalError(t *testing.T) {
 	defer func() { failConfigUnmarshal = false }()
 
 	cmd := NewCmd()
-	_, err := LoadConfig(cmd)
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+
+	_, err = cb.Build(".")
 	assert.ErrorContains(t, err, "parsing config: ")
+}
+
+func TestLoadConfig_StructsLoad(t *testing.T) {
+	failConfigStructsLoad = true
+	defer func() { failConfigStructsLoad = false }()
+
+	cmd := NewCmd()
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+
+	_, err = cb.Build(".")
+	assert.ErrorContains(t, err, "apply config file: ")
+}
+
+func TestLoadConfig_MergeError(t *testing.T) {
+	failConfigMerge = true
+	defer func() { failConfigMerge = false }()
+
+	cmd := NewCmd()
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+
+	_, err = cb.Build(".")
+	assert.ErrorContains(t, err, "apply config from flags: ")
 }
 
 func TestLoadConfig_SchemaRootRefReferrerConfigError(t *testing.T) {
@@ -401,7 +501,9 @@ schemaRoot:
 
 	cmd := NewCmd()
 	require.NoError(t, cmd.ParseFlags([]string{"--config=" + configFile.Name()}))
-	_, err := LoadConfig(cmd)
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+	_, err = cb.Build(".")
 	assert.ErrorContains(t, err, "resolve absolute path of config file: ")
 }
 
@@ -410,7 +512,7 @@ func TestLoadConfig_SchemaRootRefReferrerFlagError(t *testing.T) {
 
 	cmd := NewCmd()
 	require.NoError(t, cmd.ParseFlags([]string{"--schema-root.ref=foo/bar"}))
-	_, err := LoadConfig(cmd)
+	_, err := NewConfigBuilder(cmd)
 	assert.ErrorContains(t, err, "resolve current working directory: ")
 }
 
@@ -467,6 +569,8 @@ schemaRoot:
 				Indent:                 2,
 				NoAdditionalProperties: false,
 				K8sSchemaURL:           "flagURL",
+				BundleRoot:             ".",
+				BaseDir:                ".",
 				K8sSchemaVersion:       "flagVersion",
 				UseHelmDocs:            false,
 				SchemaRoot: SchemaRoot{
@@ -505,6 +609,8 @@ schemaRoot:
 				Draft:                  2020,
 				Indent:                 4,
 				K8sSchemaURL:           "fileURL",
+				BundleRoot:             ".",
+				BaseDir:                ".",
 				K8sSchemaVersion:       "fileVersion",
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
@@ -547,6 +653,8 @@ schemaRoot:
 				Draft:                  2020,
 				Indent:                 4,
 				K8sSchemaURL:           "fileURL",
+				BundleRoot:             ".",
+				BaseDir:                ".",
 				K8sSchemaVersion:       "fileVersion",
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
@@ -586,6 +694,8 @@ schemaRoot:
 				Draft:            2019,
 				Indent:           2,
 				K8sSchemaURL:     "flagURL",
+				BundleRoot:       ".",
+				BaseDir:          ".",
 				K8sSchemaVersion: "flagVersion",
 				UseHelmDocs:      true,
 				SchemaRoot: SchemaRoot{
@@ -607,10 +717,187 @@ schemaRoot:
 			cmd := NewCmd()
 			require.NoError(t, cmd.ParseFlags(append(tt.flags, "--config="+tmpFile.Name())))
 
-			conf, err := LoadConfig(cmd)
+			cb, err := NewConfigBuilder(cmd)
+			require.NoError(t, err)
+
+			conf, err := cb.Build(".")
 			require.NoError(t, err)
 
 			testutil.Equal(t, tt.want, conf, "conf")
 		})
 	}
+}
+
+func TestConfigClone(t *testing.T) {
+	before := &Config{
+		Values: []string{"foo"},
+		SchemaRoot: SchemaRoot{
+			AdditionalProperties: boolPtr(true),
+		},
+	}
+
+	after := before.Clone()
+
+	assert.NotSame(t, &before.Values[0], &after.Values[0], "values")
+	assert.NotSame(t, before.SchemaRoot.AdditionalProperties, after.SchemaRoot.AdditionalProperties, "schemaRoot.additionalProperties")
+}
+
+func TestRegisterParseArgsFlags(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want ParseArgsOptions
+	}{
+		{
+			name: "defaults",
+			args: []string{},
+			want: ParseArgsOptions{RecursiveMarkers: []string{"Chart.yaml"}},
+		},
+		{
+			name: "all set",
+			args: []string{"--recursive", "--recursive-markers=foo,bar", "--hidden", "--exclude=node_modules,tmp-*"},
+			want: ParseArgsOptions{
+				Recursive:        true,
+				RecursiveMarkers: []string{"foo", "bar"},
+				Hidden:           true,
+				Exclude:          []string{"node_modules", "tmp-*"},
+			},
+		},
+		{
+			name: "short flags",
+			args: []string{"-rH"},
+			want: ParseArgsOptions{
+				Recursive:        true,
+				RecursiveMarkers: []string{"Chart.yaml"},
+				Hidden:           true,
+			},
+		},
+		{
+			name: "empty markers",
+			args: []string{"--recursive-markers="},
+			want: ParseArgsOptions{RecursiveMarkers: []string{}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
+			var opts ParseArgsOptions
+			registerParseArgsFlags(fs, &opts)
+			require.NoError(t, fs.Parse(tt.args))
+			testutil.Equal(t, tt.want, opts)
+		})
+	}
+}
+
+func TestConfigBuilder_PerChartConfig(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+	chartA := filepath.Join(dir, "chart-a")
+	chartB := filepath.Join(dir, "chart-b")
+	require.NoError(t, os.MkdirAll(chartA, 0o755))
+	require.NoError(t, os.MkdirAll(chartB, 0o755))
+
+	// Config in the parent dir must not be applied to the charts
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".schema.yaml"), []byte("output: parent.json\ndraft: 7\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(chartA, ".schema.yaml"), []byte("output: chart-a.json\n"), 0o644))
+	sharedConfig := filepath.Join(dir, "shared.yaml")
+	require.NoError(t, os.WriteFile(sharedConfig, []byte("output: shared.json\n"), 0o644))
+
+	tests := []struct {
+		name           string
+		flags          []string
+		dir            string
+		wantConfigPath string
+		wantOutput     string
+		wantDraft      int
+	}{
+		{
+			name:           "chart with own config",
+			dir:            chartA,
+			wantConfigPath: filepath.Join(chartA, ".schema.yaml"),
+			wantOutput:     "chart-a.json",
+			wantDraft:      2020,
+		},
+		{
+			name:           "chart without config uses defaults",
+			dir:            chartB,
+			wantConfigPath: filepath.Join(chartB, ".schema.yaml"),
+			wantOutput:     "values.schema.json",
+			wantDraft:      2020,
+		},
+		{
+			name:           "flags override chart config",
+			flags:          []string{"--output=flag.json"},
+			dir:            chartA,
+			wantConfigPath: filepath.Join(chartA, ".schema.yaml"),
+			wantOutput:     "flag.json",
+			wantDraft:      2020,
+		},
+		{
+			name:           "explicit config replaces chart config",
+			flags:          []string{"--config=" + sharedConfig},
+			dir:            chartA,
+			wantConfigPath: sharedConfig,
+			wantOutput:     "shared.json",
+			wantDraft:      2020,
+		},
+		{
+			name:           "explicit config used for chart without config",
+			flags:          []string{"--config=" + sharedConfig},
+			dir:            chartB,
+			wantConfigPath: sharedConfig,
+			wantOutput:     "shared.json",
+			wantDraft:      2020,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := NewCmd()
+			require.NoError(t, cmd.ParseFlags(tt.flags))
+
+			cb, err := NewConfigBuilder(cmd)
+			require.NoError(t, err)
+
+			testutil.Equal(t, tt.wantConfigPath, cb.ConfigPath(tt.dir), "config path")
+
+			config, err := cb.Build(tt.dir)
+			require.NoError(t, err)
+			// Output is relative to the chart dir
+			testutil.Equal(t, filepath.Join(tt.dir, tt.wantOutput), config.Output, "output")
+			testutil.Equal(t, tt.wantDraft, config.Draft, "draft")
+		})
+	}
+}
+
+func TestConfigBuilder_ExplicitConfigMustExist(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+
+	cmd := NewCmd()
+	require.NoError(t, cmd.ParseFlags([]string{"--config=" + filepath.Join(dir, "does-not-exist.yaml")}))
+
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+
+	_, err = cb.Build(dir)
+	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestConfigFile_ChartSearchOptionsAreUnknown(t *testing.T) {
+	// The chart search options are CLI-only, so they must be reported by "helm schema lint"
+	configFile := testutil.WriteTempFile(t, "config-*.yaml", []byte(`
+recursive: true
+recursiveMarkers: [Chart.yaml]
+hidden: true
+exclude: [node_modules]
+`))
+
+	warnings, err := lintConfigUnknownFields(configFile.Name())
+	require.NoError(t, err)
+	testutil.Equal(t, []string{
+		"line 2: field recursive is not a known config field",
+		"line 3: field recursiveMarkers is not a known config field",
+		"line 4: field hidden is not a known config field",
+		"line 5: field exclude is not a known config field",
+	}, warnings)
 }

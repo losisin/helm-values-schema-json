@@ -2,6 +2,7 @@ package pkg
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -10,10 +11,59 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
+
+// GenerateForCharts generates a JSON schema for each chart directory.
+//
+// When multipleCharts is true, then stdin and stdout are not allowed, as they
+// can only be used by a single chart. It should be true when targeting multiple
+// charts, or when using "--recursive" even if it only found a single chart.
+func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder, multipleCharts bool) error {
+	// Load and validate all configs first, so mistakes are reported
+	// before any schema is written.
+	configs := make([]*Config, len(dirs))
+	for i, dir := range dirs {
+		config, err := cb.Build(dir)
+		if err != nil {
+			return chartError("load config", dir, multipleCharts, err)
+		}
+		if err := assertStdioUsage(config, multipleCharts); err != nil {
+			return chartError("load config", dir, multipleCharts, err)
+		}
+		configs[i] = config
+	}
+	for i, dir := range dirs {
+		if err := GenerateJsonSchema(ctx, configs[i]); err != nil {
+			return chartError("generate schema", dir, multipleCharts, err)
+		}
+	}
+	return nil
+}
+
+func assertStdioUsage(config *Config, multipleCharts bool) error {
+	if !multipleCharts {
+		return nil // allowed
+	}
+	if slices.Contains(config.Values, "-") {
+		return errors.New(`reading values from stdin (--values="-") is not supported when targeting multiple charts or using --recursive`)
+	}
+	if config.Output == "-" {
+		return errors.New(`writing the schema to stdout (--output="-") is not supported when targeting multiple charts or using --recursive`)
+	}
+	return nil
+}
+
+func chartError(action, dir string, multipleCharts bool, err error) error {
+	if !multipleCharts && dir == "." {
+		// keep the errors short when not passing any chart directories as arguments.
+		return err
+	}
+	return fmt.Errorf("%s for chart %q: %w", action, dir, err)
+}
 
 // Generate JSON schema
 func GenerateJsonSchema(ctx context.Context, config *Config) error {
@@ -58,7 +108,7 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 
 	// Iterate over the input YAML files
 	for _, filePath := range config.Values {
-		fileReferrer, content, err := readInputFile(os.Stdin, filePath)
+		fileReferrer, content, err := readInputFile(os.Stdin, filePath, config.BaseDir)
 		if err != nil {
 			return nil, fmt.Errorf("read --values=%q: %w", filePath, err)
 		}
@@ -152,19 +202,21 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 	return mergedSchema, nil
 }
 
-func readInputFile(stdin io.Reader, filePath string) (Referrer, []byte, error) {
+// readInputFile reads the values file, or stdin if the path is "-".
+// The baseDir is used as referrer for stdin, which defaults to the current working directory.
+func readInputFile(stdin io.Reader, filePath, baseDir string) (Referrer, []byte, error) {
 	if filePath == "-" {
 		content, err := io.ReadAll(stdin)
 		if err != nil {
 			return Referrer{}, nil, fmt.Errorf("error reading from stdin: %w", err)
 		}
 
-		cwd, err := os.Getwd()
+		dir, err := filepath.Abs(cmp.Or(baseDir, "."))
 		if err != nil {
 			return Referrer{}, nil, fmt.Errorf("get directory as referrer for stdin: %w", err)
 		}
 
-		return ReferrerDir(cwd), content, nil
+		return ReferrerDir(dir), content, nil
 	}
 
 	filePathAbs, err := filepath.Abs(filepath.FromSlash(filePath))
@@ -216,7 +268,7 @@ func writeOutputFile(stdout io.Writer, path string, content []byte) error {
 		return nil
 	}
 
-	if err := os.WriteFile(path, content, 0600); err != nil {
+	if err := os.WriteFile(path, content, 0o600); err != nil {
 		return fmt.Errorf("write output schema: %w", err)
 	}
 	return nil

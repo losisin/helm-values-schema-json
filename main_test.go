@@ -96,22 +96,25 @@ func TestMain(t *testing.T) {
 			defer func(oldFunc func(code int)) { osExit = oldFunc }(osExit)
 			osExit = func(code int) { exitCode = code }
 
-			r, w, _ := os.Pipe()
+			r, w, err := os.Pipe()
+			require.NoError(t, err)
+			defer func() { _ = r.Close() }()
 			os.Stdout = w
 			os.Stderr = w
 
 			os.Args = tt.args
 
+			var buf bytes.Buffer
+			var copyErr error
 			var wg sync.WaitGroup
 			wg.Go(func() {
-				main()
-				require.NoError(t, w.Close())
+				_, copyErr = io.Copy(&buf, r)
 			})
-			wg.Wait()
 
-			var buf bytes.Buffer
-			_, err := io.Copy(&buf, r)
-			require.NoError(t, err, "Error reading stdout")
+			main()
+			require.NoError(t, w.Close())
+			wg.Wait()
+			require.NoError(t, copyErr, "Error reading stdout")
 
 			out := buf.String()
 

@@ -158,7 +158,7 @@ func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, body [
 	}
 	path := filepath.Join(h.cacheDirFunc(), urlToCachePath(req.URL)+".cbor")
 
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return CachedResponse{}, fmt.Errorf("mkdir: %w", err)
 	}
 

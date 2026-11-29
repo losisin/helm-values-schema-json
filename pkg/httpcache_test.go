@@ -62,7 +62,7 @@ func TestLoadCache(t *testing.T) {
 			name: "dir.cbor",
 			url:  "http://example.com/file.txt",
 			setup: func(t *testing.T, dir string) {
-				require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "file.txt.cbor"), 0755))
+				require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "file.txt.cbor"), 0o755))
 			},
 			wantErr: testutil.PerGOOS{
 				Default: "file.txt.cbor: is a directory",
@@ -73,7 +73,7 @@ func TestLoadCache(t *testing.T) {
 			name: "dir.cbor.gz",
 			url:  "http://example.com/file.txt",
 			setup: func(t *testing.T, dir string) {
-				require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "file.txt.cbor.gz"), 0755))
+				require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "file.txt.cbor.gz"), 0o755))
 			},
 			wantErr: testutil.PerGOOS{
 				Default: "file.txt.cbor.gz: is a directory",
@@ -85,8 +85,8 @@ func TestLoadCache(t *testing.T) {
 			url:  "http://example.com/file.txt",
 			setup: func(t *testing.T, dir string) {
 				subdir := filepath.Join(dir, "http", "example.com")
-				require.NoError(t, os.MkdirAll(subdir, 0755))
-				require.NoError(t, os.WriteFile(filepath.Join(subdir, "file.txt.cbor.gz"), []byte("this is invalid gzip"), 0644))
+				require.NoError(t, os.MkdirAll(subdir, 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(subdir, "file.txt.cbor.gz"), []byte("this is invalid gzip"), 0o644))
 			},
 			wantErr: "gzip: invalid header",
 		},
@@ -96,7 +96,7 @@ func TestLoadCache(t *testing.T) {
 			setup: func(t *testing.T, dir string) {
 				subdir := filepath.Join(dir, "http", "example.com")
 
-				require.NoError(t, os.MkdirAll(subdir, 0755))
+				require.NoError(t, os.MkdirAll(subdir, 0o755))
 				file, err := os.Create(filepath.Join(subdir, "file.txt.cbor"))
 				require.NoError(t, err)
 				defer func() { assert.NoError(t, file.Close()) }()
@@ -115,7 +115,7 @@ func TestLoadCache(t *testing.T) {
 			setup: func(t *testing.T, dir string) {
 				subdir := filepath.Join(dir, "http", "example.com")
 
-				require.NoError(t, os.MkdirAll(subdir, 0755))
+				require.NoError(t, os.MkdirAll(subdir, 0o755))
 				file, err := os.Create(filepath.Join(subdir, "file.txt.cbor.gz"))
 				require.NoError(t, err)
 				defer func() { assert.NoError(t, file.Close()) }()
@@ -152,7 +152,7 @@ func TestLoadCache(t *testing.T) {
 			setup: func(t *testing.T, dir string) {
 				subdir := filepath.Join(dir, "http", "example.com")
 
-				require.NoError(t, os.MkdirAll(subdir, 0755))
+				require.NoError(t, os.MkdirAll(subdir, 0o755))
 				file, err := os.Create(filepath.Join(subdir, "file.txt.cbor"))
 				require.NoError(t, err)
 				defer func() { assert.NoError(t, file.Close()) }()
@@ -323,7 +323,7 @@ func TestSaveCache_Error(t *testing.T) {
 		dir := testutil.CreateTempDir(t, "schema-httpcache-*")
 		cache.cacheDirFunc = func() string { return dir }
 
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "schema.json.cbor"), 0755))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "schema.json.cbor"), 0o755))
 
 		req, err := http.NewRequest(http.MethodGet, "http://example.com/schema.json", nil)
 		require.NoError(t, err)

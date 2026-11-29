@@ -30,7 +30,6 @@ func Bundle(ctx context.Context, schema *Schema, outputDir, bundleRoot string, w
 	if err != nil {
 		return fmt.Errorf("bundle root %s: get absolute path: %w", bundleRoot, err)
 	}
-
 	root, err := os.OpenRoot(bundleRootAbs)
 	if err != nil {
 		return fmt.Errorf("bundle root %s: %w", bundleRoot, err)
