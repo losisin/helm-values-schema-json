@@ -113,6 +113,7 @@ func TestSchemaIsZero(t *testing.T) {
 		{name: "Comment", schema: &Schema{Comment: exampleString}},
 		{name: "Examples", schema: &Schema{Examples: exampleAnySlice}},
 		{name: "Deprecated", schema: &Schema{Deprecated: exampleBool}},
+		{name: "DeprecationMessage", schema: &Schema{DeprecationMessage: exampleString}},
 		{name: "ReadOnly", schema: &Schema{ReadOnly: exampleBool}},
 		{name: "WriteOnly", schema: &Schema{WriteOnly: exampleBool}},
 		{name: "Default", schema: &Schema{Default: exampleString}},

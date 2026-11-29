@@ -107,7 +107,7 @@ The following annotations are supported:
     * [examples](#examples)
     * [default](#default)
     * [readOnly](#readonly)
-    * [deprecated](#deprecated)
+    * [deprecated and deprecationMessage](#deprecated-and-deprecationmessage)
 * [Schema Composition](#schema-composition)
     * [allOf](#allof)
     * [anyOf](#anyof)
@@ -991,7 +991,8 @@ result in `$defs`. To enable bundling, use the command-line flags:
 - `--bundle` enables bundling (default: `false`)
 
 - `--bundle-root /some/path` sets the root directory from which file `$ref` are
-  allowed to read files from (default: current working directory)
+  allowed to read files from (default: current working directory, or the chart
+  directory when passing chart directories as arguments)
 
 - `--bundle-cache-min 24h` raises the minimum cache duration for downloaded
   schemas. Many schema stores return a short `Cache-Control` max-age (5 or 30
@@ -1272,25 +1273,46 @@ image:
 }
 ```
 
-### deprecated
+<a id="deprecated"></a>
 
-Boolean. [section 9.3](https://json-schema.org/draft/2020-12/json-schema-validation#section-9.3)
+### deprecated and deprecationMessage
 
-Marks the instance as deprecated — tooling may surface this to users. The `:true` part of `deprecated:true` is optional.
+Boolean or string. [section 9.3](https://json-schema.org/draft/2020-12/json-schema-validation#section-9.3)
+
+Both `deprecated` and `deprecationMessage` mark the instance as deprecated. A custom value supplied to either annotation is used as the `deprecationMessage`.
+The `:true` part of `deprecated:true` is optional. `deprecated:true` and `deprecated` use `"Deprecated"` as the message, while `deprecated:false` clears the message and leaves the instance not deprecated.
 
 ```yaml
 replicas: 2 # @schema deprecated:true
-scale: 1   # @schema deprecated
+scale: 1 # @schema deprecated
+oldImage: nginx # @schema deprecated: Use the image value instead
+legacyMode: false # @schema deprecationMessage: Use the mode value instead
+enabled: true # @schema deprecated:false
 ```
 
 ```json
 "replicas": {
     "deprecated": true,
+    "deprecationMessage": "Deprecated",
     "type": "integer"
 },
 "scale": {
     "deprecated": true,
+    "deprecationMessage": "Deprecated",
     "type": "integer"
+},
+"oldImage": {
+    "deprecated": true,
+    "deprecationMessage": "Use the image value instead",
+    "type": "string"
+},
+"legacyMode": {
+    "deprecated": true,
+    "deprecationMessage": "Use the mode value instead",
+    "type": "boolean"
+},
+"enabled": {
+    "type": "boolean"
 }
 ```
 

@@ -35,13 +35,17 @@ func newLintCmd() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			config, err := LoadConfig(cmd)
+			cb, err := NewConfigBuilder(cmd)
+			if err != nil {
+				return err
+			}
+			config, err := cb.Build(".")
 			if err != nil {
 				return err
 			}
 			return Lint(cmd.Context(), config, LintOptions{
 				Strict:     strict,
-				ConfigPath: cmd.Flag("config").Value.String(),
+				ConfigPath: cb.ConfigPath("."),
 			})
 		},
 	}
