@@ -69,7 +69,7 @@ func assertIsDir(dir string) error {
 	}
 	switch strings.ToLower(filepath.Ext(dir)) {
 	case ".yaml", ".yml":
-		return fmt.Errorf("%q is not a directory (did you mean %q?)", dir, "--values "+dir)
+		return fmt.Errorf("%q is not a directory (did you mean \"--values %s\"?)", dir, dir)
 	default:
 		return fmt.Errorf("%q is not a directory", dir)
 	}
