@@ -729,6 +729,23 @@ func TestGenerateJsonSchema_AbsOutputError(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestGenerateJsonSchema_AbsBundleRootError(t *testing.T) {
+	input := testutil.WriteTempFile(t, "values-*.yaml", []byte(""))
+	testutil.MakeGetwdFail(t)
+
+	ctx := ContextWithLogger(t.Context(), t)
+	err := GenerateJsonSchema(ctx, &Config{
+		Values:     []string{input.Name()}, // unaffected by failing [os.Getwd] because it is an absolute path
+		Output:     "/tmp/foo.json",        // unaffected by failing [os.Getwd] because it is an absolute path
+		Draft:      2020,
+		Indent:     4,
+		Bundle:     true,
+		BundleRoot: "foo",
+	})
+	require.ErrorContains(t, err, "bundle root foo: get absolute path: ")
+	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
 func TestGenerateForCharts(t *testing.T) {
 	dir := testutil.CreateTempDir(t, "schema-charts-*")
 	chartA := filepath.Join(dir, "chart-a")

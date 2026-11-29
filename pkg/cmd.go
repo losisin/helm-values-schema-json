@@ -2,9 +2,7 @@ package pkg
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -207,7 +205,7 @@ func (b *ConfigBuilder) Build(dir string) (*Config, error) {
 func loadConfigFile(configPath string, required bool) (Config, Referrer, error) {
 	config := DefaultConfig.Clone()
 	if err := decodeYAMLFile(configPath, &config); err != nil {
-		if (!os.IsNotExist(err) || required) && !errors.Is(err, io.EOF) {
+		if !os.IsNotExist(err) || required {
 			return Config{}, Referrer{}, fmt.Errorf("load config file %s: parsing config: %w", configPath, err)
 		}
 	}
@@ -220,14 +218,11 @@ func loadConfigFile(configPath string, required bool) (Config, Referrer, error) 
 }
 
 func decodeYAMLFile(path string, v any) error {
-	file, err := os.Open(path)
+	content, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-
-	decoder := yaml.NewDecoder(file)
-	return decoder.Decode(v)
+	return yaml.Unmarshal(content, v)
 }
 
 func (b *ConfigBuilder) loadFlags(cmd *cobra.Command) error {
