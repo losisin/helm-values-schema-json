@@ -510,6 +510,31 @@ func TestGetCacheControlMaxAge(t *testing.T) {
 			header: "no-cache=lorem, max-age=123",
 			want:   0,
 		},
+		{
+			name:   "Max-Age mixed case",
+			header: "Max-Age=123",
+			want:   123 * time.Second,
+		},
+		{
+			name:   "mAx-AgE mixed case",
+			header: "mAx-AgE=123",
+			want:   123 * time.Second,
+		},
+		{
+			name:   "MAX-AGE uppercase",
+			header: "MAX-AGE=123",
+			want:   123 * time.Second,
+		},
+		{
+			name:   "max-age with No-Cache",
+			header: "max-age=123, No-Cache",
+			want:   0,
+		},
+		{
+			name:   "No-Store before max-age",
+			header: "No-Store, max-age=123",
+			want:   0,
+		},
 	}
 
 	for _, tt := range tests {
