@@ -269,6 +269,10 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 
 	logger.Log("Loading", req.URL.Redacted())
 
+	// Relative $refs inside the loaded schema are relative to the schema's URL,
+	// which must be set on all schemas returned below, including cached ones
+	referrer := httpReferrer(ref)
+
 	cached, cachedSchema, err := loader.LoadCache(req)
 	if err != nil {
 		logger.Log("Error loading from cache:", err)
@@ -278,6 +282,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 			formatSizeBytes(len(cached.Data)),
 			duration.Truncate(time.Millisecond),
 			time.Until(cached.Expiry()).Truncate(time.Second))
+		cachedSchema.SetReferrer(referrer)
 		return cachedSchema, nil
 	}
 
@@ -308,6 +313,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 		renewedCache, schema, err := loader.SaveCacheETag(req, resp, cached)
 		if err == nil {
 			duration := time.Since(start)
+			schema.SetReferrer(referrer)
 			if renewedCache.MaxAge > 0 {
 				logger.Logf("=> renewed cache of %s in %s (expires in %s)",
 					formatSizeBytes(len(renewedCache.Data)),
@@ -400,13 +406,25 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 		}
 	}
 
+	schema.SetReferrer(referrer)
+	return &schema, nil
+}
+
+// httpReferrer returns the [Referrer] for $refs inside a schema loaded from
+// the URL, which is the URL's directory, e.g:
+//
+//	"https://example.com/schemas/a.json"
+//	=>
+//	"https://example.com/schemas".
+func httpReferrer(ref *url.URL) Referrer {
+	refClone := ref.Clone()
+	refClone.Fragment = ""
 	refClone.Path = path.Dir(refClone.Path)
 	if ref.Path == "" {
 		// path.Dir turns empty path into "." and we don't want that
 		refClone.Path = ""
 	}
-	schema.SetReferrer(ReferrerURL(&refClone))
-	return &schema, nil
+	return ReferrerURL(refClone)
 }
 
 func (loader HTTPLoader) SaveCache(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {

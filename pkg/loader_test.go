@@ -505,6 +505,45 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		testutil.Equal(t, alreadyCached, cached)
 	})
 
+	t.Run("load cache sets referrer", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			t.Error("should not send request, as it's cached")
+			return nil
+		})
+		cache.Map[server.URL+"/schemas/a.json"] = CachedResponse{
+			MaxAge:   200 * time.Second,
+			CachedAt: time.Now(),
+			Data:     []byte(`{"$ref": "b.json"}`),
+		}
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL+"/schemas/a.json"))
+		require.NoError(t, err)
+
+		testutil.Equal(t, ReferrerURL(mustParseURL(server.URL+"/schemas")), schema.RefReferrer, "referrer")
+	})
+
+	t.Run("renew with etag sets referrer", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			w.Header().Set("Cache-Control", "max-age=100")
+			w.WriteHeader(http.StatusNotModified)
+			return nil
+		})
+		cache.Map[server.URL+"/schemas/a.json"] = CachedResponse{
+			MaxAge:   10 * time.Second,
+			CachedAt: time.Now().Add(-1 * time.Hour), // expired
+			Data:     []byte(`{"$ref": "b.json"}`),
+			ETag:     "myETag",
+		}
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL+"/schemas/a.json"))
+		require.NoError(t, err)
+
+		testutil.Equal(t, "b.json", schema.Ref, "ref")
+		testutil.Equal(t, ReferrerURL(mustParseURL(server.URL+"/schemas")), schema.RefReferrer, "referrer")
+	})
+
 	t.Run("load invalid cache", func(t *testing.T) {
 		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
 			return []byte(`{"$comment":"from server"}`)
@@ -672,6 +711,26 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		require.ErrorContains(t, err, "request $ref over HTTP:")
 		testutil.Equal(t, 1, requestsReceived)
 	})
+}
+
+func TestHTTPReferrer(t *testing.T) {
+	tests := []struct {
+		name string
+		ref  string
+		want string
+	}{
+		{name: "file in dir", ref: "https://example.com/schemas/a.json", want: "https://example.com/schemas"},
+		{name: "file in root", ref: "https://example.com/a.json", want: "https://example.com/"},
+		{name: "no path", ref: "https://example.com", want: "https://example.com"},
+		{name: "fragment is removed", ref: "https://example.com/schemas/a.json#/properties/foo", want: "https://example.com/schemas"},
+		{name: "query is kept", ref: "https://example.com/schemas/a.json?ref=main", want: "https://example.com/schemas?ref=main"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutil.Equal(t, ReferrerURL(mustParseURL(tt.want)), httpReferrer(mustParseURL(tt.ref)))
+		})
+	}
 }
 
 func TestHTTPLoader_SaveCacheETag(t *testing.T) {
