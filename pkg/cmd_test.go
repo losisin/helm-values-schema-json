@@ -41,6 +41,11 @@ func TestExecute(t *testing.T) {
 			wantErr: "find charts in \"non-existing-dir\": ",
 		},
 		{
+			name:    "fail stdin with recursive",
+			args:    []string{"--recursive", "--values=-", "../testdata/helm-docs"},
+			wantErr: `reading values from stdin (--values="-") is not supported when targeting multiple charts or using --recursive`,
+		},
+		{
 			name:    "version flag",
 			args:    []string{"--version"},
 			wantOut: "helm schema version test\n",

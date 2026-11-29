@@ -10,27 +10,54 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
 
-// Generate JSON schema for multiple chart directories
-func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder) error {
-	for _, dir := range dirs {
+// GenerateForCharts generates a JSON schema for each chart directory.
+//
+// When multipleCharts is true, then stdin and stdout are not allowed, as they
+// can only be used by a single chart. It should be true when targeting multiple
+// charts, or when using "--recursive" even if it only found a single chart.
+func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder, multipleCharts bool) error {
+	// Load and validate all configs first, so mistakes are reported
+	// before any schema is written.
+	configs := make([]*Config, len(dirs))
+	for i, dir := range dirs {
 		config, err := cb.Build(dir)
 		if err != nil {
-			return chartError("load config", dir, dirs, err)
+			return chartError("load config", dir, multipleCharts, err)
 		}
-		if err := GenerateJsonSchema(ctx, config); err != nil {
-			return chartError("generate schema", dir, dirs, err)
+		if err := assertStdioUsage(config, multipleCharts); err != nil {
+			return chartError("load config", dir, multipleCharts, err)
+		}
+		configs[i] = config
+	}
+	for i, dir := range dirs {
+		if err := GenerateJsonSchema(ctx, configs[i]); err != nil {
+			return chartError("generate schema", dir, multipleCharts, err)
 		}
 	}
 	return nil
 }
 
-func chartError(action, dir string, dirs []string, err error) error {
-	if len(dirs) == 1 && dir == "." {
+func assertStdioUsage(config *Config, multipleCharts bool) error {
+	if !multipleCharts {
+		return nil // allowed
+	}
+	if slices.Contains(config.Values, "-") {
+		return errors.New(`reading values from stdin (--values="-") is not supported when targeting multiple charts or using --recursive`)
+	}
+	if config.Output == "-" {
+		return errors.New(`writing the schema to stdout (--output="-") is not supported when targeting multiple charts or using --recursive`)
+	}
+	return nil
+}
+
+func chartError(action, dir string, multipleCharts bool, err error) error {
+	if !multipleCharts && dir == "." {
 		// keep the errors short when not passing any chart directories as arguments.
 		return err
 	}

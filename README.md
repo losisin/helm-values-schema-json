@@ -348,6 +348,9 @@ helm schema ./charts/my-first-chart ./charts/my-second-chart --config ./shared.s
 # ignores ./charts/my-second-chart/.schema.yaml
 ```
 
+Reading values from stdin (`--values -`) and writing the schema to stdout (`--output -`)
+only work with a single chart, so they can't be used together with multiple charts or `--recursive`.
+
 ### Recursive
 
 Use `--recursive`/`-r` to find all charts in directories:

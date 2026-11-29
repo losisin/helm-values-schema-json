@@ -69,7 +69,8 @@ func NewCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return GenerateForCharts(cmd.Context(), dirs, cb)
+			multipleCharts := argsOpts.Recursive || len(dirs) > 1
+			return GenerateForCharts(cmd.Context(), dirs, cb, multipleCharts)
 		},
 		SilenceErrors: true,
 		SilenceUsage:  true,

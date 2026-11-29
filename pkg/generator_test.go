@@ -765,7 +765,7 @@ func TestGenerateForCharts(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx := ContextWithLogger(t.Context(), t)
-	require.NoError(t, GenerateForCharts(ctx, []string{chartA, chartB}, cb))
+	require.NoError(t, GenerateForCharts(ctx, []string{chartA, chartB}, cb, true))
 
 	cwdAfter, err := os.Getwd()
 	require.NoError(t, err)
@@ -776,21 +776,55 @@ func TestGenerateForCharts(t *testing.T) {
 	assert.FileExists(t, filepath.Join(chartB, "values.schema.json"))
 }
 
+func TestAssertStdioUsage(t *testing.T) {
+	tests := []struct {
+		name    string
+		config  Config
+		wantErr string
+	}{
+		{
+			name:   "files",
+			config: Config{Values: []string{"values.yaml"}, Output: "values.schema.json"},
+		},
+		{
+			name:    "stdin",
+			config:  Config{Values: []string{"values.yaml", "-"}, Output: "values.schema.json"},
+			wantErr: `reading values from stdin (--values="-") is not supported`,
+		},
+		{
+			name:    "stdout",
+			config:  Config{Values: []string{"values.yaml"}, Output: "-"},
+			wantErr: `writing the schema to stdout (--output="-") is not supported`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := assertStdioUsage(&tt.config, true)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestChartError(t *testing.T) {
 	err := errors.New("dummy error")
 
 	t.Run("single chart current directory", func(t *testing.T) {
-		assert.Same(t, err, chartError("load config", ".", []string{"."}, err), "current dir has no prefix")
+		assert.Same(t, err, chartError("load config", ".", false, err), "current dir has no prefix")
 	})
 
 	t.Run("single chart other directory", func(t *testing.T) {
-		wrapped := chartError("load config", "./foo", []string{"./foo"}, err)
+		wrapped := chartError("load config", "./foo", false, err)
 		require.EqualError(t, wrapped, `load config for chart "./foo": dummy error`)
 		require.ErrorIs(t, wrapped, err)
 	})
 
 	t.Run("multiple charts", func(t *testing.T) {
-		wrapped := chartError("load config", ".", []string{".", "my-other-chart"}, err)
+		wrapped := chartError("load config", ".", true, err)
 		require.EqualError(t, wrapped, `load config for chart ".": dummy error`)
 		require.ErrorIs(t, wrapped, err)
 	})
@@ -835,7 +869,7 @@ func TestGenerateForCharts_Errors(t *testing.T) {
 			require.NoError(t, err)
 
 			ctx := ContextWithLogger(t.Context(), t)
-			err = GenerateForCharts(ctx, []string{tt.dir}, cb)
+			err = GenerateForCharts(ctx, []string{tt.dir}, cb, false)
 			require.ErrorContains(t, err, tt.wantErr)
 
 			cwdAfter, err := os.Getwd()
