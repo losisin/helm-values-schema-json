@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
 )
 
@@ -367,14 +368,14 @@ func TestPtr_Resolve(t *testing.T) {
 		},
 		{
 			name: "find in properties",
-			schema: &Schema{Properties: map[string]*Schema{
-				"foo": {ID: "foo"},
-			}},
+			schema: &Schema{Properties: omap.Of(
+				omap.E("foo", &Schema{ID: "foo"}),
+			)},
 			ptr: NewPtr("properties", "foo"),
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
 					{NewPtr(), schema},
-					{NewPtr("properties", "foo"), schema.Properties["foo"]},
+					{NewPtr("properties", "foo"), schema.Properties.Get("foo")},
 				}
 			},
 		},

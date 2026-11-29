@@ -9,6 +9,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -68,9 +69,9 @@ func TestBundleWithLoader_RelativeRefInCachedHTTPSchema(t *testing.T) {
 			"http": httpLoader,
 			"":     NewFileLoader((*RootFS)(root), dir),
 		})
-		schema := &Schema{Properties: map[string]*Schema{
-			"deploy": {Ref: server.URL + "/v1/deployment.json"},
-		}}
+		schema := &Schema{Properties: omap.Of(
+			omap.E("deploy", &Schema{Ref: server.URL + "/v1/deployment.json"}),
+		)}
 
 		ctx := ContextWithLogger(t.Context(), t)
 		require.NoError(t, bundleWithLoader(ctx, loader, schema, dir, false), run)
@@ -349,9 +350,9 @@ func TestBundle(t *testing.T) {
 		{
 			name: "sets $id",
 			schema: &Schema{
-				Properties: map[string]*Schema{
-					"foo": {Ref: "../some/file.json"},
-				},
+				Properties: omap.Of(
+					omap.E("foo", &Schema{Ref: "../some/file.json"}),
+				),
 			},
 			loader: DummyLoader{
 				LoadFunc: func(ctx context.Context, ref *url.URL) (*Schema, error) {
@@ -359,9 +360,9 @@ func TestBundle(t *testing.T) {
 				},
 			},
 			want: &Schema{
-				Properties: map[string]*Schema{
-					"foo": {Ref: "../some/file.json"},
-				},
+				Properties: omap.Of(
+					omap.E("foo", &Schema{Ref: "../some/file.json"}),
+				),
 				Defs: map[string]*Schema{
 					"file.json": {ID: "../some/file.json"},
 				},
@@ -371,12 +372,12 @@ func TestBundle(t *testing.T) {
 		{
 			name: "sets context ID",
 			schema: &Schema{
-				Properties: map[string]*Schema{
-					"foo": {
+				Properties: omap.Of(
+					omap.E("foo", &Schema{
 						ID:  "some-schema-id",
 						Ref: "../some/file.json",
-					},
-				},
+					}),
+				),
 			},
 			loader: DummyLoader{
 				LoadFunc: func(ctx context.Context, ref *url.URL) (*Schema, error) {
@@ -388,12 +389,12 @@ func TestBundle(t *testing.T) {
 				},
 			},
 			want: &Schema{
-				Properties: map[string]*Schema{
-					"foo": {
+				Properties: omap.Of(
+					omap.E("foo", &Schema{
 						ID:  "some-schema-id",
 						Ref: "../some/file.json",
-					},
-				},
+					}),
+				),
 				Defs: map[string]*Schema{
 					"file.json": {
 						ID:      "../some/file.json",
@@ -406,11 +407,11 @@ func TestBundle(t *testing.T) {
 		{
 			name: "only bundle once",
 			schema: &Schema{
-				Properties: map[string]*Schema{
-					"foo": {Ref: "../some/file.json"},
-					"bar": {Ref: "../some/file.json"},
-					"moo": {Ref: "../some/file.json"},
-				},
+				Properties: omap.Of(
+					omap.E("foo", &Schema{Ref: "../some/file.json"}),
+					omap.E("bar", &Schema{Ref: "../some/file.json"}),
+					omap.E("moo", &Schema{Ref: "../some/file.json"}),
+				),
 			},
 			loader: DummyLoader{
 				LoadFunc: func(ctx context.Context, ref *url.URL) (*Schema, error) {
@@ -418,11 +419,11 @@ func TestBundle(t *testing.T) {
 				},
 			},
 			want: &Schema{
-				Properties: map[string]*Schema{
-					"foo": {Ref: "../some/file.json"},
-					"bar": {Ref: "../some/file.json"},
-					"moo": {Ref: "../some/file.json"},
-				},
+				Properties: omap.Of(
+					omap.E("foo", &Schema{Ref: "../some/file.json"}),
+					omap.E("bar", &Schema{Ref: "../some/file.json"}),
+					omap.E("moo", &Schema{Ref: "../some/file.json"}),
+				),
 				Defs: map[string]*Schema{
 					"file.json": {ID: "../some/file.json"},
 				},
@@ -435,9 +436,9 @@ func TestBundle(t *testing.T) {
 				Defs: map[string]*Schema{
 					"file.json": {
 						ID: "../some/file.json",
-						Properties: map[string]*Schema{
-							"foo": {Ref: "../some/file.json"},
-						},
+						Properties: omap.Of(
+							omap.E("foo", &Schema{Ref: "../some/file.json"}),
+						),
 					},
 				},
 			},
@@ -450,9 +451,9 @@ func TestBundle(t *testing.T) {
 				Defs: map[string]*Schema{
 					"file.json": {
 						ID: "../some/file.json",
-						Properties: map[string]*Schema{
-							"foo": {Ref: "../some/file.json"},
-						},
+						Properties: omap.Of(
+							omap.E("foo", &Schema{Ref: "../some/file.json"}),
+						),
 					},
 				},
 			},
@@ -468,9 +469,9 @@ func TestBundle(t *testing.T) {
 					switch ref.String() {
 					case "foo.json":
 						return &Schema{
-							Properties: map[string]*Schema{
-								"num": {Ref: "bar.json"},
-							},
+							Properties: omap.Of(
+								omap.E("num", &Schema{Ref: "bar.json"}),
+							),
 							Defs: map[string]*Schema{
 								"bar.json": {
 									ID:   "bar.json",
@@ -488,9 +489,9 @@ func TestBundle(t *testing.T) {
 				Defs: map[string]*Schema{
 					"foo.json": {
 						ID: "foo.json",
-						Properties: map[string]*Schema{
-							"num": {Ref: "bar.json"},
-						},
+						Properties: omap.Of(
+							omap.E("num", &Schema{Ref: "bar.json"}),
+						),
 					},
 					"bar.json": {
 						ID:   "bar.json",
@@ -510,9 +511,9 @@ func TestBundle(t *testing.T) {
 					switch ref.String() {
 					case "foo.json":
 						return &Schema{
-							Properties: map[string]*Schema{
-								"num": {Ref: "#/$defs/bar.json"},
-							},
+							Properties: omap.Of(
+								omap.E("num", &Schema{Ref: "#/$defs/bar.json"}),
+							),
 							Defs: map[string]*Schema{
 								"bar.json": {
 									Type: "number",
@@ -529,9 +530,9 @@ func TestBundle(t *testing.T) {
 				Defs: map[string]*Schema{
 					"foo.json": {
 						ID: "foo.json",
-						Properties: map[string]*Schema{
-							"num": {Ref: "#/$defs/bar.json"},
-						},
+						Properties: omap.Of(
+							omap.E("num", &Schema{Ref: "#/$defs/bar.json"}),
+						),
 						Defs: map[string]*Schema{
 							"bar.json": {
 								Type: "number",
@@ -612,11 +613,11 @@ func TestBundle_Errors(t *testing.T) {
 		{
 			name: "invalid URL",
 			schema: &Schema{
-				Properties: map[string]*Schema{
-					"foo": {
+				Properties: omap.Of(
+					omap.E("foo", &Schema{
 						Ref: "::",
-					},
-				},
+					}),
+				),
 			},
 			loader:  DummyLoader{},
 			wantErr: `/properties/foo/$ref: parse "::": missing protocol scheme`,
@@ -743,22 +744,22 @@ func TestBundleRemoveIDs_Errors(t *testing.T) {
 		{
 			name: "invalid URL",
 			schema: &Schema{
-				Properties: map[string]*Schema{
-					"foo": {
+				Properties: omap.Of(
+					omap.E("foo", &Schema{
 						Ref: "::",
-					},
-				},
+					}),
+				),
 			},
 			wantErr: `/properties/foo/$ref: parse $ref as URL: parse "::": missing protocol scheme`,
 		},
 		{
 			name: "invalid ref",
 			schema: &Schema{
-				Properties: map[string]*Schema{
-					"foo": {
+				Properties: omap.Of(
+					omap.E("foo", &Schema{
 						Ref: "./no/$defs/with/this/ref",
-					},
-				},
+					}),
+				),
 			},
 			wantErr: `/properties/foo/$ref: no $defs found that matches $ref="./no/$defs/with/this/ref"`,
 		},
@@ -923,9 +924,9 @@ func TestRemoveUnusedDefs(t *testing.T) {
 				Items: &Schema{Ref: "#/$defs/foo.json/properties/moo"},
 				Defs: map[string]*Schema{
 					"foo.json": {
-						Properties: map[string]*Schema{
-							"moo": {Type: "string"},
-						},
+						Properties: omap.Of(
+							omap.E("moo", &Schema{Type: "string"}),
+						),
 					},
 				},
 			},
@@ -933,9 +934,9 @@ func TestRemoveUnusedDefs(t *testing.T) {
 				Items: &Schema{Ref: "#/$defs/foo.json/properties/moo"},
 				Defs: map[string]*Schema{
 					"foo.json": {
-						Properties: map[string]*Schema{
-							"moo": {Type: "string"},
-						},
+						Properties: omap.Of(
+							omap.E("moo", &Schema{Type: "string"}),
+						),
 					},
 				},
 			},
@@ -946,9 +947,9 @@ func TestRemoveUnusedDefs(t *testing.T) {
 			schema: &Schema{
 				Defs: map[string]*Schema{
 					"foo.json": {
-						Properties: map[string]*Schema{
-							"moo": {Ref: "#/$defs/foo.json"},
-						},
+						Properties: omap.Of(
+							omap.E("moo", &Schema{Ref: "#/$defs/foo.json"}),
+						),
 					},
 				},
 			},
@@ -986,9 +987,9 @@ func TestK8sAliasLoader(t *testing.T) {
 		inner := DummyLoader{
 			LoadFunc: func(_ context.Context, _ *url.URL) (*Schema, error) {
 				return &Schema{
-					Properties: map[string]*Schema{
-						"probe": {Ref: "$k8s/io.k8s.api.core.v1.Probe.json"},
-					},
+					Properties: omap.Of(
+						omap.E("probe", &Schema{Ref: "$k8s/io.k8s.api.core.v1.Probe.json"}),
+					),
 				}, nil
 			},
 		}
@@ -999,7 +1000,7 @@ func TestK8sAliasLoader(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t,
 			"https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.1/io.k8s.api.core.v1.Probe.json",
-			schema.Properties["probe"].Ref,
+			schema.Properties.Get("probe").Ref,
 		)
 	})
 
@@ -1058,12 +1059,12 @@ func TestK8sAliasLoader(t *testing.T) {
 		}
 
 		root := &Schema{
-			Properties: map[string]*Schema{
-				"probe": {
+			Properties: omap.Of(
+				omap.E("probe", &Schema{
 					Ref:         "local.json",
 					RefReferrer: ReferrerDir("."),
-				},
-			},
+				}),
+			),
 		}
 
 		ctx := ContextWithLogger(t.Context(), t)

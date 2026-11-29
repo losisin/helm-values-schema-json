@@ -11,6 +11,27 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// Entry is a helper type, useful when constructing new [Map] instances,
+// such as in unit tests.
+type Entry[K comparable, V any] struct {
+	Key   K
+	Value V
+}
+
+// E is a helper function, useful when constructing new [Map] from
+// literals in unit tests. Use this together with [Of].
+func E[K comparable, V any](key K, value V) Entry[K, V] { return Entry[K, V]{key, value} }
+
+// Of is a helper function, useful when constructing new [Map] from literals
+// in unit tests. Use this together with [E].
+func Of[K comparable, V any](entries ...Entry[K, V]) *Map[K, V] {
+	omap := New[K, V](len(entries))
+	for _, entry := range entries {
+		omap.Set(entry.Key, entry.Value)
+	}
+	return omap
+}
+
 // Map is an ordered map implementation.
 //
 // Iterating over keys will return same order as they were inserted in.
@@ -26,6 +47,9 @@ var (
 	_ yaml.Unmarshaler     = &Map[string, int]{}
 )
 
+// New creates a new map with a given capacity.
+//
+// To create an empty map with no specific capacity, use new(omap.Map[K, V]) instead
 func New[K comparable, V any](capacity int) *Map[K, V] {
 	return &Map[K, V]{
 		keys:   make([]K, 0, capacity),
@@ -33,12 +57,14 @@ func New[K comparable, V any](capacity int) *Map[K, V] {
 	}
 }
 
+// Copy will set all key-value pairs found in src and write them to dst.
 func Copy[K comparable, V any](dst, src *Map[K, V]) {
 	for k, v := range src.All() {
 		dst.Set(k, v)
 	}
 }
 
+// Len returns the current number of entries in the map.
 func (m *Map[K, V]) Len() int {
 	if m == nil {
 		return 0
@@ -46,6 +72,8 @@ func (m *Map[K, V]) Len() int {
 	return len(m.keys)
 }
 
+// Cap returns the current capacity of the map.
+// The map auto-grows when full. So no need to keep track of the cap.
 func (m *Map[K, V]) Cap() int {
 	if m == nil {
 		return 0
@@ -53,10 +81,17 @@ func (m *Map[K, V]) Cap() int {
 	return cap(m.keys)
 }
 
+// IsZero returns true when there are no elements in the map.
 func (m *Map[K, V]) IsZero() bool {
 	return m.Len() == 0
 }
 
+// Set inserts a value into the map.
+//
+//   - If it is an unused key, then the pair is added to the end.
+//   - If the key was already in use, then the previous value is updated in-place.
+//
+// Panics if map is nil
 func (m *Map[K, V]) Set(key K, value V) {
 	if m == nil {
 		panic("assignment to entry in nil ordered map")
@@ -71,6 +106,10 @@ func (m *Map[K, V]) Set(key K, value V) {
 	}
 }
 
+// Get returns the value mapped to the given key.
+// If the key is not found, then the zero value is returned.
+//
+// Returns zero value if map is nil.
 func (m *Map[K, V]) Get(key K) V {
 	if m == nil {
 		var zero V
@@ -84,6 +123,10 @@ func (m *Map[K, V]) Get(key K) V {
 	return m.values[index]
 }
 
+// Get returns the value mapped to the given key, and true when found.
+// If the key is not found, then the zero value and false is returned.
+//
+// Returns zero value and false if map is nil.
 func (m *Map[K, V]) TryGet(key K) (V, bool) {
 	if m == nil {
 		var zero V
@@ -97,6 +140,9 @@ func (m *Map[K, V]) TryGet(key K) (V, bool) {
 	return m.values[index], true
 }
 
+// Has returns true if the given key is found in the map.
+//
+// Returns false if map is nil.
 func (m *Map[K, V]) Has(key K) bool {
 	if m == nil {
 		return false
@@ -104,6 +150,9 @@ func (m *Map[K, V]) Has(key K) bool {
 	return slices.Contains(m.keys, key)
 }
 
+// Delete removes a key-value pair from the map.
+//
+// Panics if map is nil.
 func (m *Map[K, V]) Delete(key K) bool {
 	if m == nil {
 		panic("deletion of entry in nil ordered map")
@@ -117,6 +166,9 @@ func (m *Map[K, V]) Delete(key K) bool {
 	return true
 }
 
+// Clear deletes all entries in the map.
+//
+// Does nothing if map is nil.
 func (m *Map[K, V]) Clear() {
 	if m == nil {
 		return
@@ -127,6 +179,9 @@ func (m *Map[K, V]) Clear() {
 	m.values = m.values[:0]
 }
 
+// All iterates over all key-value pairs.
+//
+// Returns a noop iterator if map is nil.
 func (m *Map[K, V]) All() iter.Seq2[K, V] {
 	if m == nil {
 		return func(yield func(K, V) bool) {}
@@ -140,6 +195,9 @@ func (m *Map[K, V]) All() iter.Seq2[K, V] {
 	}
 }
 
+// All iterates over all keys.
+//
+// Returns a noop iterator if map is nil.
 func (m *Map[K, V]) Keys() iter.Seq[K] {
 	if m == nil {
 		return func(yield func(K) bool) {}
@@ -153,6 +211,9 @@ func (m *Map[K, V]) Keys() iter.Seq[K] {
 	}
 }
 
+// All iterates over all values.
+//
+// Returns a noop iterator if map is nil.
 func (m *Map[K, V]) Values() iter.Seq[V] {
 	if m == nil {
 		return func(yield func(V) bool) {}

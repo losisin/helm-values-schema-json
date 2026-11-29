@@ -3,6 +3,7 @@ package pkg
 import (
 	"testing"
 
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
 	"github.com/losisin/helm-values-schema-json/v2/internal/yamlutil"
 	"github.com/stretchr/testify/assert"
@@ -538,7 +539,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set array",
 			schema:     &Schema{},
 			comment:    "# @schema minItems:1;maxItems:10;uniqueItems:true;item:object;itemProperties:{\"key\": {\"type\": \"string\"}}",
-			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: "object", Properties: map[string]*Schema{"key": {Type: "string"}}}},
+			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: "object", Properties: omap.Of(omap.E("key", &Schema{Type: "string"}))}},
 		},
 		{
 			name:       "Set array only item enum",

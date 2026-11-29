@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -127,7 +128,7 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 		}
 
 		rootNode := node.Content[0]
-		properties := make(map[string]*Schema)
+		properties := new(omap.Map[string, *Schema])
 		required := []string{}
 
 		for i := 0; i < len(rootNode.Content); i += 2 {
@@ -140,7 +141,7 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 
 			// Exclude hidden nodes
 			if schema != nil && !schema.Hidden {
-				properties[keyNode.Value] = schema
+				properties.Set(keyNode.Value, schema)
 				if schema.RequiredByParent {
 					required = append(required, keyNode.Value)
 				}

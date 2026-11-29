@@ -162,7 +162,7 @@ func (ptr Ptr) resolveMap(schema *Schema) (*Schema, bool) {
 	case "patternProperties":
 		return schema.PatternProperties[ptr[1]], true
 	case "properties":
-		return schema.Properties[ptr[1]], true
+		return schema.Properties.Get(ptr[1]), true
 	default:
 		return nil, false
 	}
