@@ -82,44 +82,41 @@ func TestCreateNode(t *testing.T) {
 	}
 }
 
-func TestWithLineComment(t *testing.T) {
-	node := &yaml.Node{
-		Kind:  yaml.ScalarNode,
-		Value: "foobar",
+func TestApply(t *testing.T) {
+	tests := []struct {
+		name string
+		opt  Option
+		want string
+	}{
+		{
+			name: "line comment",
+			opt:  WithLineComment("some line comment"),
+			want: "foobar # some line comment\n",
+		},
+		{
+			name: "head comment",
+			opt:  WithHeadComment("some line comment"),
+			want: "# some line comment\nfoobar\n",
+		},
+		{
+			name: "foot comment",
+			opt:  WithFootComment("some line comment"),
+			want: "foobar\n# some line comment\n",
+		},
 	}
 
-	node = WithLineComment("some line comment", node)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			node := &yaml.Node{
+				Kind:  yaml.ScalarNode,
+				Value: "foobar",
+			}
+			node = Apply(node, test.opt)
 
-	b, err := yaml.Marshal(node)
-	require.NoError(t, err)
+			b, err := yaml.Marshal(node)
+			require.NoError(t, err)
 
-	assert.Equal(t, "foobar # some line comment\n", string(b))
-}
-
-func TestWithHeadComment(t *testing.T) {
-	node := &yaml.Node{
-		Kind:  yaml.ScalarNode,
-		Value: "foobar",
+			assert.Equal(t, test.want, string(b))
+		})
 	}
-
-	node = WithHeadComment("some head comment", node)
-
-	b, err := yaml.Marshal(node)
-	require.NoError(t, err)
-
-	assert.Equal(t, "# some head comment\nfoobar\n", string(b))
-}
-
-func TestWithFootComment(t *testing.T) {
-	node := &yaml.Node{
-		Kind:  yaml.ScalarNode,
-		Value: "foobar",
-	}
-
-	node = WithFootComment("some foot comment", node)
-
-	b, err := yaml.Marshal(node)
-	require.NoError(t, err)
-
-	assert.Equal(t, "foobar\n# some foot comment\n", string(b))
 }

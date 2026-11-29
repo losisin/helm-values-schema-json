@@ -649,10 +649,10 @@ func TestParseNode(t *testing.T) {
 			name: "parse object node with skipProperties:true",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
-				yamlutil.WithLineComment("# @schema skipProperties:true", yamlutil.Map(
+				yamlutil.Apply(yamlutil.Map(
 					yamlutil.String("nestedKey"),
 					yamlutil.String("nestedValue"),
-				)),
+				), yamlutil.WithLineComment("# @schema skipProperties:true")),
 			),
 			expectedType:  "object",
 			expectedProps: map[string]*Schema{"key": {Type: "object", Properties: nil, SkipProperties: true}},
@@ -662,7 +662,7 @@ func TestParseNode(t *testing.T) {
 			name: "merge child properties with mergeProperties:true",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
-				yamlutil.WithLineComment("# @schema mergeProperties:true", yamlutil.Map(
+				yamlutil.Apply(yamlutil.Map(
 					yamlutil.String("config-A"),
 					yamlutil.Map(
 						yamlutil.String("foo"),
@@ -673,7 +673,7 @@ func TestParseNode(t *testing.T) {
 						yamlutil.String("bar"),
 						yamlutil.Int(123),
 					),
-				)),
+				), yamlutil.WithLineComment("# @schema mergeProperties:true")),
 			),
 			expectedType: "object",
 			expectedProps: map[string]*Schema{
@@ -697,10 +697,10 @@ func TestParseNode(t *testing.T) {
 			name: "parse shorthand default from map value",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
-				yamlutil.WithLineComment("# @schema default", yamlutil.Map(
+				yamlutil.Apply(yamlutil.Map(
 					yamlutil.String("x"),
 					yamlutil.Int(1),
-				)),
+				), yamlutil.WithLineComment("# @schema default")),
 			),
 			expectedType: "object",
 			expectedProps: map[string]*Schema{"key": {
@@ -714,10 +714,10 @@ func TestParseNode(t *testing.T) {
 			name: "parse shorthand default from list value",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
-				yamlutil.WithLineComment("# @schema default", yamlutil.Seq(
+				yamlutil.Apply(yamlutil.Seq(
 					yamlutil.String("a"),
 					yamlutil.String("b"),
-				)),
+				), yamlutil.WithLineComment("# @schema default")),
 			),
 			expectedType: "object",
 			expectedProps: map[string]*Schema{"key": {
@@ -731,7 +731,7 @@ func TestParseNode(t *testing.T) {
 			name: "parse shorthand const and default from one comment",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
-				yamlutil.WithLineComment("# @schema const; default", yamlutil.String("foo")),
+				yamlutil.String("foo", yamlutil.WithLineComment("# @schema const; default")),
 			),
 			expectedType:  "object",
 			expectedProps: map[string]*Schema{"key": {Type: "string", Const: "foo", Default: "foo"}},
@@ -743,12 +743,12 @@ func TestParseNode(t *testing.T) {
 			name: "parse shorthand default skips hidden property",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
-				yamlutil.WithLineComment("# @schema default", yamlutil.Map(
+				yamlutil.Apply(yamlutil.Map(
 					yamlutil.String("keep"),
 					yamlutil.String("ok"),
-					yamlutil.WithLineComment("# @schema hidden", yamlutil.String("drop")),
+					yamlutil.String("drop", yamlutil.WithLineComment("# @schema hidden")),
 					yamlutil.String("secret-token"),
-				)),
+				), yamlutil.WithLineComment("# @schema default")),
 			),
 			expectedType: "object",
 			expectedProps: map[string]*Schema{"key": {
@@ -765,10 +765,10 @@ func TestParseNode(t *testing.T) {
 			name: "parse shorthand default keeps the value under skipProperties",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
-				yamlutil.WithLineComment("# @schema skipProperties; default", yamlutil.Map(
+				yamlutil.Apply(yamlutil.Map(
 					yamlutil.String("x"),
 					yamlutil.Int(1),
-				)),
+				), yamlutil.WithLineComment("# @schema skipProperties; default")),
 			),
 			expectedType: "object",
 			expectedProps: map[string]*Schema{"key": {
@@ -805,7 +805,7 @@ func TestParseNode_Error(t *testing.T) {
 		{
 			name: "invalid comment",
 			valNode: yamlutil.Map(
-				yamlutil.WithHeadComment("# @schema hidden: foo", yamlutil.String("key")),
+				yamlutil.String("key", yamlutil.WithHeadComment("# @schema hidden: foo")),
 				yamlutil.String("value"),
 			),
 			useHelmDocs: true,
@@ -817,7 +817,7 @@ func TestParseNode_Error(t *testing.T) {
 			name: "shorthand default with colon and no value",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
-				yamlutil.WithLineComment("# @schema default:", yamlutil.String("value")),
+				yamlutil.String("value", yamlutil.WithLineComment("# @schema default:")),
 			),
 			wantErr: `/key: parse @schema comments: default: parse object "": missing value`,
 		},
@@ -825,17 +825,16 @@ func TestParseNode_Error(t *testing.T) {
 			name: "shorthand const with colon and no value",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
-				yamlutil.WithLineComment("# @schema const:", yamlutil.String("value")),
+				yamlutil.String("value", yamlutil.WithLineComment("# @schema const:")),
 			),
 			wantErr: `/key: parse @schema comments: const: parse object "": missing value`,
 		},
 		{
 			name: "helm-docs map",
 			valNode: yamlutil.Map(
-				yamlutil.WithHeadComment(
+				yamlutil.String("key", yamlutil.WithHeadComment(
 					"# -- Desc\n# @schema this should not be here",
-					yamlutil.String("key"),
-				),
+				)),
 				yamlutil.String("value"),
 			),
 			useHelmDocs: true,
@@ -845,10 +844,9 @@ func TestParseNode_Error(t *testing.T) {
 			name: "helm-docs seq",
 			valNode: yamlutil.Seq(
 				yamlutil.Map(
-					yamlutil.WithHeadComment(
+					yamlutil.String("key", yamlutil.WithHeadComment(
 						"# -- Desc\n# @schema this should not be here",
-						yamlutil.String("key"),
-					),
+					)),
 					yamlutil.String("value"),
 				),
 			),
