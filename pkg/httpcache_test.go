@@ -538,6 +538,21 @@ func TestGetCacheControlMaxAge(t *testing.T) {
 			want:   123 * time.Second,
 		},
 		{
+			name:   "mixed-case max-age",
+			header: "Max-Age=123",
+			want:   123 * time.Second,
+		},
+		{
+			name:   "weird-case max-age",
+			header: "mAx-AgE=123",
+			want:   123 * time.Second,
+		},
+		{
+			name:   "mixed-case no-cache",
+			header: "No-Cache, Max-Age=123",
+			want:   0,
+		},
+		{
 			name:   "only no max-age value",
 			header: "max-age",
 			want:   0,

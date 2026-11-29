@@ -203,7 +203,8 @@ func getCacheControlMaxAge(header string) time.Duration {
 	var maxAge time.Duration
 	for directive := range strings.SplitSeq(header, ",") {
 		key, value, _ := strings.Cut(strings.TrimSpace(directive), "=")
-		switch key {
+		// Directives are case-insensitive (RFC 9111).
+		switch strings.ToLower(key) {
 		case "no-cache", "no-store":
 			return 0
 		case "max-age":
