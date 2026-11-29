@@ -29,6 +29,7 @@ See changelogs:
 
 - Add multiple values files and merge them together - default is `values.yaml` in the current working directory
 - Save output with custom name and location - default is `values.schema.json` in current working directory
+- Generate schemas for multiple charts at once, or find all charts in a directory recursively
 - Use preferred schema draft version - default is draft 2020
 - Read annotations from comments.
 - Read description from [helm-docs](https://github.com/norwoodj/helm-docs)
@@ -86,6 +87,17 @@ pre-commit install-hooks
 
 Further changes to your chart files will cause an update to json schema when you make a commit.
 
+If you have multiple charts in your repository, then use `--recursive` to find them all:
+
+```yaml
+repos:
+  - repo: https://github.com/losisin/helm-values-schema-json
+    rev: v1.7.2
+    hooks:
+      - id: helm-schema
+        args: ["--recursive", "./charts"]
+```
+
 ### Husky
 
 This is a great tool for adding git hooks to your project. You can find it's documentation [here](https://typicode.github.io/husky/). Here is how you can use it:
@@ -121,22 +133,32 @@ schema-check:
 ```bash
 $ helm schema --help
 Usage:
-  helm schema [flags]
+  helm schema [directory] [flags]
 
 Flags:
       --bundle                              Bundle referenced ($ref) subschemas into a single file inside $defs
       --bundle-cache-min string             Minimum cache duration for downloaded schemas, e.g. 24h or 30m. Raises short server Cache-Control max-age values; empty follows the server
       --bundle-root string                  Root directory to allow local referenced files to be loaded from (default current working directory)
       --bundle-without-id                   Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension
-      --config string                       Config file for setting defaults. (default ".schema.yaml")
+      --config string                       Config file for setting defaults.
+                                            When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
+                                            When set, the same config file is used for all chart directories. (default ".schema.yaml")
       --draft int                           Draft version (4, 6, 7, 2019, or 2020) (default 2020)
+      --exclude strings                     Directory names to skip when using '--recursive', e.g '--exclude=node_modules,vendor'.
+                                            Supports wildcards like 'tmp-*', which are matched against the directory name only.
   -h, --help                                help for helm schema
+  -H, --hidden                              Include hidden directories (dirs that start with a dot, e.g '.my-hidden-dir/') when using '--recursive'.
+                                            Version control directories like '.git' are always skipped.
       --indent int                          Indentation spaces (even number) (default 4)
       --k8s-schema-url string               URL template used in $ref: $k8s/... alias (default "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/")
       --k8s-schema-version string           Version used in the --k8s-schema-url template for $ref: $k8s/... alias
       --no-additional-properties            Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf
       --no-default-global                   Disable automatic injection of 'global' property when schema root does not allow it
   -o, --output string                       Output file path (default "values.schema.json")
+  -r, --recursive                           Look for chart directories recursively inside the current or provided directories,
+                                            i.e directories that contain all of the '--recursive-markers' files.
+      --recursive-markers strings           Files that '--recursive' searches for when picking directories.
+                                            Set to empty (--recursive-markers="") to use all nested directories. (default [Chart.yaml])
       --schema-root.additional-properties   Allow additional properties
       --schema-root.description string      JSON schema description
       --schema-root.id string               JSON schema ID
@@ -179,7 +201,9 @@ Flags:
       --strict   Fail with a non-zero exit code when any warning is reported
 
 Global Flags:
-      --config string   Config file for setting defaults. (default ".schema.yaml")
+      --config string   Config file for setting defaults.
+                        When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
+                        When set, the same config file is used for all chart directories. (default ".schema.yaml")
 ```
 
 ### Bundle subcommand
@@ -228,7 +252,8 @@ Global Flags:
 
 ### Configuration file
 
-Uses `.schema.yaml` in the current working directory.
+Uses `.schema.yaml` in the chart directory, which is the current working directory
+unless you [pass chart directories as arguments](#multiple-charts).
 Example:
 
 ```yaml
@@ -262,7 +287,8 @@ schemaRoot:
   additionalProperties: true
 ```
 
-All options available from CLI can be set in this file.
+All options available from CLI can be set in this file, except for the flags used to
+[find chart directories](#multiple-charts), such as `--recursive`.
 However, do note that the file uses camelCase, while the flags uses kebab-case.
 
 Then, just run the plugin without any arguments:
@@ -276,6 +302,97 @@ You can override which config file to use with the `--config` flag:
 ```bash
 helm schema --config ./my-helm-schema-config.yaml
 ```
+
+Options are taken from (in order of precedence):
+
+1. Flags set on the command line
+2. The config file: either `--config`, or the `.schema.yaml` in the chart directory
+3. Default values
+
+Multiple `.schema.yaml` files are never merged.
+
+### Multiple charts
+
+Supports targeting multiple chart directories:
+
+```bash
+helm schema ./charts/my-first-chart ./charts/my-second-chart
+# outputs ./charts/my-first-chart/values.schema.json
+# outputs ./charts/my-second-chart/values.schema.json
+```
+
+All relative paths, such as `--values`, `--output`, and `--bundle-root`,
+are then relative to each chart directory. For example:
+
+```bash
+helm schema ./my-chart --values other-values.yaml
+# reads ./my-chart/other-values.yaml
+# outputs ./my-chart/values.schema.json
+```
+
+Each chart uses the `.schema.yaml` config file in its own chart directory, if it exists:
+
+```bash
+helm schema ./charts/my-first-chart ./charts/my-second-chart
+# reads ./charts/my-first-chart/.schema.yaml
+# reads ./charts/my-second-chart/.schema.yaml
+```
+
+To use the same config file for all charts, then set `--config`,
+which is relative to the current working directory instead of the chart directory:
+
+```bash
+helm schema ./charts/my-first-chart ./charts/my-second-chart --config ./shared.schema.yaml
+# reads ./shared.schema.yaml
+# ignores ./charts/my-first-chart/.schema.yaml
+# ignores ./charts/my-second-chart/.schema.yaml
+```
+
+Reading values from stdin (`--values -`) and writing the schema to stdout (`--output -`)
+only work with a single chart, so they can't be used together with multiple charts or `--recursive`.
+
+### Recursive
+
+Use `--recursive`/`-r` to find all charts in directories:
+
+```bash
+helm schema --recursive
+# looks for **/Chart.yaml
+```
+
+```bash
+helm schema -r ./charts ../other-repo/charts
+# looks for ./charts/**/Chart.yaml
+# looks for ../other-repo/charts/**/Chart.yaml
+```
+
+Chart directories are the ones containing a `Chart.yaml` file.
+Use `--recursive-markers=other-file.txt` to look for other files instead.
+
+```bash
+helm schema -r --recursive-markers=other-file.txt
+# looks for **/other-file.txt
+```
+
+```bash
+helm schema -r --recursive-markers=""
+# looks for **/
+```
+
+Use `--exclude` to skip directories by name, e.g
+
+```bash
+helm schema -r --exclude node_modules --exclude "tmp-*"
+```
+
+Additionally:
+
+- Hidden directories (starting with a dot, e.g `.github/`) are skipped,
+  unless `--hidden` (or `-H`) is set.
+- Version control directories, such as `.git/`, are always skipped.
+- Directories passed as arguments are always searched,
+  even if they are hidden or matched by `--exclude`.
+- Symlinked chart directories are found, but symlinks are not searched inside of.
 
 ### CLI
 

@@ -90,6 +90,7 @@ type Schema struct {
 	Comment               string              `json:"$comment,omitempty" yaml:"$comment,omitempty"`
 	Examples              []any               `json:"examples,omitempty" yaml:"examples,omitempty"`
 	Deprecated            bool                `json:"deprecated,omitzero" yaml:"deprecated,omitempty"`
+	DeprecationMessage    string              `json:"deprecationMessage,omitempty" yaml:"deprecationMessage,omitempty"`
 	ReadOnly              bool                `json:"readOnly,omitzero" yaml:"readOnly,omitempty"`
 	WriteOnly             bool                `json:"writeOnly,omitzero" yaml:"writeOnly,omitempty"`
 	Default               any                 `json:"default,omitzero" yaml:"default,omitempty"`
@@ -170,6 +171,7 @@ func (s *Schema) IsZero() bool {
 		len(s.Comment) > 0,
 		len(s.Examples) > 0,
 		s.Deprecated,
+		len(s.DeprecationMessage) > 0,
 		s.ReadOnly,
 		s.WriteOnly,
 		s.Default != nil,

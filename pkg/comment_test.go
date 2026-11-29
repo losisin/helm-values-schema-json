@@ -628,7 +628,13 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set deprecated",
 			schema:     &Schema{},
 			comment:    "# @schema deprecated:true",
-			wantSchema: &Schema{Deprecated: true},
+			wantSchema: &Schema{Deprecated: true, DeprecationMessage: "Deprecated"},
+		},
+		{
+			name:       "Set deprecation message",
+			schema:     &Schema{},
+			comment:    "# @schema deprecationMessage:Use the replacement",
+			wantSchema: &Schema{Deprecated: true, DeprecationMessage: "Use the replacement"},
 		},
 		{
 			name:       "Set skipProperties",
@@ -936,7 +942,6 @@ func TestProcessComment_Error(t *testing.T) {
 
 		{name: "required invalid bool", comment: "# @schema required: foo", wantErr: "required: invalid boolean"},
 		{name: "readOnly invalid bool", comment: "# @schema readOnly: foo", wantErr: "readOnly: invalid boolean"},
-		{name: "deprecated invalid bool", comment: "# @schema deprecated: foo", wantErr: "deprecated: invalid boolean"},
 		{name: "hidden invalid bool", comment: "# @schema hidden: foo", wantErr: "hidden: invalid boolean"},
 		{name: "required invalid bool", comment: "# @schema required: foo", wantErr: "required: invalid boolean"},
 		{name: "uniqueItems invalid bool", comment: "# @schema uniqueItems: foo", wantErr: "uniqueItems: invalid boolean"},
@@ -1093,6 +1098,31 @@ func TestProcessObjectComment(t *testing.T) {
 		}
 		testutil.Equal(t, want, schema)
 	})
+}
+
+func TestProcessDeprecationComment(t *testing.T) {
+	tests := []struct {
+		name  string
+		key   string
+		value string
+		start Schema
+		want  Schema
+	}{
+		{name: "deprecated shorthand", key: "deprecated", want: Schema{Deprecated: true, DeprecationMessage: "Deprecated"}},
+		{name: "deprecated true", key: "deprecated", value: "true", want: Schema{Deprecated: true, DeprecationMessage: "Deprecated"}},
+		{name: "deprecated false", key: "deprecated", value: "false", start: Schema{Deprecated: true, DeprecationMessage: "Old message"}, want: Schema{}},
+		{name: "deprecated message", key: "deprecated", value: "Use newField", want: Schema{Deprecated: true, DeprecationMessage: "Use newField"}},
+		{name: "deprecation message text", key: "deprecationMessage", value: "Use newField", want: Schema{Deprecated: true, DeprecationMessage: "Use newField"}},
+		{name: "deprecation message true", key: "deprecationMessage", value: "true", want: Schema{Deprecated: true, DeprecationMessage: "true"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.start
+			processDeprecationComment(&got, tt.key, tt.value)
+			testutil.Equal(t, tt.want, got)
+		})
+	}
 }
 
 func TestProcessBoolComment(t *testing.T) {
