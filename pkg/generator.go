@@ -86,8 +86,7 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 
 		for _, entry := range entries {
 			keyNode := entry.key
-			valNode := entry.value
-			schema, err := parseNode(NewPtr(keyNode.Value), keyNode, valNode, config.UseHelmDocs)
+			schema, err := parseEntry(NewPtr(keyNode.Value), entry, config.UseHelmDocs, map[*yaml.Node]struct{}{})
 			if err != nil {
 				return nil, fmt.Errorf("parse schema: %w", err)
 			}

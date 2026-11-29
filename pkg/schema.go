@@ -371,6 +371,10 @@ func parseNodeRec(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool, parent
 	commentNode := valNode
 	valNode = resolveAlias(valNode, parents)
 
+	// Mark this node as a parent while its children are parsed, so an alias
+	// inside it that points back to it (e.g "a: &a {self: *a}") is left
+	// unresolved instead of recursing forever. It is removed on return, so that
+	// siblings reusing the same anchor (e.g "a: *x" and "b: *x") still expand.
 	if valNode.Kind == yaml.MappingNode || valNode.Kind == yaml.SequenceNode {
 		parents[valNode] = struct{}{}
 		defer delete(parents, valNode)
@@ -389,8 +393,7 @@ func parseNodeRec(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool, parent
 		required := []string{}
 		for _, entry := range entries {
 			childKeyNode := entry.key
-			childValNode := entry.value
-			childSchema, err := parseNodeRec(ptr.Prop(childKeyNode.Value), childKeyNode, childValNode, useHelmDocs, parents)
+			childSchema, err := parseEntry(ptr.Prop(childKeyNode.Value), entry, useHelmDocs, parents)
 			if err != nil {
 				return nil, err
 			}
@@ -489,6 +492,31 @@ func resolveAlias(node *yaml.Node, parents map[*yaml.Node]struct{}) *yaml.Node {
 
 type mappingEntry struct {
 	key, value *yaml.Node
+	// overridden holds the merged entries with the same key that this entry
+	// takes precedence over, from highest to lowest precedence.
+	overridden []mappingEntry
+}
+
+// parseEntry parses a mapping entry. When the entry overrides keys from merge
+// keys, their schemas are merged in too, so "@schema" annotations set on a
+// merged key still apply, and the ones set on the overriding key win.
+func parseEntry(ptr Ptr, entry mappingEntry, useHelmDocs bool, parents map[*yaml.Node]struct{}) (*Schema, error) {
+	schema, err := parseNodeRec(ptr, entry.key, entry.value, useHelmDocs, parents)
+	if err != nil || len(entry.overridden) == 0 {
+		return schema, err
+	}
+
+	var result *Schema
+	for i := len(entry.overridden) - 1; i >= 0; i-- {
+		overridden, err := parseEntry(ptr, entry.overridden[i], useHelmDocs, parents)
+		if err != nil {
+			return nil, err
+		}
+		result = mergeSchemas(result, overridden)
+	}
+	result = mergeSchemas(result, schema)
+	result.Hidden = schema.Hidden
+	return result, nil
 }
 
 // mappingEntries returns the key/value pairs of a YAML mapping node, with any
@@ -498,14 +526,14 @@ type mappingEntry struct {
 func mappingEntries(ptr Ptr, node *yaml.Node, parents map[*yaml.Node]struct{}) ([]mappingEntry, error) {
 	entries := make([]mappingEntry, 0, len(node.Content)/2)
 	var merged []mappingEntry
-	seen := map[string]struct{}{}
+	seen := map[string]int{}
 
 	for i := 0; i < len(node.Content); i += 2 {
 		keyNode := node.Content[i]
 		valNode := node.Content[i+1]
 		if !isMergeKey(keyNode) {
-			entries = append(entries, mappingEntry{keyNode, valNode})
-			seen[keyNode.Value] = struct{}{}
+			seen[keyNode.Value] = len(entries)
+			entries = append(entries, mappingEntry{key: keyNode, value: valNode})
 			continue
 		}
 
@@ -534,11 +562,12 @@ func mappingEntries(ptr Ptr, node *yaml.Node, parents map[*yaml.Node]struct{}) (
 	}
 
 	for _, entry := range merged {
-		if hasKey(seen, entry.key.Value) {
+		if index, ok := seen[entry.key.Value]; ok {
+			entries[index].overridden = append(entries[index].overridden, entry)
 			continue
 		}
+		seen[entry.key.Value] = len(entries)
 		entries = append(entries, entry)
-		seen[entry.key.Value] = struct{}{}
 	}
 	return entries, nil
 }

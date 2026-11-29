@@ -9,7 +9,8 @@
                     "type": "string"
                 },
                 "replicas": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 }
             },
             "additionalProperties": false
@@ -24,7 +25,9 @@
                     "type": "integer"
                 },
                 "replicas": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 3,
+                    "minimum": 0
                 }
             },
             "additionalProperties": false
@@ -41,7 +44,8 @@
             "type": "string"
         },
         "replicas": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0
         },
         "worker": {
             "type": "object",
@@ -50,7 +54,8 @@
                     "type": "string"
                 },
                 "replicas": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 }
             },
             "additionalProperties": false

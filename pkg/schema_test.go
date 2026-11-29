@@ -873,6 +873,66 @@ a: &a
 			},
 		},
 		{
+			name: "merge key keeps annotations of overridden keys",
+			yaml: `
+base: &base
+  replicas: 1 # @schema minimum: 0; description: from base
+app:
+  <<: *base
+  replicas: 2 # @schema maximum: 3; description: from app
+`,
+			expectedProps: map[string]*Schema{
+				"base": {Type: "object", Properties: map[string]*Schema{
+					"replicas": {Type: "integer", Minimum: float64Ptr(0), Description: "from base"},
+				}},
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"replicas": {Type: "integer", Minimum: float64Ptr(0), Maximum: float64Ptr(3), Description: "from app"},
+				}},
+			},
+		},
+		{
+			name: "merge key with sequence keeps annotations in precedence order",
+			yaml: `
+a: &a
+  x: 1 # @schema description: from a
+b: &b
+  x: 2 # @schema description: from b; maximum: 5
+app:
+  <<: [*a, *b]
+`,
+			expectedProps: map[string]*Schema{
+				"a": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "integer", Description: "from a"},
+				}},
+				"b": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "integer", Description: "from b", Maximum: float64Ptr(5)},
+				}},
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "integer", Description: "from a", Maximum: float64Ptr(5)},
+				}},
+			},
+		},
+		{
+			name: "merge key hidden is decided by the overriding key",
+			yaml: `
+base: &base
+  x: 1 # @schema hidden: true
+  y: 1
+app:
+  <<: *base
+  x: 2
+  y: 2 # @schema hidden: true
+`,
+			expectedProps: map[string]*Schema{
+				"base": {Type: "object", Properties: map[string]*Schema{
+					"y": {Type: "integer"},
+				}},
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "integer"},
+				}},
+			},
+		},
+		{
 			name: "quoted merge key is a normal key",
 			yaml: `
 app:
@@ -908,6 +968,16 @@ a:
   <<: foo
 `,
 			wantErr: "/a: merge key \"<<\" must be a mapping or a sequence of mappings",
+		},
+		{
+			name: "invalid annotation on overridden merged key",
+			yaml: `
+a:
+  <<:
+    x: 1 # @schema hidden: foo
+  x: 2
+`,
+			wantErr: "/a/x: parse @schema comments: hidden: invalid boolean",
 		},
 		{
 			name: "nested merge key with scalar",

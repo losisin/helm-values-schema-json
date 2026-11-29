@@ -1,5 +1,5 @@
 _base: &base
-  replicas: 1
+  replicas: 1 # @schema minimum: 0
   image: nginx
 
 <<: *base
@@ -7,5 +7,6 @@ _base: &base
 app:
   <<: *base
   port: 80
+  replicas: 2 # @schema maximum: 3
 
 worker: *base
