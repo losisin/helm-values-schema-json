@@ -763,7 +763,7 @@ func TestProcessComment(t *testing.T) {
 			comment: "# @schema default",
 			valNode: yamlutil.Map(
 				yamlutil.String("keep"), yamlutil.String("ok"),
-				yamlutil.WithLineComment("# @schema hidden", yamlutil.String("drop")), yamlutil.String("secret-token"),
+				yamlutil.String("drop", yamlutil.WithLineComment("# @schema hidden")), yamlutil.String("secret-token"),
 			),
 			wantSchema: &Schema{Default: map[string]any{"keep": "ok"}},
 		},
@@ -775,7 +775,7 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema default",
 			valNode: yamlutil.Seq(
-				yamlutil.WithLineComment("# @schema hidden", yamlutil.String("drop")),
+				yamlutil.String("drop", yamlutil.WithLineComment("# @schema hidden")),
 				yamlutil.String("keep"),
 			),
 			wantSchema: &Schema{Default: []any{"keep"}},
@@ -788,7 +788,7 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema default",
 			valNode: yamlutil.Map(
-				yamlutil.WithLineComment("# @schema skipProperties", yamlutil.String("a")),
+				yamlutil.String("a", yamlutil.WithLineComment("# @schema skipProperties")),
 				yamlutil.Map(yamlutil.String("x"), yamlutil.Int(1)),
 			),
 			wantSchema: &Schema{Default: map[string]any{"a": map[string]any{"x": 1}}},
@@ -1002,14 +1002,14 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 		{name: "const shorthand decode error", comment: "# @schema const", valNode: badNode, wantErr: "const: decode YAML value:"},
 		{name: "default shorthand decode error", comment: "# @schema default", valNode: badNode, wantErr: "default: decode YAML value:"},
 
-		// An unparseable hidden/skipProperties annotation on a nested node has
+		// An unparsable hidden/skipProperties annotation on a nested node has
 		// to surface rather than be silently treated as false, or the shorthand
 		// would copy content the user meant to keep out of the schema.
 		{
 			name:    "hidden invalid bool in map value",
 			comment: "# @schema default",
 			valNode: yamlutil.Map(
-				yamlutil.WithLineComment("# @schema hidden: foo", yamlutil.String("k")), yamlutil.String("v"),
+				yamlutil.String("k", yamlutil.WithLineComment("# @schema hidden: foo")), yamlutil.String("v"),
 			),
 			wantErr: "hidden: invalid boolean",
 		},
@@ -1017,7 +1017,7 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 			name:    "hidden invalid bool in list item",
 			comment: "# @schema default",
 			valNode: yamlutil.Seq(
-				yamlutil.WithLineComment("# @schema hidden: foo", yamlutil.String("a")),
+				yamlutil.String("a", yamlutil.WithLineComment("# @schema hidden: foo")),
 			),
 			wantErr: "hidden: invalid boolean",
 		},
@@ -1029,7 +1029,7 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 			valNode: yamlutil.Map(
 				yamlutil.String("outer"),
 				yamlutil.Map(
-					yamlutil.WithLineComment("# @schema hidden: foo", yamlutil.String("inner")), yamlutil.String("v"),
+					yamlutil.String("inner", yamlutil.WithLineComment("# @schema hidden: foo")), yamlutil.String("v"),
 				),
 			),
 			wantErr: "hidden: invalid boolean",
@@ -1039,7 +1039,7 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 			comment: "# @schema default",
 			valNode: yamlutil.Seq(
 				yamlutil.Map(
-					yamlutil.WithLineComment("# @schema hidden: foo", yamlutil.String("inner")), yamlutil.String("v"),
+					yamlutil.String("inner", yamlutil.WithLineComment("# @schema hidden: foo")), yamlutil.String("v"),
 				),
 			),
 			wantErr: "hidden: invalid boolean",
