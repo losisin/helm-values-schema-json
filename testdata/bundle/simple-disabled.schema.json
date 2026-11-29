@@ -6,10 +6,10 @@
             "$ref": "./simple-subschema.schema.json",
             "type": "object",
             "properties": {
-                "pullPolicy": {
+                "repository": {
                     "type": "string"
                 },
-                "repository": {
+                "pullPolicy": {
                     "type": "string"
                 },
                 "tag": {

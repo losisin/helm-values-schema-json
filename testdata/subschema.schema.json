@@ -20,6 +20,29 @@
                 }
             }
         },
+        "image": {
+            "type": "object",
+            "properties": {
+                "repository": {
+                    "type": "string"
+                },
+                "tag": {
+                    "not": {
+                        "type": "object"
+                    }
+                },
+                "digest": {
+                    "allOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "minLength": 14
+                        }
+                    ]
+                }
+            }
+        },
         "cluster": {
             "type": "object",
             "properties": {
@@ -37,29 +60,6 @@
                             "multipleOf": 5
                         }
                     ]
-                }
-            }
-        },
-        "image": {
-            "type": "object",
-            "properties": {
-                "digest": {
-                    "allOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "minLength": 14
-                        }
-                    ]
-                },
-                "repository": {
-                    "type": "string"
-                },
-                "tag": {
-                    "not": {
-                        "type": "object"
-                    }
                 }
             }
         }

@@ -2,17 +2,13 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
-        "global": {
-            "description": "Global values shared between all subcharts",
-            "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
-            "type": [
-                "object",
-                "null"
-            ]
-        },
         "object": {
             "type": "object",
             "additionalProperties": false
+        },
+        "objectWithAdditionalPropertiesAllowed": {
+            "type": "object",
+            "additionalProperties": true
         },
         "objectOfObjects": {
             "type": "object",
@@ -34,9 +30,13 @@
             },
             "additionalProperties": false
         },
-        "objectWithAdditionalPropertiesAllowed": {
-            "type": "object",
-            "additionalProperties": true
+        "global": {
+            "description": "Global values shared between all subcharts",
+            "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+            "type": [
+                "object",
+                "null"
+            ]
         }
     },
     "additionalProperties": false

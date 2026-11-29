@@ -2,13 +2,38 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+        "replicas": {
+            "description": "Number of replicas",
+            "type": "integer"
+        },
+        "nameOverride": {
+            "description": "Description from schema",
+            "type": "string"
+        },
         "caSecret": {
             "description": "Secret with the CA of a private identity provider; mounted and passed to the binary as `--ca-file`.",
             "type": "string"
         },
+        "service": {
+            "description": "Kubernetes Service type",
+            "type": "string",
+            "enum": [
+                "ClusterIP",
+                "LoadBalancer",
+                null
+            ]
+        },
         "image": {
             "type": "object",
             "properties": {
+                "repository": {
+                    "description": "Docker image name",
+                    "type": "string"
+                },
+                "tag": {
+                    "description": "Docker image tag",
+                    "type": "string"
+                },
                 "pullPolicy": {
                     "description": "Image pull policy",
                     "type": "string",
@@ -17,14 +42,6 @@
                         "IfNotPresent",
                         "Never"
                     ]
-                },
-                "repository": {
-                    "description": "Docker image name",
-                    "type": "string"
-                },
-                "tag": {
-                    "description": "Docker image tag",
-                    "type": "string"
                 }
             }
         },
@@ -43,23 +60,6 @@
                     "type": "string"
                 }
             }
-        },
-        "nameOverride": {
-            "description": "Description from schema",
-            "type": "string"
-        },
-        "replicas": {
-            "description": "Number of replicas",
-            "type": "integer"
-        },
-        "service": {
-            "description": "Kubernetes Service type",
-            "type": "string",
-            "enum": [
-                "ClusterIP",
-                "LoadBalancer",
-                null
-            ]
         }
     }
 }

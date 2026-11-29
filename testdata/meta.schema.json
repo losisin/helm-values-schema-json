@@ -29,12 +29,6 @@
                 }
             }
         },
-        "nodeSelector": {
-            "default": {
-                "cloud.google.com/gke-nodepool": "e2-standard-8-spot"
-            },
-            "type": "object"
-        },
         "replicas": {
             "default": 2,
             "type": "integer"
@@ -49,6 +43,12 @@
                 }
             ],
             "type": "array"
+        },
+        "nodeSelector": {
+            "default": {
+                "cloud.google.com/gke-nodepool": "e2-standard-8-spot"
+            },
+            "type": "object"
         }
     }
 }

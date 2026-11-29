@@ -6,10 +6,10 @@
             "$ref": "#/$defs/simple-subschema.schema.json",
             "type": "object",
             "properties": {
-                "pullPolicy": {
+                "repository": {
                     "type": "string"
                 },
-                "repository": {
+                "pullPolicy": {
                     "type": "string"
                 },
                 "tag": {
@@ -28,6 +28,9 @@
             "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
             "type": "object",
             "properties": {
+                "repository": {
+                    "type": "string"
+                },
                 "pullPolicy": {
                     "description": "This sets the pull policy for images.",
                     "type": "string",
@@ -36,9 +39,6 @@
                         "Always",
                         "Never"
                     ]
-                },
-                "repository": {
-                    "type": "string"
                 },
                 "tag": {
                     "description": "Overrides the image tag whose default is the chart appVersion.",
