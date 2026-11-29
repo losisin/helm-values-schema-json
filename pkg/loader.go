@@ -13,7 +13,7 @@ package pkg
 import (
 	"compress/gzip"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -327,6 +327,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 		if err != nil {
 			return nil, fmt.Errorf("request $ref over HTTP: %w", err)
 		}
+		defer closeIgnoreError(newResp.Body)
 		resp = newResp
 	}
 
