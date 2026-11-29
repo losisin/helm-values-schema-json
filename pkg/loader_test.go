@@ -722,6 +722,38 @@ func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 	})
 }
 
+func TestAddFallbackETag(t *testing.T) {
+	tests := []struct {
+		name   string
+		header http.Header
+		etag   string
+		want   http.Header
+	}{
+		{name: "no fallback", header: nil, etag: "", want: nil},
+		{name: "nil header", header: nil, etag: "fallback", want: http.Header{"Etag": {"fallback"}}},
+		{
+			name:   "add fallback",
+			header: http.Header{"Cache-Control": {"max-age=100"}},
+			etag:   "fallback",
+			want:   http.Header{"Cache-Control": {"max-age=100"}, "Etag": {"fallback"}},
+		},
+		{
+			name:   "keep original",
+			header: http.Header{"Etag": {"fromResponse"}},
+			etag:   "fallback",
+			want:   http.Header{"Etag": {"fromResponse"}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := &http.Response{Header: tt.header}
+			addFallbackETag(resp, tt.etag)
+			testutil.Equal(t, tt.want, resp.Header)
+		})
+	}
+}
+
 func TestHTTPLoader_Error(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
