@@ -417,6 +417,7 @@ func (loader HTTPLoader) SaveCacheETag(req *http.Request, resp *http.Response, c
 	if loader.cache == nil {
 		return CachedResponse{}, nil, nil
 	}
+	addFallbackETag(resp, cached.ETag)
 	renewedCache, err := loader.cache.SaveCache(req, resp, cached.Data)
 	if err != nil {
 		return CachedResponse{}, nil, err
@@ -426,6 +427,20 @@ func (loader HTTPLoader) SaveCacheETag(req *http.Request, resp *http.Response, c
 		return CachedResponse{}, nil, fmt.Errorf("parse cached YAML: %w", err)
 	}
 	return renewedCache, &schema, nil
+}
+
+// addFallbackETag sets the ETag on the response, unless it already has one.
+//
+// A 304 Not Modified response may leave out the ETag, in which case the
+// stored ETag is still valid, as per RFC 9111 section 4.3.4.
+func addFallbackETag(resp *http.Response, etag string) {
+	if etag == "" || resp.Header.Get("ETag") != "" {
+		return
+	}
+	if resp.Header == nil {
+		resp.Header = http.Header{}
+	}
+	resp.Header.Set("ETag", etag)
 }
 
 func (loader HTTPLoader) LoadCache(req *http.Request) (CachedResponse, *Schema, error) {
