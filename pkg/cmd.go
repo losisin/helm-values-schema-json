@@ -207,10 +207,14 @@ func (b *ConfigBuilder) Build(dir string) (*Config, error) {
 // A missing file results in the default config, unless the file is required.
 func loadConfigFile(configPath string, required bool) (Config, Referrer, error) {
 	config := DefaultConfig.Clone()
-	if err := decodeYAMLFile(configPath, &config); err != nil {
-		if !os.IsNotExist(err) || required {
+	content, err := os.ReadFile(filepath.Clean(configPath))
+	switch {
+	case err == nil:
+		if err := yaml.Unmarshal(content, &config); err != nil {
 			return Config{}, Referrer{}, fmt.Errorf("load config file %s: parsing config: %w", configPath, err)
 		}
+	case !os.IsNotExist(err) || required:
+		return Config{}, Referrer{}, fmt.Errorf("load config file %s: %w", configPath, err)
 	}
 
 	refReferrer, err := getConfigRefReferrer(&config, configPath)
@@ -218,14 +222,6 @@ func loadConfigFile(configPath string, required bool) (Config, Referrer, error) 
 		return Config{}, Referrer{}, fmt.Errorf("load config file %s: %w", configPath, err)
 	}
 	return config, refReferrer, nil
-}
-
-func decodeYAMLFile(path string, v any) error {
-	content, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		return err
-	}
-	return yaml.Unmarshal(content, v)
 }
 
 func (b *ConfigBuilder) loadFlags(cmd *cobra.Command) error {

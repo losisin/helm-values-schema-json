@@ -383,16 +383,17 @@ func TestLoadConfig_Error(t *testing.T) {
 values: "invalid" "syntax"
 values:
 `,
-			wantErr: "yaml: line 1: did not find expected key",
+			wantErr: "parsing config: yaml: line 1: did not find expected key",
 		},
 		{
 			name:    "invalid value for type",
 			config:  `draft: "invalid"`,
-			wantErr: "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `invalid` into int",
+			wantErr: "parsing config: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `invalid` into int",
 		},
 		{
 			name:      "missing file",
 			config:    "",
+			wantErr:   "load config file nonexistent.yaml: open nonexistent.yaml: ",
 			wantErrIs: os.ErrNotExist,
 		},
 	}
@@ -412,10 +413,9 @@ values:
 			require.NoError(t, err)
 			_, err = cb.Build(".")
 
+			require.ErrorContains(t, err, tt.wantErr)
 			if tt.wantErrIs != nil {
 				require.ErrorIs(t, err, tt.wantErrIs)
-			} else {
-				require.ErrorContains(t, err, tt.wantErr)
 			}
 		})
 	}

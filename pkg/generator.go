@@ -20,13 +20,21 @@ func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder) er
 	for _, dir := range dirs {
 		config, err := cb.Build(dir)
 		if err != nil {
-			return fmt.Errorf("load config for chart %q: %w", dir, err)
+			return chartError("load config", dir, dirs, err)
 		}
 		if err := GenerateJsonSchema(ctx, config); err != nil {
-			return fmt.Errorf("generate schema for %q: %w", dir, err)
+			return chartError("generate schema", dir, dirs, err)
 		}
 	}
 	return nil
+}
+
+func chartError(action, dir string, dirs []string, err error) error {
+	if len(dirs) == 1 && dir == "." {
+		// keep the errors short when not passing any chart directories as arguments.
+		return err
+	}
+	return fmt.Errorf("%s for chart %q: %w", action, dir, err)
 }
 
 // Generate JSON schema

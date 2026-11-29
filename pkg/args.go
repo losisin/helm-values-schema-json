@@ -75,7 +75,7 @@ func findCharts(openFS func(dir string) fs.FS, dirs []string, opts ParseArgsOpti
 				}
 				// Not returning [fs.SkipDir] for symlinks, as that would skip the rest of the parent dir
 				return nil
-			case !dirContainsMarker(fsys, p, opts.RecursiveMarkers):
+			case !dirContainsAllMarkers(fsys, p, opts.RecursiveMarkers):
 				return nil
 			}
 			chart := path.Join(filepath.ToSlash(dir), p)
@@ -124,7 +124,7 @@ func (opts ParseArgsOptions) isExcluded(name string) bool {
 	})
 }
 
-func dirContainsMarker(fsys fs.FS, dir string, markers []string) bool {
+func dirContainsAllMarkers(fsys fs.FS, dir string, markers []string) bool {
 	if len(markers) == 0 {
 		return true
 	}

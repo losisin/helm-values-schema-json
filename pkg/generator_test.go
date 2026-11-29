@@ -776,6 +776,26 @@ func TestGenerateForCharts(t *testing.T) {
 	assert.FileExists(t, filepath.Join(chartB, "values.schema.json"))
 }
 
+func TestChartError(t *testing.T) {
+	err := errors.New("dummy error")
+
+	t.Run("single chart current directory", func(t *testing.T) {
+		assert.Same(t, err, chartError("load config", ".", []string{"."}, err), "current dir has no prefix")
+	})
+
+	t.Run("single chart other directory", func(t *testing.T) {
+		wrapped := chartError("load config", "./foo", []string{"./foo"}, err)
+		require.EqualError(t, wrapped, `load config for chart "./foo": dummy error`)
+		require.ErrorIs(t, wrapped, err)
+	})
+
+	t.Run("multiple charts", func(t *testing.T) {
+		wrapped := chartError("load config", ".", []string{".", "my-other-chart"}, err)
+		require.EqualError(t, wrapped, `load config for chart ".": dummy error`)
+		require.ErrorIs(t, wrapped, err)
+	})
+}
+
 func TestGenerateForCharts_Errors(t *testing.T) {
 	dir := testutil.CreateTempDir(t, "schema-charts-*")
 	invalidConfig := filepath.Join(dir, "invalid-config")
@@ -797,12 +817,12 @@ func TestGenerateForCharts_Errors(t *testing.T) {
 		{
 			name:    "chart dir not found",
 			dir:     filepath.Join(dir, "does-not-exist"),
-			wantErr: fmt.Sprintf("generate schema for %q: read --values=%q: ", filepath.Join(dir, "does-not-exist"), filepath.Join(dir, "does-not-exist", "values.yaml")),
+			wantErr: fmt.Sprintf("generate schema for chart %q: read --values=%q: ", filepath.Join(dir, "does-not-exist"), filepath.Join(dir, "does-not-exist", "values.yaml")),
 		},
 		{
 			name:    "generate error",
 			dir:     noValues,
-			wantErr: fmt.Sprintf("generate schema for %q: ", noValues),
+			wantErr: fmt.Sprintf("generate schema for chart %q: ", noValues),
 		},
 	}
 
