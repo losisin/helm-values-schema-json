@@ -129,7 +129,7 @@ func TestLoadCache(t *testing.T) {
 					CachedAt time.Time
 					MaxAge   time.Duration
 					ETag     string
-					Data     []byte
+					JSON     []byte
 				}
 
 				enc := cbor.NewEncoder(w)
@@ -137,14 +137,14 @@ func TestLoadCache(t *testing.T) {
 					CachedAt: time.Date(2025, 6, 8, 12, 0, 0, 0, time.UTC),
 					MaxAge:   time.Hour,
 					ETag:     "lorem ipsum",
-					Data:     []byte(`{"foo":"bar"}`),
+					JSON:     []byte(`{"foo":"bar"}`),
 				}))
 			},
 			want: CachedResponse{
 				CachedAt: time.Date(2025, 6, 8, 12, 0, 0, 0, time.UTC),
 				MaxAge:   time.Hour,
 				ETag:     "lorem ipsum",
-				Data:     []byte(`{"foo":"bar"}`),
+				JSON:     []byte(`{"foo":"bar"}`),
 			},
 		},
 		{
@@ -163,7 +163,7 @@ func TestLoadCache(t *testing.T) {
 					CachedAt time.Time
 					MaxAge   time.Duration
 					ETag     string
-					Data     []byte
+					JSON     []byte
 				}
 
 				enc := cbor.NewEncoder(file)
@@ -171,14 +171,14 @@ func TestLoadCache(t *testing.T) {
 					CachedAt: time.Date(2025, 6, 8, 12, 0, 0, 0, time.UTC),
 					MaxAge:   time.Hour,
 					ETag:     "lorem ipsum",
-					Data:     []byte(`{"foo":"bar"}`),
+					JSON:     []byte(`{"foo":"bar"}`),
 				}))
 			},
 			want: CachedResponse{
 				CachedAt: time.Date(2025, 6, 8, 12, 0, 0, 0, time.UTC),
 				MaxAge:   time.Hour,
 				ETag:     "lorem ipsum",
-				Data:     []byte(`{"foo":"bar"}`),
+				JSON:     []byte(`{"foo":"bar"}`),
 			},
 		},
 	}
@@ -252,11 +252,11 @@ func TestSaveCache(t *testing.T) {
 					http.CanonicalHeaderKey("Cache-Control"): []string{"max-age=100"},
 				},
 			},
-			body: []byte("foo"),
+			body: []byte(`{"foo":"bar"}`),
 			want: CachedResponse{
 				CachedAt: now,
 				MaxAge:   100 * time.Second,
-				Data:     []byte("foo"),
+				JSON:     []byte(`{"foo":"bar"}`),
 			},
 		},
 		{
@@ -268,11 +268,11 @@ func TestSaveCache(t *testing.T) {
 					http.CanonicalHeaderKey("ETag"):          []string{"myETag"},
 				},
 			},
-			body: []byte("foo"),
+			body: []byte(`{"foo":"bar"}`),
 			want: CachedResponse{
 				CachedAt: now,
 				MaxAge:   100 * time.Second,
-				Data:     []byte("foo"),
+				JSON:     []byte(`{"foo":"bar"}`),
 				ETag:     "myETag",
 			},
 		},
@@ -354,7 +354,7 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 			want: CachedResponse{
 				CachedAt: now,
 				MaxAge:   24 * time.Hour,
-				Data:     []byte("foo"),
+				JSON:     []byte(`{"foo":"bar"}`),
 			},
 		},
 		{
@@ -364,7 +364,7 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 			want: CachedResponse{
 				CachedAt: now,
 				MaxAge:   2 * time.Hour,
-				Data:     []byte("foo"),
+				JSON:     []byte(`{"foo":"bar"}`),
 			},
 		},
 		{
@@ -391,7 +391,7 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 				cache.cacheDirFunc = func() string { return dir }
 				cache.now = func() time.Time { return now }
 
-				cached, err := cache.SaveCache(req, resp, []byte("foo"))
+				cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`))
 				require.NoError(t, err)
 				testutil.Equal(t, tt.want, cached)
 			})
@@ -401,7 +401,7 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 				cache.MinCacheDuration = tt.minDuration
 				cache.Now = func() time.Time { return now }
 
-				cached, err := cache.SaveCache(req, resp, []byte("foo"))
+				cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`))
 				require.NoError(t, err)
 				testutil.Equal(t, tt.want, cached)
 			})

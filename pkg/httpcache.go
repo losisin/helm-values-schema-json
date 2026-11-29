@@ -21,12 +21,12 @@ import (
 
 type HTTPCache interface {
 	LoadCache(req *http.Request) (CachedResponse, error)
-	SaveCache(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error)
+	SaveCache(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error)
 }
 
 type DummyHTTPCache struct {
 	LoadCacheFunc func(req *http.Request) (CachedResponse, error)
-	SaveCacheFunc func(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error)
+	SaveCacheFunc func(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error)
 }
 
 var _ HTTPCache = DummyHTTPCache{}
@@ -35,8 +35,8 @@ func (d DummyHTTPCache) LoadCache(req *http.Request) (CachedResponse, error) {
 	return d.LoadCacheFunc(req)
 }
 
-func (d DummyHTTPCache) SaveCache(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {
-	return d.SaveCacheFunc(req, resp, body)
+func (d DummyHTTPCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error) {
+	return d.SaveCacheFunc(req, resp, jsonBody)
 }
 
 func NewHTTPMemoryCache() *HTTPMemoryCache {
@@ -63,7 +63,7 @@ func (h *HTTPMemoryCache) LoadCache(req *http.Request) (CachedResponse, error) {
 	return CachedResponse{}, os.ErrNotExist
 }
 
-func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {
+func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error) {
 	maxAge := getCacheControlMaxAge(resp.Header.Get("Cache-Control"))
 	if maxAge <= 0 {
 		// Response doesn't want to be cached.
@@ -71,7 +71,7 @@ func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, body
 	}
 	maxAge = applyMinCacheDuration(maxAge, h.MinCacheDuration)
 	cached := CachedResponse{
-		Data:     body,
+		JSON:     jsonBody,
 		CachedAt: h.Now(),
 		MaxAge:   maxAge,
 		ETag:     resp.Header.Get("ETag"),
@@ -143,7 +143,7 @@ func openCacheFile(path string) (io.ReadCloser, io.Closer, error) {
 	return nil, nil, mainErr
 }
 
-func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {
+func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error) {
 	maxAge := getCacheControlMaxAge(resp.Header.Get("Cache-Control"))
 	if maxAge <= 0 {
 		// Response doesn't want to be cached.
@@ -152,7 +152,7 @@ func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, body [
 
 	maxAge = applyMinCacheDuration(maxAge, h.MinCacheDuration)
 	cached := CachedResponse{
-		Data:     body,
+		JSON:     jsonBody,
 		CachedAt: h.now().UTC(),
 		MaxAge:   maxAge,
 		ETag:     resp.Header.Get("ETag"),
@@ -292,7 +292,7 @@ type CachedResponse struct {
 	CachedAt time.Time     `cbor:"cachedAt"`
 	MaxAge   time.Duration `cbor:"maxAge"`
 	ETag     string        `cbor:"etag"`
-	Data     []byte        `cbor:"data"`
+	JSON     []byte        `cbor:"json"`
 }
 
 func (c CachedResponse) Expiry() time.Time {
