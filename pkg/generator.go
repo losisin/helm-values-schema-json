@@ -2,6 +2,7 @@ package pkg
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,35 +17,14 @@ import (
 
 // Generate JSON schema for multiple chart directories
 func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder) error {
-	previousWorkingDir, err := os.Getwd()
-	if err != nil {
-		return fmt.Errorf("get current working directory: %w", err)
-	}
 	for _, dir := range dirs {
-		// Must build the config before changing directory, as the config file paths
-		// are relative to the current working directory.
 		config, err := cb.Build(dir)
 		if err != nil {
 			return fmt.Errorf("load config for chart %q: %w", dir, err)
 		}
-		if err := generateInDir(ctx, dir, previousWorkingDir, config); err != nil {
-			return err
+		if err := GenerateJsonSchema(ctx, config); err != nil {
+			return fmt.Errorf("generate schema for %q: %w", dir, err)
 		}
-	}
-	return nil
-}
-
-func generateInDir(ctx context.Context, dir, returnDir string, config *Config) (err error) {
-	if err := os.Chdir(dir); err != nil {
-		return fmt.Errorf("chdir into chart %q: %w", dir, err)
-	}
-	defer func() {
-		if chdirErr := os.Chdir(returnDir); chdirErr != nil {
-			err = errors.Join(err, fmt.Errorf("chdir back to previous working directory: %w", chdirErr))
-		}
-	}()
-	if err := GenerateJsonSchema(ctx, config); err != nil {
-		return fmt.Errorf("generate schema for %q: %w", dir, err)
 	}
 	return nil
 }
@@ -92,7 +72,7 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 
 	// Iterate over the input YAML files
 	for _, filePath := range config.Values {
-		fileReferrer, content, err := readInputFile(os.Stdin, filePath)
+		fileReferrer, content, err := readInputFile(os.Stdin, filePath, config.BaseDir)
 		if err != nil {
 			return nil, fmt.Errorf("read --values=%q: %w", filePath, err)
 		}
@@ -186,19 +166,21 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 	return mergedSchema, nil
 }
 
-func readInputFile(stdin io.Reader, filePath string) (Referrer, []byte, error) {
+// readInputFile reads the values file, or stdin if the path is "-".
+// The baseDir is used as referrer for stdin, which defaults to the current working directory.
+func readInputFile(stdin io.Reader, filePath, baseDir string) (Referrer, []byte, error) {
 	if filePath == "-" {
 		content, err := io.ReadAll(stdin)
 		if err != nil {
 			return Referrer{}, nil, fmt.Errorf("error reading from stdin: %w", err)
 		}
 
-		cwd, err := os.Getwd()
+		dir, err := filepath.Abs(cmp.Or(baseDir, "."))
 		if err != nil {
 			return Referrer{}, nil, fmt.Errorf("get directory as referrer for stdin: %w", err)
 		}
 
-		return ReferrerDir(cwd), content, nil
+		return ReferrerDir(dir), content, nil
 	}
 
 	filePathAbs, err := filepath.Abs(filepath.FromSlash(filePath))

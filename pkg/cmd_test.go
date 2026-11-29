@@ -90,6 +90,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2020,
 				Indent:       4,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 		{
@@ -100,6 +102,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2020,
 				Indent:       4,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 
@@ -111,6 +115,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2020,
 				Indent:       2,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 
@@ -122,6 +128,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2019,
 				Indent:       2,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 
@@ -133,6 +141,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2019,
 				Indent:       4,
 				K8sSchemaURL: "foobar",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 
@@ -144,6 +154,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Draft:        2020,
 				Indent:       4,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 				SchemaRoot: SchemaRoot{
 					ID:          "http://example.com/schema",
 					Ref:         "schema/product.json",
@@ -162,6 +174,7 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:          "values.schema.json",
 				Draft:           2020,
 				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:         ".",
 				Bundle:          true,
 				BundleRoot:      "/foo/bar",
 				BundleWithoutID: true,
@@ -175,6 +188,7 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:          "values.schema.json",
 				Draft:           2020,
 				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:         ".",
 				Bundle:          true,
 				BundleRoot:      "/foo/bar",
 				BundleWithoutID: true,
@@ -188,8 +202,9 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:          "values.schema.json",
 				Draft:           2020,
 				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:         ".",
 				Bundle:          false,
-				BundleRoot:      "",
+				BundleRoot:      ".",
 				BundleWithoutID: false,
 			},
 		},
@@ -202,6 +217,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:       "values.schema.json",
 				Draft:        2020,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 				UseHelmDocs:  true,
 			},
 		},
@@ -213,6 +230,8 @@ func TestParseFlagsPass(t *testing.T) {
 				Output:       "values.schema.json",
 				Draft:        2020,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 				UseHelmDocs:  false,
 			},
 		},
@@ -292,10 +311,11 @@ schemaRoot:
 				Draft:           2020,
 				Indent:          2,
 				Bundle:          true,
-				BundleRoot:      "./",
+				BundleRoot:      ".",
 				BundleWithoutID: true,
 				UseHelmDocs:     true,
 				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:         ".",
 				SchemaRoot: SchemaRoot{
 					Title:                "Helm Values Schema",
 					ID:                   "https://example.com/schema",
@@ -315,6 +335,8 @@ schemaRoot:
 				Draft:        2020,
 				Indent:       4,
 				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:   ".",
+				BaseDir:      ".",
 			},
 		},
 	}
@@ -528,6 +550,8 @@ schemaRoot:
 				Indent:                 2,
 				NoAdditionalProperties: false,
 				K8sSchemaURL:           "flagURL",
+				BundleRoot:             ".",
+				BaseDir:                ".",
 				K8sSchemaVersion:       "flagVersion",
 				UseHelmDocs:            false,
 				SchemaRoot: SchemaRoot{
@@ -566,6 +590,8 @@ schemaRoot:
 				Draft:                  2020,
 				Indent:                 4,
 				K8sSchemaURL:           "fileURL",
+				BundleRoot:             ".",
+				BaseDir:                ".",
 				K8sSchemaVersion:       "fileVersion",
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
@@ -608,6 +634,8 @@ schemaRoot:
 				Draft:                  2020,
 				Indent:                 4,
 				K8sSchemaURL:           "fileURL",
+				BundleRoot:             ".",
+				BaseDir:                ".",
 				K8sSchemaVersion:       "fileVersion",
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
@@ -647,6 +675,8 @@ schemaRoot:
 				Draft:            2019,
 				Indent:           2,
 				K8sSchemaURL:     "flagURL",
+				BundleRoot:       ".",
+				BaseDir:          ".",
 				K8sSchemaVersion: "flagVersion",
 				UseHelmDocs:      true,
 				SchemaRoot: SchemaRoot{
@@ -814,7 +844,8 @@ func TestConfigBuilder_PerChartConfig(t *testing.T) {
 
 			config, err := cb.Build(tt.dir)
 			require.NoError(t, err)
-			testutil.Equal(t, tt.wantOutput, config.Output, "output")
+			// Output is relative to the chart dir
+			testutil.Equal(t, filepath.Join(tt.dir, tt.wantOutput), config.Output, "output")
 			testutil.Equal(t, tt.wantDraft, config.Draft, "draft")
 		})
 	}

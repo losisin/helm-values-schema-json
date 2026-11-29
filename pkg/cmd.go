@@ -170,9 +170,8 @@ func (b *ConfigBuilder) ConfigPath(dir string) string {
 
 // Build returns the config for the given chart directory.
 //
-// Must be called before changing the working directory into the chart,
-// as the config file path and the "--config" flag are relative to the
-// current working directory.
+// Relative file paths in the returned config, such as "--values" and "--output",
+// are resolved against the chart directory, see [Config.rebasePaths].
 func (b *ConfigBuilder) Build(dir string) (*Config, error) {
 	configPath := b.ConfigPath(dir)
 
@@ -196,7 +195,12 @@ func (b *ConfigBuilder) Build(dir string) (*Config, error) {
 	if b.flagsRefReferrer != (Referrer{}) {
 		refReferrer = b.flagsRefReferrer
 	}
-	return unmarshalKoanfConfig(k, refReferrer)
+	config, err := unmarshalKoanfConfig(k, refReferrer)
+	if err != nil {
+		return nil, err
+	}
+	config.rebasePaths(dir)
+	return config, nil
 }
 
 // loadConfigFile reads the config file on top of [DefaultConfig].
@@ -308,6 +312,36 @@ type Config struct {
 	UseHelmDocs bool `yaml:"useHelmDocs" koanf:"use-helm-docs"`
 
 	SchemaRoot SchemaRoot `yaml:"schemaRoot" koanf:"schema-root"`
+
+	// BaseDir is the directory that relative paths are resolved against,
+	// set by [Config.rebasePaths]. Used as referrer for values read from stdin.
+	// Defaults to the current working directory.
+	BaseDir string `yaml:"-" koanf:"-"`
+}
+
+// rebasePaths makes the relative file paths in the config relative to the
+// given directory, instead of the current working directory.
+//
+// Equivalent to calling [os.Chdir] without changing
+// the process's working directory.
+func (c *Config) rebasePaths(dir string) {
+	values := make([]string, len(c.Values))
+	for i, v := range c.Values {
+		values[i] = resolvePath(dir, v)
+	}
+	c.Values = values
+	c.Output = resolvePath(dir, c.Output)
+	c.BundleRoot = resolvePath(dir, cmp.Or(c.BundleRoot, "."))
+	c.BaseDir = dir
+}
+
+// resolvePath makes a relative path relative to the given directory.
+// Absolute paths and "-" (stdin/stdout) are returned as-is.
+func resolvePath(dir, p string) string {
+	if p == "-" || filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(dir, p)
 }
 
 func (c Config) Clone() Config {

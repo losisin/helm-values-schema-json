@@ -796,7 +796,7 @@ func TestGenerateForCharts_Errors(t *testing.T) {
 		{
 			name:    "chart dir not found",
 			dir:     filepath.Join(dir, "does-not-exist"),
-			wantErr: fmt.Sprintf("chdir into chart %q: ", filepath.Join(dir, "does-not-exist")),
+			wantErr: fmt.Sprintf("generate schema for %q: read --values=%q: ", filepath.Join(dir, "does-not-exist"), filepath.Join(dir, "does-not-exist", "values.yaml")),
 		},
 		{
 			name:    "generate error",
@@ -824,27 +824,96 @@ func TestGenerateForCharts_Errors(t *testing.T) {
 	}
 }
 
-func TestGenerateInDir_ChdirBackError(t *testing.T) {
-	// Restores the working directory after the test, as generateInDir fails to do so
-	t.Chdir(".")
+func TestResolvePath(t *testing.T) {
+	absPath := filepath.Join(testutil.CreateTempDir(t, "schema-abs-*"), "values.yaml")
 
-	dir := testutil.CreateTempDir(t, "schema-charts-*")
-	nonExistingDir := filepath.Join(dir, "does-not-exist")
+	tests := []struct {
+		name string
+		dir  string
+		path string
+		want string
+	}{
+		{name: "relative", dir: "chart", path: "values.yaml", want: filepath.Join("chart", "values.yaml")},
+		{name: "relative with forward slashes", dir: "chart", path: "sub/values.yaml", want: filepath.Join("chart", "sub", "values.yaml")},
+		{name: "parent dir", dir: filepath.Join("charts", "a"), path: "../values.yaml", want: filepath.Join("charts", "values.yaml")},
+		{name: "current dir", dir: ".", path: "./values.yaml", want: "values.yaml"},
+		{name: "dot path is the dir", dir: "chart", path: ".", want: "chart"},
+		{name: "absolute", dir: "chart", path: absPath, want: absPath},
+		{name: "stdin/stdout", dir: "chart", path: "-", want: "-"},
+	}
 
-	ctx := ContextWithLogger(t.Context(), t)
-	err := generateInDir(ctx, dir, nonExistingDir, &Config{})
-	require.ErrorContains(t, err, fmt.Sprintf("generate schema for %q: ", dir))
-	require.ErrorContains(t, err, "chdir back to previous working directory: ")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutil.Equal(t, tt.want, resolvePath(tt.dir, tt.path))
+		})
+	}
 }
 
-func TestGenerateForCharts_GetwdError(t *testing.T) {
-	testutil.MakeGetwdFail(t)
+func TestConfig_rebasePaths(t *testing.T) {
+	absValues := filepath.Join(testutil.CreateTempDir(t, "schema-abs-*"), "values.yaml")
 
-	cb, err := NewConfigBuilder(NewCmd())
-	require.NoError(t, err)
+	tests := []struct {
+		name   string
+		dir    string
+		config Config
+		want   Config
+	}{
+		{
+			name: "relative paths",
+			dir:  filepath.FromSlash("charts/a"),
+			config: Config{
+				Values:     []string{"values.yaml", "../shared/values.yaml"},
+				Output:     "values.schema.json",
+				BundleRoot: "..",
+			},
+			want: Config{
+				Values:     []string{filepath.FromSlash("charts/a/values.yaml"), filepath.FromSlash("charts/shared/values.yaml")},
+				Output:     filepath.FromSlash("charts/a/values.schema.json"),
+				BundleRoot: "charts",
+				BaseDir:    filepath.FromSlash("charts/a"),
+			},
+		},
+		{
+			name: "empty bundle root is the chart dir",
+			dir:  "chart",
+			want: Config{
+				Values:     []string{},
+				Output:     "chart",
+				BundleRoot: "chart",
+				BaseDir:    "chart",
+			},
+		},
+		{
+			name: "stdin, stdout, and absolute paths are kept",
+			dir:  "chart",
+			config: Config{
+				Values:     []string{"-", absValues},
+				Output:     "-",
+				BundleRoot: filepath.Dir(absValues),
+			},
+			want: Config{
+				Values:     []string{"-", absValues},
+				Output:     "-",
+				BundleRoot: filepath.Dir(absValues),
+				BaseDir:    "chart",
+			},
+		},
+	}
 
-	err = GenerateForCharts(t.Context(), []string{"."}, cb)
-	require.ErrorContains(t, err, "get current working directory: ")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := tt.config
+			config.rebasePaths(tt.dir)
+			testutil.Equal(t, tt.want, config)
+		})
+	}
+}
+
+func TestConfig_rebasePaths_DoesNotModifyOriginalValues(t *testing.T) {
+	values := []string{"values.yaml"}
+	config := Config{Values: values}
+	config.rebasePaths("chart")
+	testutil.Equal(t, []string{"values.yaml"}, values)
 }
 
 func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
@@ -929,7 +998,7 @@ func TestReadInputFile_ReadFile(t *testing.T) {
 	require.NoError(t, err)
 
 	var stdin io.Reader = nil // should not be used
-	referrer, content, err := readInputFile(stdin, "generator_test.go")
+	referrer, content, err := readInputFile(stdin, "generator_test.go", "")
 	require.NoError(t, err)
 
 	testutil.Equal(t, cwd, referrer.dir, "Referrer")
@@ -938,7 +1007,7 @@ func TestReadInputFile_ReadFile(t *testing.T) {
 
 func TestReadInputFile_FileNotFound(t *testing.T) {
 	var stdin io.Reader = nil // should not be used
-	_, _, err := readInputFile(stdin, "file_that_does_not_exist.txt")
+	_, _, err := readInputFile(stdin, "file_that_does_not_exist.txt", "")
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
@@ -948,11 +1017,22 @@ func TestReadInputFile_Stdin(t *testing.T) {
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
 
-	referrer, content, err := readInputFile(stdin, "-")
+	referrer, content, err := readInputFile(stdin, "-", "")
 	require.NoError(t, err)
 
 	testutil.Equal(t, "hello this is text from stdin\n", string(content), "Stdin content should equal")
 	testutil.Equal(t, cwd, referrer.dir, "Referrer")
+}
+
+func TestReadInputFile_StdinBaseDir(t *testing.T) {
+	stdin := strings.NewReader("hello\n")
+
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+
+	referrer, _, err := readInputFile(stdin, "-", "some-chart")
+	require.NoError(t, err)
+	testutil.Equal(t, filepath.Join(cwd, "some-chart"), referrer.dir, "Referrer")
 }
 
 type ReaderWriterWithError struct {
@@ -969,7 +1049,7 @@ func (r ReaderWriterWithError) Write([]byte) (int, error) {
 
 func TestReadInputFile_StdinError(t *testing.T) {
 	stdin := ReaderWriterWithError{errors.New("testing error")}
-	_, _, err := readInputFile(stdin, "-")
+	_, _, err := readInputFile(stdin, "-", "")
 	require.ErrorContains(t, err, "error reading from stdin: testing error")
 }
 
@@ -977,7 +1057,7 @@ func TestReadInputFile_StdinCwdError(t *testing.T) {
 	testutil.MakeGetwdFail(t)
 
 	stdin := strings.NewReader("hello\n")
-	_, _, err := readInputFile(stdin, "-")
+	_, _, err := readInputFile(stdin, "-", "")
 	require.ErrorContains(t, err, "get directory as referrer for stdin:")
 }
 
