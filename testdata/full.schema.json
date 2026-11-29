@@ -153,6 +153,7 @@
             }
         },
         "labels": {
+            "markdownDescription": "Pod *labels*, such as `kubernetes.io/name`",
             "type": "object"
         },
         "nameOverride": {

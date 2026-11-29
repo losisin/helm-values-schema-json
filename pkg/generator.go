@@ -199,6 +199,8 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 	mergedSchema.Schema = schemaURL // Include the schema draft version
 	mergedSchema.Type = "object"
 
+	applyMarkdownDescription(mergedSchema, config.MarkdownDescription)
+
 	return mergedSchema, nil
 }
 

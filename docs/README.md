@@ -103,6 +103,7 @@ The following annotations are supported:
     * [bundling](#bundling)
 * [Meta-Data Annotations](#meta-data-annotations)
     * [title and description](#title-and-description)
+    * [markdownDescription](#markdowndescription)
     * [helm-docs](#helm-docs)
     * [examples](#examples)
     * [default](#default)
@@ -1054,6 +1055,32 @@ fullnameOverride: bar # @schema title: My title ; description: My description
     "type": "string"
 },
 ```
+
+### markdownDescription
+
+String. [section 9.1](https://json-schema.org/draft/2020-12/json-schema-validation#section-9.1)
+
+```yaml
+labelSelector: app # @schema markdownDescription: Select on some labels, such as `app.kubernetes.io/name`
+```
+
+```json
+"labelSelector": {
+    "markdownDescription": "Select on some labels, such as `app.kubernetes.io/name`",
+    "type": "string"
+},
+```
+
+You can automatically copy `description` into `markdownDescription` for all fields
+using the `--markdown-description` flag or `markdownDescription` config.
+The flag/config value must be one of:
+
+- `keep`: makes no changes, keeping explicit `markdownDescription` intact (default).
+- `copy`: reuses `description` as `markdownDescription` when unset.
+- `only`: same as `copy`, but also remove `description`.
+- `drop`: remove all `markdownDescription` from final schema.
+
+This will then apply to all subschemas across the entire generated schema file.
 
 ### helm-docs
 

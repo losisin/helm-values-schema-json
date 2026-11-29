@@ -1029,6 +1029,91 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 	}
 }
 
+func TestApplyMarkdownDescription(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		schema  *Schema
+		setting MarkdownDescription
+		want    *Schema
+	}{
+		{
+			name:    "empty schema",
+			schema:  &Schema{},
+			setting: MarkdownDescriptionOnly,
+			want:    &Schema{},
+		},
+		{
+			name:    "keep",
+			setting: MarkdownDescriptionKeep,
+			schema: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+			want: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+		},
+		{
+			name:    "copy",
+			setting: MarkdownDescriptionCopy,
+			schema: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+			want: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items: &Schema{
+					Description: "foo", MarkdownDescription: "foo",
+				},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+		},
+		{
+			name:    "only",
+			setting: MarkdownDescriptionOnly,
+			schema: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+			want: &Schema{
+				MarkdownDescription: "md",
+				Items: &Schema{
+					MarkdownDescription: "foo",
+				},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+		},
+		{
+			name:    "drop",
+			setting: MarkdownDescriptionDrop,
+			schema: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+			want: &Schema{
+				Description:     "desc",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{},
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			applyMarkdownDescription(test.schema, test.setting)
+			testutil.Equal(t, test.want, test.schema)
+		})
+	}
+}
+
 func TestIsAppliedInPlace(t *testing.T) {
 	t.Parallel()
 	t.Run("nil ptr", func(t *testing.T) {

@@ -87,6 +87,7 @@ type Schema struct {
 	RecursiveAnchor       string              `json:"$recursiveAnchor,omitempty" yaml:"$recursiveAnchor,omitempty"` // Deprecated. Replaced by $dynamicAnchor
 	Title                 string              `json:"title,omitempty" yaml:"title,omitempty"`
 	Description           string              `json:"description,omitempty" yaml:"description,omitempty"`
+	MarkdownDescription   string              `json:"markdownDescription,omitempty" yaml:"markdownDescription,omitempty"`
 	Comment               string              `json:"$comment,omitempty" yaml:"$comment,omitempty"`
 	Examples              []any               `json:"examples,omitempty" yaml:"examples,omitempty"`
 	Deprecated            bool                `json:"deprecated,omitzero" yaml:"deprecated,omitempty"`
@@ -168,6 +169,7 @@ func (s *Schema) IsZero() bool {
 		len(s.RecursiveAnchor) > 0,
 		len(s.Title) > 0,
 		len(s.Description) > 0,
+		len(s.MarkdownDescription) > 0,
 		len(s.Comment) > 0,
 		len(s.Examples) > 0,
 		s.Deprecated,

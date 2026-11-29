@@ -244,6 +244,8 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 			schema.Title = value
 		case "description":
 			schema.Description = value
+		case "markdownDescription":
+			schema.MarkdownDescription = value
 		case "examples":
 			schema.Examples = processList(value, false)
 		case "readOnly":

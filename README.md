@@ -136,37 +136,43 @@ Usage:
   helm schema [directory] [flags]
 
 Flags:
-      --bundle                              Bundle referenced ($ref) subschemas into a single file inside $defs
-      --bundle-cache-min string             Minimum cache duration for downloaded schemas, e.g. 24h or 30m. Raises short server Cache-Control max-age values; empty follows the server
-      --bundle-root string                  Root directory to allow local referenced files to be loaded from (default current working directory)
-      --bundle-without-id                   Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension
-      --config string                       Config file for setting defaults.
-                                            When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
-                                            When set, the same config file is used for all chart directories. (default ".schema.yaml")
-      --draft int                           Draft version (4, 6, 7, 2019, or 2020) (default 2020)
-      --exclude strings                     Directory names to skip when using '--recursive', e.g '--exclude=node_modules,vendor'.
-                                            Supports wildcards like 'tmp-*', which are matched against the directory name only.
-  -h, --help                                help for helm schema
-  -H, --hidden                              Include hidden directories (dirs that start with a dot, e.g '.my-hidden-dir/') when using '--recursive'.
-                                            Version control directories like '.git' are always skipped.
-      --indent int                          Indentation spaces (even number) (default 4)
-      --k8s-schema-url string               URL template used in $ref: $k8s/... alias (default "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/")
-      --k8s-schema-version string           Version used in the --k8s-schema-url template for $ref: $k8s/... alias
-      --no-additional-properties            Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf
-      --no-default-global                   Disable automatic injection of 'global' property when schema root does not allow it
-  -o, --output string                       Output file path (default "values.schema.json")
-  -r, --recursive                           Look for chart directories recursively inside the current or provided directories,
-                                            i.e directories that contain all of the '--recursive-markers' files.
-      --recursive-markers strings           Files that '--recursive' searches for when picking directories.
-                                            Set to empty (--recursive-markers="") to use all nested directories. (default [Chart.yaml])
-      --schema-root.additional-properties   Allow additional properties
-      --schema-root.description string      JSON schema description
-      --schema-root.id string               JSON schema ID
-      --schema-root.ref string              JSON schema URI reference. Relative to current working directory when using "-bundle true".
-      --schema-root.title string            JSON schema title
-      --use-helm-docs                       Read description from https://github.com/norwoodj/helm-docs comments
-  -f, --values strings                      One or more YAML files as inputs. Use comma-separated list or supply flag multiple times (default [values.yaml])
-  -v, --version                             version for helm schema
+      --bundle[=true|false]                              Bundle referenced ($ref) subschemas into a single file inside $defs
+      --bundle-cache-min string                          Minimum cache duration for downloaded schemas, e.g. 24h or 30m. Raises short server Cache-Control max-age values; empty follows the server
+      --bundle-root string                               Root directory to allow local referenced files to be loaded from (default current working directory)
+      --bundle-without-id[=true|false]                   Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension
+      --config string                                    Config file for setting defaults.
+                                                         When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
+                                                         When set, the same config file is used for all chart directories. (default ".schema.yaml")
+      --draft int                                        Draft version (4, 6, 7, 2019, or 2020) (default 2020)
+      --exclude strings                                  Directory names to skip when using '--recursive', e.g '--exclude=node_modules,vendor'.
+                                                         Supports wildcards like 'tmp-*', which are matched against the directory name only.
+  -h, --help[=true|false]                                help for helm schema
+  -H, --hidden[=true|false]                              Include hidden directories (dirs that start with a dot, e.g '.my-hidden-dir/') when using '--recursive'.
+                                                         Version control directories like '.git' are always skipped.
+      --indent int                                       Indentation spaces (even number) (default 4)
+      --k8s-schema-url string                            URL template used in $ref: $k8s/... alias (default "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/")
+      --k8s-schema-version string                        Version used in the --k8s-schema-url template for $ref: $k8s/... alias
+      --markdown-description enum                        Change markdownDescription behavior.
+                                                         - "keep" makes no changes, keeping explicit 'markdownDescription' intact.
+                                                         - "copy" reuses 'description' as 'markdownDescription' when unset.
+                                                         - "only" same as "copy", but also remove 'description'.
+                                                         - "drop" remove all 'markdownDescription' from final schema.
+                                                          (default keep)
+      --no-additional-properties[=true|false]            Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf
+      --no-default-global[=true|false]                   Disable automatic injection of 'global' property when schema root does not allow it
+  -o, --output string                                    Output file path (default "values.schema.json")
+  -r, --recursive[=true|false]                           Look for chart directories recursively inside the current or provided directories,
+                                                         i.e directories that contain all of the '--recursive-markers' files.
+      --recursive-markers strings                        Files that '--recursive' searches for when picking directories.
+                                                         Set to empty (--recursive-markers="") to use all nested directories. (default [Chart.yaml])
+      --schema-root.additional-properties[=true|false]   Allow additional properties
+      --schema-root.description string                   JSON schema description
+      --schema-root.id string                            JSON schema ID
+      --schema-root.ref string                           JSON schema URI reference. Relative to current working directory when using "-bundle true".
+      --schema-root.title string                         JSON schema title
+      --use-helm-docs[=true|false]                       Read description from https://github.com/norwoodj/helm-docs comments
+  -f, --values strings                                   One or more YAML files as inputs. Use comma-separated list or supply flag multiple times (default [values.yaml])
+  -v, --version[=true|false]                             version for helm schema
 ```
 
 ### Lint subcommand
@@ -562,6 +568,7 @@ Your input matters. Feel free to open [issues](https://github.com/losisin/helm-v
 ### How to Contribute
 
 🌟 Thank you for considering contributing to my project! Your efforts are incredibly valuable. To get started:
+
 1. Fork the repository.
 2. Create your feature branch: `git checkout -b feature/YourFeature`
 3. Commit your changes: `git commit -am 'Add: YourFeature'`

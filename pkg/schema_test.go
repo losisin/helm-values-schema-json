@@ -110,6 +110,7 @@ func TestSchemaIsZero(t *testing.T) {
 		{name: "RecursiveAnchor", schema: &Schema{RecursiveAnchor: exampleString}},
 		{name: "Title", schema: &Schema{Title: exampleString}},
 		{name: "Description", schema: &Schema{Description: exampleString}},
+		{name: "MarkdownDescription", schema: &Schema{MarkdownDescription: exampleString}},
 		{name: "Comment", schema: &Schema{Comment: exampleString}},
 		{name: "Examples", schema: &Schema{Examples: exampleAnySlice}},
 		{name: "Deprecated", schema: &Schema{Deprecated: exampleBool}},
@@ -833,7 +834,8 @@ func TestParseNode_Error(t *testing.T) {
 			valNode: yamlutil.Map(
 				yamlutil.WithHeadComment(
 					"# -- Desc\n# @schema this should not be here",
-					yamlutil.String("key")),
+					yamlutil.String("key"),
+				),
 				yamlutil.String("value"),
 			),
 			useHelmDocs: true,
@@ -845,7 +847,8 @@ func TestParseNode_Error(t *testing.T) {
 				yamlutil.Map(
 					yamlutil.WithHeadComment(
 						"# -- Desc\n# @schema this should not be here",
-						yamlutil.String("key")),
+						yamlutil.String("key"),
+					),
 					yamlutil.String("value"),
 				),
 			),

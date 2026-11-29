@@ -2,10 +2,12 @@ package pkg
 
 import (
 	"cmp"
+	"encoding"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/knadh/koanf/providers/posflag"
 	"github.com/knadh/koanf/providers/structs"
@@ -107,6 +109,12 @@ func NewCmd() *cobra.Command {
 	registerSharedFlags(cmd.Flags())
 
 	cmd.Flags().Bool("use-helm-docs", false, "Read description from https://github.com/norwoodj/helm-docs comments")
+	markdownDescription := DefaultConfig.MarkdownDescription // don't want to update the default
+	cmd.Flags().Var(&markdownDescription, "markdown-description", "Change markdownDescription behavior.\n"+
+		"- \"keep\" makes no changes, keeping explicit 'markdownDescription' intact.\n"+
+		"- \"copy\" reuses 'description' as 'markdownDescription' when unset.\n"+
+		"- \"only\" same as \"copy\", but also remove 'description'.\n"+
+		"- \"drop\" remove all 'markdownDescription' from final schema.\n")
 
 	// Nested SchemaRoot flags
 	cmd.Flags().String("schema-root.id", "", "JSON schema ID")
@@ -281,10 +289,11 @@ func unmarshalKoanfConfig(k *koanf.Koanf, referrer Referrer) (*Config, error) {
 const DefaultConfigFileName = ".schema.yaml"
 
 var DefaultConfig = Config{
-	Values: []string{"values.yaml"},
-	Output: "values.schema.json",
-	Draft:  2020,
-	Indent: 4,
+	Values:              []string{"values.yaml"},
+	Output:              "values.schema.json",
+	Draft:               2020,
+	Indent:              4,
+	MarkdownDescription: MarkdownDescriptionKeep,
 
 	K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 }
@@ -306,7 +315,8 @@ type Config struct {
 	K8sSchemaURL     string `yaml:"k8sSchemaURL" koanf:"k8s-schema-url"`
 	K8sSchemaVersion string `yaml:"k8sSchemaVersion" koanf:"k8s-schema-version"`
 
-	UseHelmDocs bool `yaml:"useHelmDocs" koanf:"use-helm-docs"`
+	UseHelmDocs         bool                `yaml:"useHelmDocs" koanf:"use-helm-docs"`
+	MarkdownDescription MarkdownDescription `yaml:"markdownDescription" koanf:"markdown-description"`
 
 	SchemaRoot SchemaRoot `yaml:"schemaRoot" koanf:"schema-root"`
 
@@ -375,4 +385,61 @@ func (s SchemaRoot) Clone() SchemaRoot {
 		s.AdditionalProperties = boolPtr(*s.AdditionalProperties)
 	}
 	return s
+}
+
+type MarkdownDescription string
+
+const (
+	// Don't change anything. Keep explicit '# @schema markdownDescription: ...'
+	MarkdownDescriptionKeep MarkdownDescription = "keep"
+	// Copy 'description' into 'markdownDescription' where empty
+	MarkdownDescriptionCopy MarkdownDescription = "copy"
+	// Copy 'description' into 'markdownDescription' where empty,
+	// and then remove the 'description'
+	MarkdownDescriptionOnly MarkdownDescription = "only"
+	// Drop all 'markdownDescription'
+	MarkdownDescriptionDrop MarkdownDescription = "drop"
+)
+
+var (
+	_ pflag.Value              = new(MarkdownDescription(""))
+	_ encoding.TextUnmarshaler = new(MarkdownDescription(""))
+	_ encoding.TextMarshaler   = MarkdownDescription("")
+	_ encoding.TextAppender    = MarkdownDescription("")
+)
+
+// Set implements [pflag.Value].
+func (m *MarkdownDescription) Set(text string) error {
+	value := MarkdownDescription(strings.ToLower(strings.TrimSpace(text)))
+	switch value {
+	case MarkdownDescriptionCopy,
+		MarkdownDescriptionDrop,
+		MarkdownDescriptionKeep,
+		MarkdownDescriptionOnly:
+		*m = value
+		return nil
+	default:
+		return fmt.Errorf("must be one of: keep, copy, only, drop; but got %q", text)
+	}
+}
+
+// String implements [pflag.Value].
+//
+// Shown in help text as default value.
+func (m *MarkdownDescription) String() string { return string(*m) }
+
+// Type implements [pflag.Value].
+//
+// Shown in help text as flag type.
+func (m *MarkdownDescription) Type() string { return "enum" }
+
+// UnmarshalText implements [encoding.TextUnmarshaler].
+func (m *MarkdownDescription) UnmarshalText(text []byte) error { return m.Set(string(text)) }
+
+// MarshalText implements [encoding.TextMarshaler].
+func (m MarkdownDescription) MarshalText() (text []byte, err error) { return m.AppendText(nil) }
+
+// AppendText implements [encoding.TextAppender].
+func (m MarkdownDescription) AppendText(b []byte) ([]byte, error) {
+	return append(b, string(m)...), nil
 }
