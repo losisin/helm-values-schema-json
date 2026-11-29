@@ -70,13 +70,13 @@ func TestMergeSchemas(t *testing.T) {
 			src: &Schema{
 				Type: "object",
 				Properties: map[string]*Schema{
-					"shared": {Type: "string", MinLength: uint64Ptr(1)},
+					"shared": {Type: "string", MinLength: new(uint64(1))},
 				},
 			},
 			want: &Schema{
 				Type: "object",
 				Properties: map[string]*Schema{
-					"shared": {Type: "string", MinLength: uint64Ptr(1)},
+					"shared": {Type: "string", MinLength: new(uint64(1))},
 				},
 			},
 		},
@@ -113,39 +113,39 @@ func TestMergeSchemas(t *testing.T) {
 			src: &Schema{
 				Type: "object",
 				Defs: map[string]*Schema{
-					"shared": {Type: "string", MinLength: uint64Ptr(1)},
+					"shared": {Type: "string", MinLength: new(uint64(1))},
 				},
 			},
 			want: &Schema{
 				Type: "object",
 				Defs: map[string]*Schema{
-					"shared": {Type: "string", MinLength: uint64Ptr(1)},
+					"shared": {Type: "string", MinLength: new(uint64(1))},
 				},
 			},
 		},
 		{
 			name: "numeric properties",
-			dest: &Schema{Type: "integer", MultipleOf: float64Ptr(2), Minimum: float64Ptr(1), Maximum: float64Ptr(10)},
-			src:  &Schema{Type: "integer", MultipleOf: float64Ptr(2), Minimum: float64Ptr(1), Maximum: float64Ptr(10)},
-			want: &Schema{Type: "integer", MultipleOf: float64Ptr(2), Minimum: float64Ptr(1), Maximum: float64Ptr(10)},
+			dest: &Schema{Type: "integer", MultipleOf: new(float64(2)), Minimum: new(float64(1)), Maximum: new(float64(10))},
+			src:  &Schema{Type: "integer", MultipleOf: new(float64(2)), Minimum: new(float64(1)), Maximum: new(float64(10))},
+			want: &Schema{Type: "integer", MultipleOf: new(float64(2)), Minimum: new(float64(1)), Maximum: new(float64(10))},
 		},
 		{
 			name: "string properties",
-			dest: &Schema{Type: "string", Pattern: "^abc", MinLength: uint64Ptr(1), MaxLength: uint64Ptr(10)},
-			src:  &Schema{Type: "string", Pattern: "^abc", MinLength: uint64Ptr(1), MaxLength: uint64Ptr(10)},
-			want: &Schema{Type: "string", Pattern: "^abc", MinLength: uint64Ptr(1), MaxLength: uint64Ptr(10)},
+			dest: &Schema{Type: "string", Pattern: "^abc", MinLength: new(uint64(1)), MaxLength: new(uint64(10))},
+			src:  &Schema{Type: "string", Pattern: "^abc", MinLength: new(uint64(1)), MaxLength: new(uint64(10))},
+			want: &Schema{Type: "string", Pattern: "^abc", MinLength: new(uint64(1)), MaxLength: new(uint64(10))},
 		},
 		{
 			name: "array properties",
-			dest: &Schema{Type: "array", Items: &Schema{Type: "string"}, AdditionalItems: &Schema{Type: "string"}, MinItems: uint64Ptr(1), MaxItems: uint64Ptr(10), UniqueItems: true},
-			src:  &Schema{Type: "array", Items: &Schema{Type: "string"}, AdditionalItems: &Schema{Type: "string"}, MinItems: uint64Ptr(1), MaxItems: uint64Ptr(10), UniqueItems: true},
-			want: &Schema{Type: "array", Items: &Schema{Type: "string"}, AdditionalItems: &Schema{Type: "string"}, MinItems: uint64Ptr(1), MaxItems: uint64Ptr(10), UniqueItems: true},
+			dest: &Schema{Type: "array", Items: &Schema{Type: "string"}, AdditionalItems: &Schema{Type: "string"}, MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true},
+			src:  &Schema{Type: "array", Items: &Schema{Type: "string"}, AdditionalItems: &Schema{Type: "string"}, MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true},
+			want: &Schema{Type: "array", Items: &Schema{Type: "string"}, AdditionalItems: &Schema{Type: "string"}, MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true},
 		},
 		{
 			name: "object properties",
-			dest: &Schema{Type: "object", MinProperties: uint64Ptr(1), MaxProperties: uint64Ptr(10), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
-			src:  &Schema{Type: "object", MinProperties: uint64Ptr(1), MaxProperties: uint64Ptr(10), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
-			want: &Schema{Type: "object", MinProperties: uint64Ptr(1), MaxProperties: uint64Ptr(10), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			dest: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			src:  &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			want: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
 		},
 		{
 			name: "meta-data properties",
@@ -221,9 +221,9 @@ func TestMergeSchemas(t *testing.T) {
 		},
 		{
 			name: "contains",
-			dest: &Schema{Contains: &Schema{ID: "dest"}, MinContains: uint64Ptr(1), MaxLength: uint64Ptr(2)},
-			src:  &Schema{Contains: &Schema{ID: "src"}, MinContains: uint64Ptr(10), MaxLength: uint64Ptr(20)},
-			want: &Schema{Contains: &Schema{ID: "src"}, MinContains: uint64Ptr(10), MaxLength: uint64Ptr(20)},
+			dest: &Schema{Contains: &Schema{ID: "dest"}, MinContains: new(uint64(1)), MaxLength: new(uint64(2))},
+			src:  &Schema{Contains: &Schema{ID: "src"}, MinContains: new(uint64(10)), MaxLength: new(uint64(20))},
+			want: &Schema{Contains: &Schema{ID: "src"}, MinContains: new(uint64(10)), MaxLength: new(uint64(20))},
 		},
 		{
 			name: "prefixItems",
@@ -1025,6 +1025,91 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			addMissingGlobalProperty(tt.schema)
 			testutil.Equal(t, tt.want, tt.schema)
+		})
+	}
+}
+
+func TestApplyMarkdownDescription(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		schema  *Schema
+		setting MarkdownDescription
+		want    *Schema
+	}{
+		{
+			name:    "empty schema",
+			schema:  &Schema{},
+			setting: MarkdownDescriptionOnly,
+			want:    &Schema{},
+		},
+		{
+			name:    "keep",
+			setting: MarkdownDescriptionKeep,
+			schema: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+			want: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+		},
+		{
+			name:    "copy",
+			setting: MarkdownDescriptionCopy,
+			schema: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+			want: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items: &Schema{
+					Description: "foo", MarkdownDescription: "foo",
+				},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+		},
+		{
+			name:    "only",
+			setting: MarkdownDescriptionOnly,
+			schema: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+			want: &Schema{
+				MarkdownDescription: "md",
+				Items: &Schema{
+					MarkdownDescription: "foo",
+				},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+		},
+		{
+			name:    "drop",
+			setting: MarkdownDescriptionDrop,
+			schema: &Schema{
+				Description: "desc", MarkdownDescription: "md",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{MarkdownDescription: "bar"},
+			},
+			want: &Schema{
+				Description:     "desc",
+				Items:           &Schema{Description: "foo"},
+				AdditionalItems: &Schema{},
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			applyMarkdownDescription(test.schema, test.setting)
+			testutil.Equal(t, test.want, test.schema)
 		})
 	}
 }

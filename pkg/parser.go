@@ -30,11 +30,13 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.RecursiveAnchor = cmp.Or(src.RecursiveAnchor, dest.RecursiveAnchor)
 	dest.Title = cmp.Or(src.Title, dest.Title)
 	dest.Description = cmp.Or(src.Description, dest.Description)
+	dest.MarkdownDescription = cmp.Or(src.MarkdownDescription, dest.MarkdownDescription)
 	dest.Comment = cmp.Or(src.Comment, dest.Comment)
 	if src.Examples != nil {
 		dest.Examples = src.Examples
 	}
 	dest.Deprecated = dest.Deprecated || src.Deprecated
+	dest.DeprecationMessage = cmp.Or(src.DeprecationMessage, dest.DeprecationMessage)
 	dest.ReadOnly = dest.ReadOnly || src.ReadOnly
 	dest.WriteOnly = dest.WriteOnly || src.WriteOnly
 	if src.Default != nil {
@@ -273,6 +275,28 @@ func setNoAdditionalProperties(schema *Schema, draft int) {
 	}
 	if schema.AdditionalProperties == nil {
 		schema.AdditionalProperties = SchemaFalse()
+	}
+}
+
+func applyMarkdownDescription(schema *Schema, setting MarkdownDescription) {
+	for _, subSchema := range schema.Subschemas() {
+		applyMarkdownDescription(subSchema, setting)
+	}
+
+	switch setting {
+	case MarkdownDescriptionKeep:
+		// do nothing
+	case MarkdownDescriptionCopy:
+		if schema.MarkdownDescription == "" {
+			schema.MarkdownDescription = schema.Description
+		}
+	case MarkdownDescriptionOnly:
+		if schema.MarkdownDescription == "" {
+			schema.MarkdownDescription = schema.Description
+		}
+		schema.Description = ""
+	case MarkdownDescriptionDrop:
+		schema.MarkdownDescription = ""
 	}
 }
 

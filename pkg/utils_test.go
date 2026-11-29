@@ -103,15 +103,15 @@ func TestComparePointer(t *testing.T) {
 		a, b *bool
 		want bool
 	}{
-		{name: "a false b false", a: boolPtr(false), b: boolPtr(false), want: true},
-		{name: "a false b nil", a: boolPtr(false), b: nil, want: false},
-		{name: "a false b true", a: boolPtr(false), b: boolPtr(true), want: false},
-		{name: "a nil b false", a: nil, b: boolPtr(false), want: false},
+		{name: "a false b false", a: new(false), b: new(false), want: true},
+		{name: "a false b nil", a: new(false), b: nil, want: false},
+		{name: "a false b true", a: new(false), b: new(true), want: false},
+		{name: "a nil b false", a: nil, b: new(false), want: false},
 		{name: "a nil b nil", a: nil, b: nil, want: true},
-		{name: "a nil b true", a: nil, b: boolPtr(true), want: false},
-		{name: "a true b false", a: boolPtr(true), b: boolPtr(false), want: false},
-		{name: "a true b nil", a: boolPtr(true), b: nil, want: false},
-		{name: "a true b true", a: boolPtr(true), b: boolPtr(true), want: true},
+		{name: "a nil b true", a: nil, b: new(true), want: false},
+		{name: "a true b false", a: new(true), b: new(false), want: false},
+		{name: "a true b nil", a: new(true), b: nil, want: false},
+		{name: "a true b true", a: new(true), b: new(true), want: true},
 	}
 
 	for _, tt := range tests {
@@ -161,9 +161,9 @@ func TestCountOccurrencesSlice(t *testing.T) {
 
 func TestTryIndex(t *testing.T) {
 	var (
-		a = uint64Ptr(1)
-		b = uint64Ptr(2)
-		c = uint64Ptr(3)
+		a = new(uint64(1))
+		b = new(uint64(2))
+		c = new(uint64(3))
 	)
 	tests := []struct {
 		name  string

@@ -31,6 +31,7 @@ tolerations: # @schema minItems: 1 ; maxItems: 10 ; uniqueItems: true
 
 # Comments on line above
 # @schema skipProperties:true
+# @schema markdownDescription: Pod *labels*, such as `kubernetes.io/name`
 labels:
   hello: world
   foo: bar

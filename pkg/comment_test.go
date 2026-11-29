@@ -469,9 +469,9 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema multipleOf:2; minimum:1; maximum:10",
 			wantSchema: &Schema{
-				MultipleOf: float64Ptr(2),
-				Minimum:    float64Ptr(1),
-				Maximum:    float64Ptr(10),
+				MultipleOf: new(float64(2)),
+				Minimum:    new(float64(1)),
+				Maximum:    new(float64(10)),
 			},
 		},
 		{
@@ -479,9 +479,9 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema multipleOf:2.5; minimum:1.5; maximum:10.5",
 			wantSchema: &Schema{
-				MultipleOf: float64Ptr(2.5),
-				Minimum:    float64Ptr(1.5),
-				Maximum:    float64Ptr(10.5),
+				MultipleOf: new(2.5),
+				Minimum:    new(1.5),
+				Maximum:    new(10.5),
 			},
 		},
 		{
@@ -500,12 +500,12 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema minLength:1; maxLength:2; minItems:3; maxItems:4; minProperties:5; maxProperties:6",
 			wantSchema: &Schema{
-				MinLength:     uint64Ptr(1),
-				MaxLength:     uint64Ptr(2),
-				MinItems:      uint64Ptr(3),
-				MaxItems:      uint64Ptr(4),
-				MinProperties: uint64Ptr(5),
-				MaxProperties: uint64Ptr(6),
+				MinLength:     new(uint64(1)),
+				MaxLength:     new(uint64(2)),
+				MinItems:      new(uint64(3)),
+				MaxItems:      new(uint64(4)),
+				MinProperties: new(uint64(5)),
+				MaxProperties: new(uint64(6)),
 			},
 		},
 		{
@@ -526,7 +526,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set string",
 			schema:     &Schema{},
 			comment:    "# @schema pattern:^abv$;minLength:2;maxLength:10",
-			wantSchema: &Schema{Pattern: "^abv$", MinLength: uint64Ptr(2), MaxLength: uint64Ptr(10)},
+			wantSchema: &Schema{Pattern: "^abv$", MinLength: new(uint64(2)), MaxLength: new(uint64(10))},
 		},
 		{
 			name:       "Set string format",
@@ -538,7 +538,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set array",
 			schema:     &Schema{},
 			comment:    "# @schema minItems:1;maxItems:10;uniqueItems:true;item:object;itemProperties:{\"key\": {\"type\": \"string\"}}",
-			wantSchema: &Schema{MinItems: uint64Ptr(1), MaxItems: uint64Ptr(10), UniqueItems: true, Items: &Schema{Type: "object", Properties: map[string]*Schema{"key": {Type: "string"}}}},
+			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: "object", Properties: map[string]*Schema{"key": {Type: "string"}}}},
 		},
 		{
 			name:       "Set array only item enum",
@@ -592,13 +592,13 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set array item type and enum",
 			schema:     &Schema{},
 			comment:    "# @schema minItems:1;maxItems:10;uniqueItems:true;item:string;itemEnum:[\"one\",\"two\"]",
-			wantSchema: &Schema{MinItems: uint64Ptr(1), MaxItems: uint64Ptr(10), UniqueItems: true, Items: &Schema{Type: "string", Enum: []any{"one", "two"}}},
+			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: "string", Enum: []any{"one", "two"}}},
 		},
 		{
 			name:       "Set object",
 			schema:     &Schema{},
 			comment:    "# @schema minProperties:1;maxProperties:10;additionalProperties:false;$id:https://example.com/schema;$ref:schema/product.json",
-			wantSchema: &Schema{MinProperties: uint64Ptr(1), MaxProperties: uint64Ptr(10), AdditionalProperties: SchemaFalse(), ID: "https://example.com/schema", Ref: "schema/product.json"},
+			wantSchema: &Schema{MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), AdditionalProperties: SchemaFalse(), ID: "https://example.com/schema", Ref: "schema/product.json"},
 		},
 		{
 			name:       "Set additionalProperties object",
@@ -628,7 +628,13 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set deprecated",
 			schema:     &Schema{},
 			comment:    "# @schema deprecated:true",
-			wantSchema: &Schema{Deprecated: true},
+			wantSchema: &Schema{Deprecated: true, DeprecationMessage: "Deprecated"},
+		},
+		{
+			name:       "Set deprecation message",
+			schema:     &Schema{},
+			comment:    "# @schema deprecationMessage:Use the replacement",
+			wantSchema: &Schema{Deprecated: true, DeprecationMessage: "Use the replacement"},
 		},
 		{
 			name:       "Set skipProperties",
@@ -757,7 +763,7 @@ func TestProcessComment(t *testing.T) {
 			comment: "# @schema default",
 			valNode: yamlutil.Map(
 				yamlutil.String("keep"), yamlutil.String("ok"),
-				yamlutil.WithLineComment("# @schema hidden", yamlutil.String("drop")), yamlutil.String("secret-token"),
+				yamlutil.String("drop", yamlutil.WithLineComment("# @schema hidden")), yamlutil.String("secret-token"),
 			),
 			wantSchema: &Schema{Default: map[string]any{"keep": "ok"}},
 		},
@@ -769,7 +775,7 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema default",
 			valNode: yamlutil.Seq(
-				yamlutil.WithLineComment("# @schema hidden", yamlutil.String("drop")),
+				yamlutil.String("drop", yamlutil.WithLineComment("# @schema hidden")),
 				yamlutil.String("keep"),
 			),
 			wantSchema: &Schema{Default: []any{"keep"}},
@@ -782,7 +788,7 @@ func TestProcessComment(t *testing.T) {
 			schema:  &Schema{},
 			comment: "# @schema default",
 			valNode: yamlutil.Map(
-				yamlutil.WithLineComment("# @schema skipProperties", yamlutil.String("a")),
+				yamlutil.String("a", yamlutil.WithLineComment("# @schema skipProperties")),
 				yamlutil.Map(yamlutil.String("x"), yamlutil.Int(1)),
 			),
 			wantSchema: &Schema{Default: map[string]any{"a": map[string]any{"x": 1}}},
@@ -936,7 +942,6 @@ func TestProcessComment_Error(t *testing.T) {
 
 		{name: "required invalid bool", comment: "# @schema required: foo", wantErr: "required: invalid boolean"},
 		{name: "readOnly invalid bool", comment: "# @schema readOnly: foo", wantErr: "readOnly: invalid boolean"},
-		{name: "deprecated invalid bool", comment: "# @schema deprecated: foo", wantErr: "deprecated: invalid boolean"},
 		{name: "hidden invalid bool", comment: "# @schema hidden: foo", wantErr: "hidden: invalid boolean"},
 		{name: "required invalid bool", comment: "# @schema required: foo", wantErr: "required: invalid boolean"},
 		{name: "uniqueItems invalid bool", comment: "# @schema uniqueItems: foo", wantErr: "uniqueItems: invalid boolean"},
@@ -997,14 +1002,14 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 		{name: "const shorthand decode error", comment: "# @schema const", valNode: badNode, wantErr: "const: decode YAML value:"},
 		{name: "default shorthand decode error", comment: "# @schema default", valNode: badNode, wantErr: "default: decode YAML value:"},
 
-		// An unparseable hidden/skipProperties annotation on a nested node has
+		// An unparsable hidden/skipProperties annotation on a nested node has
 		// to surface rather than be silently treated as false, or the shorthand
 		// would copy content the user meant to keep out of the schema.
 		{
 			name:    "hidden invalid bool in map value",
 			comment: "# @schema default",
 			valNode: yamlutil.Map(
-				yamlutil.WithLineComment("# @schema hidden: foo", yamlutil.String("k")), yamlutil.String("v"),
+				yamlutil.String("k", yamlutil.WithLineComment("# @schema hidden: foo")), yamlutil.String("v"),
 			),
 			wantErr: "hidden: invalid boolean",
 		},
@@ -1012,7 +1017,7 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 			name:    "hidden invalid bool in list item",
 			comment: "# @schema default",
 			valNode: yamlutil.Seq(
-				yamlutil.WithLineComment("# @schema hidden: foo", yamlutil.String("a")),
+				yamlutil.String("a", yamlutil.WithLineComment("# @schema hidden: foo")),
 			),
 			wantErr: "hidden: invalid boolean",
 		},
@@ -1024,7 +1029,7 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 			valNode: yamlutil.Map(
 				yamlutil.String("outer"),
 				yamlutil.Map(
-					yamlutil.WithLineComment("# @schema hidden: foo", yamlutil.String("inner")), yamlutil.String("v"),
+					yamlutil.String("inner", yamlutil.WithLineComment("# @schema hidden: foo")), yamlutil.String("v"),
 				),
 			),
 			wantErr: "hidden: invalid boolean",
@@ -1034,7 +1039,7 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 			comment: "# @schema default",
 			valNode: yamlutil.Seq(
 				yamlutil.Map(
-					yamlutil.WithLineComment("# @schema hidden: foo", yamlutil.String("inner")), yamlutil.String("v"),
+					yamlutil.String("inner", yamlutil.WithLineComment("# @schema hidden: foo")), yamlutil.String("v"),
 				),
 			),
 			wantErr: "hidden: invalid boolean",
@@ -1082,7 +1087,7 @@ func TestProcessObjectComment(t *testing.T) {
 
 	t.Run("overrides instead of merges", func(t *testing.T) {
 		schema := &Schema{
-			Minimum: float64Ptr(123),
+			Minimum: new(float64(123)),
 		}
 		err := processObjectComment(&schema, "{\"type\": \"string\"}")
 		require.NoError(t, err)
@@ -1093,6 +1098,31 @@ func TestProcessObjectComment(t *testing.T) {
 		}
 		testutil.Equal(t, want, schema)
 	})
+}
+
+func TestProcessDeprecationComment(t *testing.T) {
+	tests := []struct {
+		name  string
+		key   string
+		value string
+		start Schema
+		want  Schema
+	}{
+		{name: "deprecated shorthand", key: "deprecated", want: Schema{Deprecated: true, DeprecationMessage: "Deprecated"}},
+		{name: "deprecated true", key: "deprecated", value: "true", want: Schema{Deprecated: true, DeprecationMessage: "Deprecated"}},
+		{name: "deprecated false", key: "deprecated", value: "false", start: Schema{Deprecated: true, DeprecationMessage: "Old message"}, want: Schema{}},
+		{name: "deprecated message", key: "deprecated", value: "Use newField", want: Schema{Deprecated: true, DeprecationMessage: "Use newField"}},
+		{name: "deprecation message text", key: "deprecationMessage", value: "Use newField", want: Schema{Deprecated: true, DeprecationMessage: "Use newField"}},
+		{name: "deprecation message true", key: "deprecationMessage", value: "true", want: Schema{Deprecated: true, DeprecationMessage: "true"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.start
+			processDeprecationComment(&got, tt.key, tt.value)
+			testutil.Equal(t, tt.want, got)
+		})
+	}
 }
 
 func TestProcessBoolComment(t *testing.T) {
@@ -1137,7 +1167,7 @@ func TestProcessUint64PtrComment(t *testing.T) {
 		{name: "empty", comment: "", wantErr: "invalid integer \"\": invalid syntax"},
 		{name: "only spacing", comment: "  \t ", wantErr: "invalid integer \"\": invalid syntax"},
 		{name: "null", comment: "null", want: nil},
-		{name: "integer", comment: "123", want: uint64Ptr(123)},
+		{name: "integer", comment: "123", want: new(uint64(123))},
 		{name: "negative integer", comment: "-123", wantErr: "invalid integer \"-123\": negative values not allowed"},
 		{name: "float", comment: "1.23", wantErr: "invalid integer \"1.23\": invalid syntax"},
 		{name: "hex", comment: "0x123", wantErr: "invalid integer \"0x123\": invalid syntax"},
@@ -1150,7 +1180,7 @@ func TestProcessUint64PtrComment(t *testing.T) {
 				value *uint64
 			}{
 				{name: "overriding nil", value: nil},
-				{name: "overriding value", value: uint64Ptr(123)},
+				{name: "overriding value", value: new(uint64(123))},
 			}
 
 			for _, startVal := range startValues {

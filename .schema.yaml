@@ -60,6 +60,17 @@ k8sSchemaVersion: "v1.33.1"
 # Flag: --use-helm-docs
 useHelmDocs: true # @schema default: false
 
+# -- Change markdownDescription behavior
+#
+# One of:
+#   "keep": makes no changes, keeping explicit 'markdownDescription' intact (default).
+#   "copy": reuses 'description' as 'markdownDescription' when unset.
+#   "only": same as "copy", but also remove 'description'.
+#   "drop": remove all 'markdownDescription' from final schema.
+#
+# Flag: --markdown-description
+markdownDescription: keep # @schema enum: [keep, copy, only, drop]; default: keep
+
 # -- Default additionalProperties to false for all objects in the schema.
 # Objects that also get properties from an in-place applicator ("$ref", "allOf",
 # "anyOf", "oneOf", "if"/"then"/"else", "dependentSchemas") get

@@ -20,28 +20,28 @@ const (
 	mergeTag     = "!!merge"
 )
 
-func Bool(v bool) *yaml.Node {
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: boolTag, Value: strconv.FormatBool(v)}
+func Bool(v bool, opts ...Option) *yaml.Node {
+	return Apply(&yaml.Node{Kind: yaml.ScalarNode, Tag: boolTag, Value: strconv.FormatBool(v)}, opts...)
 }
 
-func String(v string) *yaml.Node {
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: strTag, Value: v}
+func String(v string, opts ...Option) *yaml.Node {
+	return Apply(&yaml.Node{Kind: yaml.ScalarNode, Tag: strTag, Value: v}, opts...)
 }
 
-func Int(v int) *yaml.Node {
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: intTag, Value: strconv.FormatInt(int64(v), 10)}
+func Int(v int, opts ...Option) *yaml.Node {
+	return Apply(&yaml.Node{Kind: yaml.ScalarNode, Tag: intTag, Value: strconv.FormatInt(int64(v), 10)}, opts...)
 }
 
-func Uint(v uint) *yaml.Node {
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: intTag, Value: strconv.FormatUint(uint64(v), 10)}
+func Uint(v uint, opts ...Option) *yaml.Node {
+	return Apply(&yaml.Node{Kind: yaml.ScalarNode, Tag: intTag, Value: strconv.FormatUint(uint64(v), 10)}, opts...)
 }
 
-func Float32(v float32) *yaml.Node {
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: floatTag, Value: strconv.FormatFloat(float64(v), 'f', -1, 32)}
+func Float32(v float32, opts ...Option) *yaml.Node {
+	return Apply(&yaml.Node{Kind: yaml.ScalarNode, Tag: floatTag, Value: strconv.FormatFloat(float64(v), 'f', -1, 32)}, opts...)
 }
 
-func Float64(v float32) *yaml.Node {
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: floatTag, Value: strconv.FormatFloat(float64(v), 'f', -1, 64)}
+func Float64(v float32, opts ...Option) *yaml.Node {
+	return Apply(&yaml.Node{Kind: yaml.ScalarNode, Tag: floatTag, Value: strconv.FormatFloat(float64(v), 'f', -1, 64)}, opts...)
 }
 
 func Map(kv ...*yaml.Node) *yaml.Node {
@@ -58,17 +58,30 @@ func Seq(items ...*yaml.Node) *yaml.Node {
 	}
 }
 
-func WithLineComment(comment string, node *yaml.Node) *yaml.Node {
-	node.LineComment = comment
+type Option struct {
+	lineComment *string
+	headComment *string
+	footComment *string
+}
+
+func Apply(node *yaml.Node, opts ...Option) *yaml.Node {
+	for _, opt := range opts {
+		opt.Apply(node)
+	}
 	return node
 }
 
-func WithHeadComment(comment string, node *yaml.Node) *yaml.Node {
-	node.HeadComment = comment
-	return node
+func (o Option) Apply(node *yaml.Node) {
+	switch {
+	case o.lineComment != nil:
+		node.LineComment = *o.lineComment
+	case o.headComment != nil:
+		node.HeadComment = *o.headComment
+	case o.footComment != nil:
+		node.FootComment = *o.footComment
+	}
 }
 
-func WithFootComment(comment string, node *yaml.Node) *yaml.Node {
-	node.FootComment = comment
-	return node
-}
+func WithLineComment(comment string) Option { return Option{lineComment: &comment} }
+func WithHeadComment(comment string) Option { return Option{headComment: &comment} }
+func WithFootComment(comment string) Option { return Option{footComment: &comment} }

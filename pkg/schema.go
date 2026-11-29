@@ -1,8 +1,8 @@
 package pkg
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"iter"
@@ -87,19 +87,21 @@ type Schema struct {
 	RecursiveAnchor       string              `json:"$recursiveAnchor,omitempty" yaml:"$recursiveAnchor,omitempty"` // Deprecated. Replaced by $dynamicAnchor
 	Title                 string              `json:"title,omitempty" yaml:"title,omitempty"`
 	Description           string              `json:"description,omitempty" yaml:"description,omitempty"`
+	MarkdownDescription   string              `json:"markdownDescription,omitempty" yaml:"markdownDescription,omitempty"`
 	Comment               string              `json:"$comment,omitempty" yaml:"$comment,omitempty"`
 	Examples              []any               `json:"examples,omitempty" yaml:"examples,omitempty"`
-	Deprecated            bool                `json:"deprecated,omitempty" yaml:"deprecated,omitempty"`
-	ReadOnly              bool                `json:"readOnly,omitempty" yaml:"readOnly,omitempty"`
-	WriteOnly             bool                `json:"writeOnly,omitempty" yaml:"writeOnly,omitempty"`
-	Default               any                 `json:"default,omitempty" yaml:"default,omitempty"`
+	Deprecated            bool                `json:"deprecated,omitzero" yaml:"deprecated,omitempty"`
+	DeprecationMessage    string              `json:"deprecationMessage,omitempty" yaml:"deprecationMessage,omitempty"`
+	ReadOnly              bool                `json:"readOnly,omitzero" yaml:"readOnly,omitempty"`
+	WriteOnly             bool                `json:"writeOnly,omitzero" yaml:"writeOnly,omitempty"`
+	Default               any                 `json:"default,omitzero" yaml:"default,omitempty"`
 	Ref                   string              `json:"$ref,omitempty" yaml:"$ref,omitempty"`
 	RefReferrer           Referrer            `json:"-" yaml:"-"`
 	DynamicRef            string              `json:"$dynamicRef,omitempty" yaml:"$dynamicRef,omitempty"`
 	DynamicRefReferrer    Referrer            `json:"-" yaml:"-"`
 	RecursiveRef          string              `json:"$recursiveRef,omitempty" yaml:"$recursiveRef,omitempty"` // Deprecated. Replaced by $dynamicRef
-	Type                  any                 `json:"type,omitempty" yaml:"type,omitempty"`
-	Const                 any                 `json:"const,omitempty" yaml:"const,omitempty"`
+	Type                  any                 `json:"type,omitzero" yaml:"type,omitempty"`
+	Const                 any                 `json:"const,omitzero" yaml:"const,omitempty"`
 	Enum                  []any               `json:"enum,omitempty" yaml:"enum,omitempty"`
 	AllOf                 []*Schema           `json:"allOf,omitempty" yaml:"allOf,omitempty"`
 	AnyOf                 []*Schema           `json:"anyOf,omitempty" yaml:"anyOf,omitempty"`
@@ -122,7 +124,7 @@ type Schema struct {
 	ContentSchema         *Schema             `json:"contentSchema,omitempty" yaml:"contentSchema,omitempty"`
 	MaxItems              *uint64             `json:"maxItems,omitempty" yaml:"maxItems,omitempty"`
 	MinItems              *uint64             `json:"minItems,omitempty" yaml:"minItems,omitempty"`
-	UniqueItems           bool                `json:"uniqueItems,omitempty" yaml:"uniqueItems,omitempty"`
+	UniqueItems           bool                `json:"uniqueItems,omitzero" yaml:"uniqueItems,omitempty"`
 	MaxContains           *uint64             `json:"maxContains,omitempty" yaml:"maxContains,omitempty"`
 	MinContains           *uint64             `json:"minContains,omitempty" yaml:"minContains,omitempty"`
 	Contains              *Schema             `json:"contains,omitempty" yaml:"contains,omitempty"`
@@ -139,7 +141,7 @@ type Schema struct {
 	AdditionalProperties  *Schema             `json:"additionalProperties,omitempty" yaml:"additionalProperties,omitempty"`
 	UnevaluatedProperties *Schema             `json:"unevaluatedProperties,omitempty" yaml:"unevaluatedProperties,omitempty"`
 	DependentRequired     map[string][]string `json:"dependentRequired,omitempty" yaml:"dependentRequired,omitempty"`
-	Dependencies          any                 `json:"dependencies,omitempty" yaml:"dependencies,omitempty"` // Deprecated. Replaced by "dependentSchemas" and "dependentRequired"
+	Dependencies          any                 `json:"dependencies,omitzero" yaml:"dependencies,omitempty"` // Deprecated. Replaced by "dependentSchemas" and "dependentRequired"
 	DependentSchemas      map[string]*Schema  `json:"dependentSchemas,omitempty" yaml:"dependentSchemas,omitempty"`
 
 	Defs map[string]*Schema `json:"$defs,omitempty" yaml:"$defs,omitempty"`
@@ -167,9 +169,11 @@ func (s *Schema) IsZero() bool {
 		len(s.RecursiveAnchor) > 0,
 		len(s.Title) > 0,
 		len(s.Description) > 0,
+		len(s.MarkdownDescription) > 0,
 		len(s.Comment) > 0,
 		len(s.Examples) > 0,
 		s.Deprecated,
+		len(s.DeprecationMessage) > 0,
 		s.ReadOnly,
 		s.WriteOnly,
 		s.Default != nil,
@@ -228,43 +232,41 @@ func (s *Schema) IsZero() bool {
 }
 
 var (
-	_ json.Unmarshaler = &Schema{}
-	_ json.Marshaler   = &Schema{}
-	_ yaml.Unmarshaler = &Schema{}
-	_ yaml.Marshaler   = &Schema{}
+	_ json.UnmarshalerFrom = &Schema{}
+	_ json.MarshalerTo     = &Schema{}
+	_ yaml.Unmarshaler     = &Schema{}
+	_ yaml.Marshaler       = &Schema{}
 )
 
-// UnmarshalJSON implements [json.Unmarshaler].
-func (s *Schema) UnmarshalJSON(data []byte) error {
-	trimmed := bytes.TrimSpace(data)
-	// checking length to not create too many intermediate strings
-	if len(trimmed) <= 5 {
-		switch string(trimmed) {
-		case "true":
-			s.SetKind(SchemaKindTrue)
-			return nil
-		case "false":
-			s.SetKind(SchemaKindFalse)
-			return nil
-		}
+// UnmarshalJSONFrom implements [json.UnmarshalerFrom].
+func (s *Schema) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	switch dec.PeekKind() {
+	case jsontext.KindTrue:
+		s.SetKind(SchemaKindTrue)
+		_, err := dec.ReadValue()
+		return err
+	case jsontext.KindFalse:
+		s.SetKind(SchemaKindFalse)
+		_, err := dec.ReadValue()
+		return err
+	default:
+		// Unmarshal using a new type to not cause infinite recursion when unmarshalling
+		type schema Schema
+		model := (*schema)(s)
+		return json.UnmarshalDecode(dec, model)
 	}
-
-	// Unmarshal using a new type to not cause infinite recursion when unmarshalling
-	type schema Schema
-	model := (*schema)(s)
-	return json.Unmarshal(data, model)
 }
 
-// MarshalJSON implements [json.Marshaler].
-func (s *Schema) MarshalJSON() ([]byte, error) {
+// MarshalJSONTo implements [json.MarshalerTo].
+func (s *Schema) MarshalJSONTo(enc *jsontext.Encoder) error {
 	switch s.Kind() {
 	case SchemaKindTrue:
-		return []byte("true"), nil
+		return enc.WriteToken(jsontext.True)
 	case SchemaKindFalse:
-		return []byte("false"), nil
+		return enc.WriteToken(jsontext.False)
 	default:
 		type schema Schema
-		return json.Marshal((*schema)(s))
+		return json.MarshalEncode(enc, (*schema)(s))
 	}
 }
 

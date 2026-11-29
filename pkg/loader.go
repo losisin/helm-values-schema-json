@@ -13,7 +13,7 @@ package pkg
 import (
 	"compress/gzip"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -42,7 +42,7 @@ var _ fs.FS = &RootFS{}
 
 // Open implements [fs.FS].
 func (r *RootFS) Open(name string) (fs.File, error) {
-	return ((*os.Root)(r)).Open(name)
+	return (*os.Root)(r).Open(name)
 }
 
 func NewDefaultLoader(client *http.Client, bundleFS fs.FS, basePath string, cacheMinDuration time.Duration) Loader {
@@ -269,6 +269,10 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 
 	logger.Log("Loading", req.URL.Redacted())
 
+	// Relative $refs inside the loaded schema are relative to the schema's URL,
+	// which must be set on all schemas returned below, including cached ones
+	referrer := httpReferrer(ref)
+
 	cached, cachedSchema, err := loader.LoadCache(req)
 	if err != nil {
 		logger.Log("Error loading from cache:", err)
@@ -278,6 +282,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 			formatSizeBytes(len(cached.Data)),
 			duration.Truncate(time.Millisecond),
 			time.Until(cached.Expiry()).Truncate(time.Second))
+		cachedSchema.SetReferrer(referrer)
 		return cachedSchema, nil
 	}
 
@@ -305,13 +310,20 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	defer closeIgnoreError(resp.Body)
 
 	if cached.ETag != "" && resp.StatusCode == http.StatusNotModified {
-		cached, schema, err := loader.SaveCacheETag(req, resp, cached)
+		renewedCache, schema, err := loader.SaveCacheETag(req, resp, cached)
 		if err == nil {
 			duration := time.Since(start)
-			logger.Logf("=> renewed cache of %s in %s (expires in %s)",
-				formatSizeBytes(len(cached.Data)),
-				duration.Truncate(time.Millisecond),
-				cached.MaxAge.Truncate(time.Second))
+			schema.SetReferrer(referrer)
+			if renewedCache.MaxAge > 0 {
+				logger.Logf("=> renewed cache of %s in %s (expires in %s)",
+					formatSizeBytes(len(renewedCache.Data)),
+					duration.Truncate(time.Millisecond),
+					renewedCache.MaxAge.Truncate(time.Second))
+			} else {
+				logger.Logf("=> not modified, got %s from expired cache in %s",
+					formatSizeBytes(len(cached.Data)),
+					duration.Truncate(time.Millisecond))
+			}
 			return schema, nil
 		}
 		logger.Log("Error using etag cache:", err)
@@ -321,6 +333,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 		if err != nil {
 			return nil, fmt.Errorf("request $ref over HTTP: %w", err)
 		}
+		defer closeIgnoreError(newResp.Body)
 		resp = newResp
 	}
 
@@ -393,13 +406,25 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 		}
 	}
 
+	schema.SetReferrer(referrer)
+	return &schema, nil
+}
+
+// httpReferrer returns the [Referrer] for $refs inside a schema loaded from
+// the URL, which is the URL's directory, e.g:
+//
+//	"https://example.com/schemas/a.json"
+//	=>
+//	"https://example.com/schemas".
+func httpReferrer(ref *url.URL) Referrer {
+	refClone := ref.Clone()
+	refClone.Fragment = ""
 	refClone.Path = path.Dir(refClone.Path)
 	if ref.Path == "" {
 		// path.Dir turns empty path into "." and we don't want that
 		refClone.Path = ""
 	}
-	schema.SetReferrer(ReferrerURL(&refClone))
-	return &schema, nil
+	return ReferrerURL(refClone)
 }
 
 func (loader HTTPLoader) SaveCache(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {
@@ -417,15 +442,34 @@ func (loader HTTPLoader) SaveCacheETag(req *http.Request, resp *http.Response, c
 	if loader.cache == nil {
 		return CachedResponse{}, nil, nil
 	}
+	addFallbackETag(resp, cached.ETag)
+	// Returns an empty [CachedResponse] when the response doesn't allow caching,
+	// e.g when the 304 response has no "Cache-Control: max-age" header.
 	renewedCache, err := loader.cache.SaveCache(req, resp, cached.Data)
 	if err != nil {
 		return CachedResponse{}, nil, err
 	}
+	// The 304 response means the cached data is still valid,
+	// regardless of if the cache could be renewed or not.
 	var schema Schema
-	if err := yaml.Unmarshal(renewedCache.Data, &schema); err != nil {
+	if err := yaml.Unmarshal(cached.Data, &schema); err != nil {
 		return CachedResponse{}, nil, fmt.Errorf("parse cached YAML: %w", err)
 	}
 	return renewedCache, &schema, nil
+}
+
+// addFallbackETag sets the ETag on the response, unless it already has one.
+//
+// A 304 Not Modified response may leave out the ETag, in which case the
+// stored ETag is still valid, as per RFC 9111 section 4.3.4.
+func addFallbackETag(resp *http.Response, etag string) {
+	if etag == "" || resp.Header.Get("ETag") != "" {
+		return
+	}
+	if resp.Header == nil {
+		resp.Header = http.Header{}
+	}
+	resp.Header.Set("ETag", etag)
 }
 
 func (loader HTTPLoader) LoadCache(req *http.Request) (CachedResponse, *Schema, error) {

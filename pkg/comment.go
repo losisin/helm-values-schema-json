@@ -244,16 +244,16 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 			schema.Title = value
 		case "description":
 			schema.Description = value
+		case "markdownDescription":
+			schema.MarkdownDescription = value
 		case "examples":
 			schema.Examples = processList(value, false)
 		case "readOnly":
 			if err := processBoolComment(&schema.ReadOnly, value); err != nil {
 				return fmt.Errorf("readOnly: %w", err)
 			}
-		case "deprecated":
-			if err := processBoolComment(&schema.Deprecated, value); err != nil {
-				return fmt.Errorf("deprecated: %w", err)
-			}
+		case "deprecated", "deprecationMessage":
+			processDeprecationComment(schema, key, value)
 		case "default":
 			if !annot.HasValue {
 				defaultShorthand = true
@@ -514,6 +514,27 @@ func processObjectComment[T any](dest *T, comment string) error {
 	}
 	*dest = value
 	return nil
+}
+
+func processDeprecationComment(schema *Schema, key, value string) {
+	value = strings.TrimSpace(value)
+	switch key {
+	case "deprecated":
+		switch value {
+		case "", "true":
+			schema.Deprecated = true
+			schema.DeprecationMessage = "Deprecated"
+		case "false":
+			schema.Deprecated = false
+			schema.DeprecationMessage = ""
+		default:
+			schema.Deprecated = true
+			schema.DeprecationMessage = value
+		}
+	case "deprecationMessage":
+		schema.Deprecated = true
+		schema.DeprecationMessage = value
+	}
 }
 
 func processBoolComment(dest *bool, comment string) error {

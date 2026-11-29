@@ -105,7 +105,7 @@ func TestFileLoader_Error(t *testing.T) {
 			name:       "invalid JSON",
 			url:        mustParseURL("./invalid-schema.json"),
 			fsRootPath: cwd,
-			wantErr:    `parse JSON file: invalid character 'h' in literal true`,
+			wantErr:    `parse JSON file: jsontext: invalid character 'h' in literal true`,
 		},
 		{
 			name:       "invalid YAML",
@@ -505,6 +505,45 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		testutil.Equal(t, alreadyCached, cached)
 	})
 
+	t.Run("load cache sets referrer", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			t.Error("should not send request, as it's cached")
+			return nil
+		})
+		cache.Map[server.URL+"/schemas/a.json"] = CachedResponse{
+			MaxAge:   200 * time.Second,
+			CachedAt: time.Now(),
+			Data:     []byte(`{"$ref": "b.json"}`),
+		}
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL+"/schemas/a.json"))
+		require.NoError(t, err)
+
+		testutil.Equal(t, ReferrerURL(mustParseURL(server.URL+"/schemas")), schema.RefReferrer, "referrer")
+	})
+
+	t.Run("renew with etag sets referrer", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			w.Header().Set("Cache-Control", "max-age=100")
+			w.WriteHeader(http.StatusNotModified)
+			return nil
+		})
+		cache.Map[server.URL+"/schemas/a.json"] = CachedResponse{
+			MaxAge:   10 * time.Second,
+			CachedAt: time.Now().Add(-1 * time.Hour), // expired
+			Data:     []byte(`{"$ref": "b.json"}`),
+			ETag:     "myETag",
+		}
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL+"/schemas/a.json"))
+		require.NoError(t, err)
+
+		testutil.Equal(t, "b.json", schema.Ref, "ref")
+		testutil.Equal(t, ReferrerURL(mustParseURL(server.URL+"/schemas")), schema.RefReferrer, "referrer")
+	})
+
 	t.Run("load invalid cache", func(t *testing.T) {
 		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
 			return []byte(`{"$comment":"from server"}`)
@@ -547,6 +586,8 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		var etagsReceived []string
 		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
 			etagsReceived = append(etagsReceived, req.Header.Get("If-None-Match"))
+			w.Header().Set("Cache-Control", "max-age=100")
+			w.Header().Set("ETag", "myETag")
 			w.WriteHeader(http.StatusNotModified)
 			return nil
 		})
@@ -564,7 +605,41 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		require.NoError(t, err)
 
 		testutil.Equal(t, []string{"myETag"}, etagsReceived)
-		assert.NotEqual(t, "Already cached", schema.Comment)
+		testutil.Equal(t, "Already cached", schema.Comment)
+		testutil.Equal(t, CachedResponse{
+			MaxAge:   100 * time.Second,
+			CachedAt: now,
+			Data:     []byte(`{"$comment": "Already cached"}`),
+			ETag:     "myETag",
+		}, cache.Map[server.URL], "renewed cache")
+	})
+
+	// Regression test for when the 304 response without a max-age
+	// resulted in an empty schema instead of the cached schema.
+	t.Run("etag not modified without max-age", func(t *testing.T) {
+		var etagsReceived []string
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			etagsReceived = append(etagsReceived, req.Header.Get("If-None-Match"))
+			w.WriteHeader(http.StatusNotModified)
+			return nil
+		})
+		alreadyCached := CachedResponse{
+			MaxAge:   10 * time.Second,
+			CachedAt: time.Now().Add(-1 * time.Hour), // expired
+			Data:     []byte(`{"$comment": "Already cached"}`),
+			ETag:     "myETag",
+		}
+		cache.Map[server.URL] = alreadyCached
+		require.True(t, alreadyCached.Expired()) // sanity check
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		testutil.Equal(t, []string{"myETag"}, etagsReceived)
+		testutil.Equal(t, "Already cached", schema.Comment)
+		// Not renewed, as the response didn't say for how long
+		testutil.Equal(t, alreadyCached, cache.Map[server.URL], "cache")
 	})
 
 	t.Run("sends new request if etag save fails", func(t *testing.T) {
@@ -638,6 +713,26 @@ func TestHTTPLoader_Cache(t *testing.T) {
 	})
 }
 
+func TestHTTPReferrer(t *testing.T) {
+	tests := []struct {
+		name string
+		ref  string
+		want string
+	}{
+		{name: "file in dir", ref: "https://example.com/schemas/a.json", want: "https://example.com/schemas"},
+		{name: "file in root", ref: "https://example.com/a.json", want: "https://example.com/"},
+		{name: "no path", ref: "https://example.com", want: "https://example.com"},
+		{name: "fragment is removed", ref: "https://example.com/schemas/a.json#/properties/foo", want: "https://example.com/schemas"},
+		{name: "query is kept", ref: "https://example.com/schemas/a.json?ref=main", want: "https://example.com/schemas?ref=main"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutil.Equal(t, ReferrerURL(mustParseURL(tt.want)), httpReferrer(mustParseURL(tt.ref)))
+		})
+	}
+}
+
 func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 	t.Run("nil cache", func(t *testing.T) {
 		loader := NewHTTPLoader(nil, nil)
@@ -669,6 +764,53 @@ func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 		assert.Nil(t, schema)
 		testutil.Equal(t, CachedResponse{}, cached)
 	})
+
+	t.Run("response without max-age", func(t *testing.T) {
+		cache := NewHTTPMemoryCache()
+		loader := NewHTTPLoader(nil, cache)
+
+		req, err := http.NewRequest(http.MethodGet, "http://example.com", nil)
+		require.NoError(t, err)
+
+		cached, schema, err := loader.SaveCacheETag(req, &http.Response{}, CachedResponse{Data: []byte(`{"$comment": "from cache"}`)})
+		require.NoError(t, err)
+
+		testutil.Equal(t, &Schema{Comment: "from cache"}, schema)
+		testutil.Equal(t, CachedResponse{}, cached, "not renewed")
+		assert.Empty(t, cache.Map)
+	})
+}
+
+func TestAddFallbackETag(t *testing.T) {
+	tests := []struct {
+		name   string
+		header http.Header
+		etag   string
+		want   http.Header
+	}{
+		{name: "no fallback", header: nil, etag: "", want: nil},
+		{name: "nil header", header: nil, etag: "fallback", want: http.Header{"Etag": {"fallback"}}},
+		{
+			name:   "add fallback",
+			header: http.Header{"Cache-Control": {"max-age=100"}},
+			etag:   "fallback",
+			want:   http.Header{"Cache-Control": {"max-age=100"}, "Etag": {"fallback"}},
+		},
+		{
+			name:   "keep original",
+			header: http.Header{"Etag": {"fromResponse"}},
+			etag:   "fallback",
+			want:   http.Header{"Etag": {"fromResponse"}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := &http.Response{Header: tt.header}
+			addFallbackETag(resp, tt.etag)
+			testutil.Equal(t, tt.want, resp.Header)
+		})
+	}
 }
 
 func TestHTTPLoader_Error(t *testing.T) {
@@ -685,14 +827,14 @@ func TestHTTPLoader_Error(t *testing.T) {
 			response:     `foobar`,
 			responseType: "",
 			responseCode: http.StatusOK,
-			wantErr:      "JSON: invalid character 'o'",
+			wantErr:      "JSON: jsontext: invalid character 'o'",
 		},
 		{
 			name:         "invalid JSON content",
 			response:     `foobar`,
 			responseType: "application/json",
 			responseCode: http.StatusOK,
-			wantErr:      "JSON: invalid character 'o'",
+			wantErr:      "JSON: jsontext: invalid character 'o'",
 		},
 		{
 			name: "valid JSON but invalid YAML content",

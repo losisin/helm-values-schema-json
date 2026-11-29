@@ -2,11 +2,13 @@ package pkg
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +39,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 					Ref:                  "schema/product.json",
 					Title:                "Helm Values Schema",
 					Description:          "Schema for Helm values",
-					AdditionalProperties: boolPtr(true),
+					AdditionalProperties: new(true),
 				},
 			},
 			templateSchemaFile: "../testdata/full.schema.json",
@@ -677,6 +679,12 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 					t.Errorf("failed to remove values.schema.json: %v", err)
 				}
 			})
+			if tt.cleanupFunc != nil {
+				t.Cleanup(func() {
+					err := tt.cleanupFunc()
+					assert.NoError(t, err)
+				})
+			}
 
 			if tt.setupFunc != nil {
 				err := tt.setupFunc()
@@ -684,15 +692,10 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 			}
 
 			ctx := ContextWithLogger(t.Context(), t)
-			err := GenerateJsonSchema(ctx, tt.config)
+			err = GenerateJsonSchema(ctx, tt.config)
 			assert.Error(t, err)
 			if err != nil {
 				assert.Contains(t, err.Error(), tt.expectedErr.Error())
-			}
-
-			if tt.cleanupFunc != nil {
-				err := tt.cleanupFunc()
-				assert.NoError(t, err)
 			}
 		})
 	}
@@ -744,6 +747,258 @@ func TestGenerateJsonSchema_AbsBundleRootError(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestGenerateForCharts(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+	chartA := filepath.Join(dir, "chart-a")
+	chartB := filepath.Join(dir, "chart-b")
+	require.NoError(t, os.MkdirAll(chartA, 0o755))
+	require.NoError(t, os.MkdirAll(chartB, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(chartA, "values.yaml"), []byte("foo: bar\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(chartA, ".schema.yaml"), []byte("output: custom.schema.json\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(chartB, "values.yaml"), []byte("lorem: 123\n"), 0o644))
+
+	cwdBefore, err := os.Getwd()
+	require.NoError(t, err)
+
+	cmd := NewCmd()
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+
+	ctx := ContextWithLogger(t.Context(), t)
+	require.NoError(t, GenerateForCharts(ctx, []string{chartA, chartB}, cb, true))
+
+	cwdAfter, err := os.Getwd()
+	require.NoError(t, err)
+	testutil.Equal(t, cwdBefore, cwdAfter, "working directory")
+
+	assert.FileExists(t, filepath.Join(chartA, "custom.schema.json"))
+	assert.NoFileExists(t, filepath.Join(chartA, "values.schema.json"))
+	assert.FileExists(t, filepath.Join(chartB, "values.schema.json"))
+}
+
+func TestAssertStdioUsage(t *testing.T) {
+	tests := []struct {
+		name    string
+		config  Config
+		wantErr string
+	}{
+		{
+			name:   "files",
+			config: Config{Values: []string{"values.yaml"}, Output: "values.schema.json"},
+		},
+		{
+			name:    "stdin",
+			config:  Config{Values: []string{"values.yaml", "-"}, Output: "values.schema.json"},
+			wantErr: `reading values from stdin (--values="-") is not supported`,
+		},
+		{
+			name:    "stdout",
+			config:  Config{Values: []string{"values.yaml"}, Output: "-"},
+			wantErr: `writing the schema to stdout (--output="-") is not supported`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := assertStdioUsage(&tt.config, true)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestChartError(t *testing.T) {
+	err := errors.New("dummy error")
+
+	t.Run("single chart current directory", func(t *testing.T) {
+		assert.Same(t, err, chartError("load config", ".", false, err), "current dir has no prefix")
+	})
+
+	t.Run("single chart other directory", func(t *testing.T) {
+		wrapped := chartError("load config", "./foo", false, err)
+		require.EqualError(t, wrapped, `load config for chart "./foo": dummy error`)
+		require.ErrorIs(t, wrapped, err)
+	})
+
+	t.Run("multiple charts", func(t *testing.T) {
+		wrapped := chartError("load config", ".", true, err)
+		require.EqualError(t, wrapped, `load config for chart ".": dummy error`)
+		require.ErrorIs(t, wrapped, err)
+	})
+}
+
+func TestGenerateForCharts_Errors(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+	invalidConfig := filepath.Join(dir, "invalid-config")
+	noValues := filepath.Join(dir, "no-values")
+	require.NoError(t, os.MkdirAll(invalidConfig, 0o755))
+	require.NoError(t, os.MkdirAll(noValues, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(invalidConfig, ".schema.yaml"), []byte(`draft: "invalid"`), 0o644))
+
+	tests := []struct {
+		name    string
+		dir     string
+		wantErr string
+	}{
+		{
+			name:    "invalid config",
+			dir:     invalidConfig,
+			wantErr: fmt.Sprintf("load config for chart %q: ", invalidConfig),
+		},
+		{
+			name:    "chart dir not found",
+			dir:     filepath.Join(dir, "does-not-exist"),
+			wantErr: fmt.Sprintf("generate schema for chart %q: read --values=%q: ", filepath.Join(dir, "does-not-exist"), filepath.Join(dir, "does-not-exist", "values.yaml")),
+		},
+		{
+			name:    "generate error",
+			dir:     noValues,
+			wantErr: fmt.Sprintf("generate schema for chart %q: ", noValues),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cwdBefore, err := os.Getwd()
+			require.NoError(t, err)
+
+			cb, err := NewConfigBuilder(NewCmd())
+			require.NoError(t, err)
+
+			ctx := ContextWithLogger(t.Context(), t)
+			err = GenerateForCharts(ctx, []string{tt.dir}, cb, false)
+			require.ErrorContains(t, err, tt.wantErr)
+
+			cwdAfter, err := os.Getwd()
+			require.NoError(t, err)
+			testutil.Equal(t, cwdBefore, cwdAfter, "working directory must be restored")
+		})
+	}
+}
+
+func TestResolvePath(t *testing.T) {
+	absPath := filepath.Join(testutil.CreateTempDir(t, "schema-abs-*"), "values.yaml")
+
+	tests := []struct {
+		name string
+		dir  string
+		path string
+		want string
+	}{
+		{name: "relative", dir: "chart", path: "values.yaml", want: filepath.Join("chart", "values.yaml")},
+		{name: "relative with forward slashes", dir: "chart", path: "sub/values.yaml", want: filepath.Join("chart", "sub", "values.yaml")},
+		{name: "parent dir", dir: filepath.Join("charts", "a"), path: "../values.yaml", want: filepath.Join("charts", "values.yaml")},
+		{name: "current dir", dir: ".", path: "./values.yaml", want: "values.yaml"},
+		{name: "dot path is the dir", dir: "chart", path: ".", want: "chart"},
+		{name: "absolute", dir: "chart", path: absPath, want: absPath},
+		{name: "rooted", dir: "chart", path: "/foo/bar", want: "/foo/bar"},
+		{name: "stdin/stdout", dir: "chart", path: "-", want: "-"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutil.Equal(t, tt.want, resolvePath(tt.dir, tt.path))
+		})
+	}
+}
+
+func TestIsWorkingDirRelative(t *testing.T) {
+	isWindows := runtime.GOOS == "windows"
+
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{path: "values.yaml", want: true},
+		{path: "sub/values.yaml", want: true},
+		{path: "../values.yaml", want: true},
+		{path: ".", want: true},
+		{path: "", want: true},
+		{path: "/foo/bar", want: false},
+		// Backslashes are only path separators on Windows
+		{path: `\foo\bar`, want: !isWindows},
+		{path: `C:\foo\bar`, want: !isWindows},
+		{path: `C:foo`, want: !isWindows},
+		{path: `\\server\share\foo`, want: !isWindows},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			testutil.Equal(t, tt.want, isWorkingDirRelative(tt.path))
+		})
+	}
+}
+
+func TestConfig_rebasePaths(t *testing.T) {
+	absValues := filepath.Join(testutil.CreateTempDir(t, "schema-abs-*"), "values.yaml")
+
+	tests := []struct {
+		name   string
+		dir    string
+		config Config
+		want   Config
+	}{
+		{
+			name: "relative paths",
+			dir:  filepath.FromSlash("charts/a"),
+			config: Config{
+				Values:     []string{"values.yaml", "../shared/values.yaml"},
+				Output:     "values.schema.json",
+				BundleRoot: "..",
+			},
+			want: Config{
+				Values:     []string{filepath.FromSlash("charts/a/values.yaml"), filepath.FromSlash("charts/shared/values.yaml")},
+				Output:     filepath.FromSlash("charts/a/values.schema.json"),
+				BundleRoot: "charts",
+				BaseDir:    filepath.FromSlash("charts/a"),
+			},
+		},
+		{
+			name: "empty bundle root is the chart dir",
+			dir:  "chart",
+			want: Config{
+				Values:     []string{},
+				Output:     "chart",
+				BundleRoot: "chart",
+				BaseDir:    "chart",
+			},
+		},
+		{
+			name: "stdin, stdout, and absolute paths are kept",
+			dir:  "chart",
+			config: Config{
+				Values:     []string{"-", absValues},
+				Output:     "-",
+				BundleRoot: filepath.Dir(absValues),
+			},
+			want: Config{
+				Values:     []string{"-", absValues},
+				Output:     "-",
+				BundleRoot: filepath.Dir(absValues),
+				BaseDir:    "chart",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := tt.config
+			config.rebasePaths(tt.dir)
+			testutil.Equal(t, tt.want, config)
+		})
+	}
+}
+
+func TestConfig_rebasePaths_DoesNotModifyOriginalValues(t *testing.T) {
+	values := []string{"values.yaml"}
+	config := Config{Values: values}
+	config.rebasePaths("chart")
+	testutil.Equal(t, []string{"values.yaml"}, values)
+}
+
 func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
 	tests := []struct {
 		name                   string
@@ -753,12 +1008,12 @@ func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
 	}{
 		{
 			name:                 "AdditionalProperties set to true",
-			additionalProperties: boolPtr(true),
+			additionalProperties: new(true),
 			expected:             true,
 		},
 		{
 			name:                 "AdditionalProperties set to false",
-			additionalProperties: boolPtr(false),
+			additionalProperties: new(false),
 			expected:             false,
 		},
 		{
@@ -774,7 +1029,7 @@ func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
 		},
 		{
 			name:                   "NoAdditionalProperties set, but AdditionalProperties set to true",
-			additionalProperties:   boolPtr(true),
+			additionalProperties:   new(true),
 			noAdditionalProperties: true,
 			expected:               true,
 		},
@@ -826,7 +1081,7 @@ func TestReadInputFile_ReadFile(t *testing.T) {
 	require.NoError(t, err)
 
 	var stdin io.Reader = nil // should not be used
-	referrer, content, err := readInputFile(stdin, "generator_test.go")
+	referrer, content, err := readInputFile(stdin, "generator_test.go", "")
 	require.NoError(t, err)
 
 	testutil.Equal(t, cwd, referrer.dir, "Referrer")
@@ -835,7 +1090,7 @@ func TestReadInputFile_ReadFile(t *testing.T) {
 
 func TestReadInputFile_FileNotFound(t *testing.T) {
 	var stdin io.Reader = nil // should not be used
-	_, _, err := readInputFile(stdin, "file_that_does_not_exist.txt")
+	_, _, err := readInputFile(stdin, "file_that_does_not_exist.txt", "")
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
@@ -845,11 +1100,22 @@ func TestReadInputFile_Stdin(t *testing.T) {
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
 
-	referrer, content, err := readInputFile(stdin, "-")
+	referrer, content, err := readInputFile(stdin, "-", "")
 	require.NoError(t, err)
 
 	testutil.Equal(t, "hello this is text from stdin\n", string(content), "Stdin content should equal")
 	testutil.Equal(t, cwd, referrer.dir, "Referrer")
+}
+
+func TestReadInputFile_StdinBaseDir(t *testing.T) {
+	stdin := strings.NewReader("hello\n")
+
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+
+	referrer, _, err := readInputFile(stdin, "-", "some-chart")
+	require.NoError(t, err)
+	testutil.Equal(t, filepath.Join(cwd, "some-chart"), referrer.dir, "Referrer")
 }
 
 type ReaderWriterWithError struct {
@@ -866,7 +1132,7 @@ func (r ReaderWriterWithError) Write([]byte) (int, error) {
 
 func TestReadInputFile_StdinError(t *testing.T) {
 	stdin := ReaderWriterWithError{errors.New("testing error")}
-	_, _, err := readInputFile(stdin, "-")
+	_, _, err := readInputFile(stdin, "-", "")
 	require.ErrorContains(t, err, "error reading from stdin: testing error")
 }
 
@@ -874,7 +1140,7 @@ func TestReadInputFile_StdinCwdError(t *testing.T) {
 	testutil.MakeGetwdFail(t)
 
 	stdin := strings.NewReader("hello\n")
-	_, _, err := readInputFile(stdin, "-")
+	_, _, err := readInputFile(stdin, "-", "")
 	require.ErrorContains(t, err, "get directory as referrer for stdin:")
 }
 
@@ -883,7 +1149,7 @@ func TestWriteOutput_JSONError(t *testing.T) {
 
 	ctx := ContextWithLogger(t.Context(), t)
 	err := WriteOutput(ctx, schema, os.DevNull, "  ")
-	require.ErrorContains(t, err, "unsupported type: func()")
+	require.ErrorContains(t, err, "marshal from Go func() within \"/type\"")
 }
 
 func TestWriteOutputFile_WriteToFile(t *testing.T) {

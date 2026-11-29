@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -62,7 +63,7 @@ func TestLoadCache(t *testing.T) {
 			name: "dir.cbor",
 			url:  "http://example.com/file.txt",
 			setup: func(t *testing.T, dir string) {
-				require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "file.txt.cbor"), 0755))
+				require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "file.txt.cbor"), 0o755))
 			},
 			wantErr: testutil.PerGOOS{
 				Default: "file.txt.cbor: is a directory",
@@ -73,7 +74,7 @@ func TestLoadCache(t *testing.T) {
 			name: "dir.cbor.gz",
 			url:  "http://example.com/file.txt",
 			setup: func(t *testing.T, dir string) {
-				require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "file.txt.cbor.gz"), 0755))
+				require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "file.txt.cbor.gz"), 0o755))
 			},
 			wantErr: testutil.PerGOOS{
 				Default: "file.txt.cbor.gz: is a directory",
@@ -85,8 +86,8 @@ func TestLoadCache(t *testing.T) {
 			url:  "http://example.com/file.txt",
 			setup: func(t *testing.T, dir string) {
 				subdir := filepath.Join(dir, "http", "example.com")
-				require.NoError(t, os.MkdirAll(subdir, 0755))
-				require.NoError(t, os.WriteFile(filepath.Join(subdir, "file.txt.cbor.gz"), []byte("this is invalid gzip"), 0644))
+				require.NoError(t, os.MkdirAll(subdir, 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(subdir, "file.txt.cbor.gz"), []byte("this is invalid gzip"), 0o644))
 			},
 			wantErr: "gzip: invalid header",
 		},
@@ -96,7 +97,7 @@ func TestLoadCache(t *testing.T) {
 			setup: func(t *testing.T, dir string) {
 				subdir := filepath.Join(dir, "http", "example.com")
 
-				require.NoError(t, os.MkdirAll(subdir, 0755))
+				require.NoError(t, os.MkdirAll(subdir, 0o755))
 				file, err := os.Create(filepath.Join(subdir, "file.txt.cbor"))
 				require.NoError(t, err)
 				defer func() { assert.NoError(t, file.Close()) }()
@@ -115,7 +116,7 @@ func TestLoadCache(t *testing.T) {
 			setup: func(t *testing.T, dir string) {
 				subdir := filepath.Join(dir, "http", "example.com")
 
-				require.NoError(t, os.MkdirAll(subdir, 0755))
+				require.NoError(t, os.MkdirAll(subdir, 0o755))
 				file, err := os.Create(filepath.Join(subdir, "file.txt.cbor.gz"))
 				require.NoError(t, err)
 				defer func() { assert.NoError(t, file.Close()) }()
@@ -152,7 +153,7 @@ func TestLoadCache(t *testing.T) {
 			setup: func(t *testing.T, dir string) {
 				subdir := filepath.Join(dir, "http", "example.com")
 
-				require.NoError(t, os.MkdirAll(subdir, 0755))
+				require.NoError(t, os.MkdirAll(subdir, 0o755))
 				file, err := os.Create(filepath.Join(subdir, "file.txt.cbor"))
 				require.NoError(t, err)
 				defer func() { assert.NoError(t, file.Close()) }()
@@ -315,7 +316,7 @@ func TestSaveCache_Error(t *testing.T) {
 				http.CanonicalHeaderKey("ETag"):          []string{"myETag"},
 			},
 		}, nil)
-		assert.ErrorContains(t, err, "mkdir:")
+		assert.ErrorContains(t, err, "create cache file: mkdir ")
 	})
 
 	t.Run("create file", func(t *testing.T) {
@@ -323,7 +324,7 @@ func TestSaveCache_Error(t *testing.T) {
 		dir := testutil.CreateTempDir(t, "schema-httpcache-*")
 		cache.cacheDirFunc = func() string { return dir }
 
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "schema.json.cbor"), 0755))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "http", "example.com", "schema.json.cbor"), 0o755))
 
 		req, err := http.NewRequest(http.MethodGet, "http://example.com/schema.json", nil)
 		require.NoError(t, err)
@@ -408,6 +409,72 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 	}
 }
 
+func TestWriteCBORAtomic(t *testing.T) {
+	dir := t.TempDir()
+
+	content := struct {
+		Foo string `cbor:"foo"`
+		Bar uint64 `cbor:"bar"`
+	}{
+		Foo: "hello",
+		Bar: 1337,
+	}
+
+	path := filepath.Join(dir, "my-file.cbor")
+	require.NoError(t, writeCBORAtomic(path, content))
+	require.FileExists(t, path)
+
+	dirEntries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, dirEntries, 1)
+
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	var got map[string]any
+	require.NoError(t, cbor.Unmarshal(b, &got))
+
+	want := map[string]any{
+		"foo": "hello",
+		"bar": uint64(1337),
+	}
+	testutil.Equal(t, want, got)
+}
+
+func TestWriteCBORAtomic_CleanupOnEncodeError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "my-file.cbor")
+
+	require.Error(t, writeCBORAtomic(path, func() {}))
+
+	require.NoFileExists(t, path)
+	dirEntries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, dirEntries, "should have been cleaned up")
+}
+
+func TestWriteCBORAtomic_CleanupOnRenameError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "my-file.cbor")
+
+	// there's a dir where we want to rename a file to
+	require.NoError(t, os.Mkdir(path, 0o755))
+
+	require.Error(t, writeCBORAtomic(path, "some content"))
+
+	dirEntries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Len(t, dirEntries, 1, "should only be the dir entry")
+	assert.Equal(t, "my-file.cbor", dirEntries[0].Name())
+	assert.True(t, dirEntries[0].IsDir(), "should be the original dir we created")
+}
+
+func TestWriteCBORAtomic_Error(t *testing.T) {
+	dir := t.TempDir()
+	err := writeCBORAtomic(filepath.Join(dir, "bad\000name.cbor"), "some content")
+	require.ErrorIs(t, err, syscall.EINVAL)
+}
+
 func TestApplyMinCacheDuration(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -469,6 +536,21 @@ func TestGetCacheControlMaxAge(t *testing.T) {
 			name:   "only max-age",
 			header: "max-age=123",
 			want:   123 * time.Second,
+		},
+		{
+			name:   "mixed-case max-age",
+			header: "Max-Age=123",
+			want:   123 * time.Second,
+		},
+		{
+			name:   "weird-case max-age",
+			header: "mAx-AgE=123",
+			want:   123 * time.Second,
+		},
+		{
+			name:   "mixed-case no-cache",
+			header: "No-Cache, Max-Age=123",
+			want:   0,
 		},
 		{
 			name:   "only no max-age value",
