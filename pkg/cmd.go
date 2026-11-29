@@ -336,12 +336,23 @@ func (c *Config) rebasePaths(dir string) {
 }
 
 // resolvePath makes a relative path relative to the given directory.
-// Absolute paths and "-" (stdin/stdout) are returned as-is.
+// Paths not relative to the working directory, and "-" (stdin/stdout), are returned as-is.
 func resolvePath(dir, p string) string {
-	if p == "-" || filepath.IsAbs(p) {
+	if p == "-" || !isWorkingDirRelative(p) {
 		return p
 	}
 	return filepath.Join(dir, p)
+}
+
+// isWorkingDirRelative reports whether the path is relative to the current working directory.
+//
+// Paths are not relative when they start with a path separator ("/foo", or "\foo"
+// on Windows which is relative to the current drive's root), or when they have a
+// volume name on Windows ("C:\foo", or "C:foo" which is relative to drive C's own
+// working directory).
+func isWorkingDirRelative(p string) bool {
+	isRooted := p != "" && os.IsPathSeparator(p[0])
+	return !isRooted && filepath.VolumeName(p) == ""
 }
 
 func (c Config) Clone() Config {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -839,12 +840,40 @@ func TestResolvePath(t *testing.T) {
 		{name: "current dir", dir: ".", path: "./values.yaml", want: "values.yaml"},
 		{name: "dot path is the dir", dir: "chart", path: ".", want: "chart"},
 		{name: "absolute", dir: "chart", path: absPath, want: absPath},
+		{name: "rooted", dir: "chart", path: "/foo/bar", want: "/foo/bar"},
 		{name: "stdin/stdout", dir: "chart", path: "-", want: "-"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			testutil.Equal(t, tt.want, resolvePath(tt.dir, tt.path))
+		})
+	}
+}
+
+func TestIsWorkingDirRelative(t *testing.T) {
+	isWindows := runtime.GOOS == "windows"
+
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{path: "values.yaml", want: true},
+		{path: "sub/values.yaml", want: true},
+		{path: "../values.yaml", want: true},
+		{path: ".", want: true},
+		{path: "", want: true},
+		{path: "/foo/bar", want: false},
+		// Backslashes are only path separators on Windows
+		{path: `\foo\bar`, want: !isWindows},
+		{path: `C:\foo\bar`, want: !isWindows},
+		{path: `C:foo`, want: !isWindows},
+		{path: `\\server\share\foo`, want: !isWindows},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			testutil.Equal(t, tt.want, isWorkingDirRelative(tt.path))
 		})
 	}
 }

@@ -306,7 +306,16 @@ schemaRoot:
   additionalProperties: true
 `,
 			want: Config{
-				Values:          []string{"testdata/empty.yaml", "testdata/meta.yaml"},
+				Values: []string{
+					testutil.PerGOOS{
+						Default: `testdata/empty.yaml`,
+						Windows: `testdata\empty.yaml`,
+					}.String(),
+					testutil.PerGOOS{
+						Default: `testdata/meta.yaml`,
+						Windows: `testdata\meta.yaml`,
+					}.String(),
+				},
 				Output:          "values.schema.json",
 				Draft:           2020,
 				Indent:          2,
