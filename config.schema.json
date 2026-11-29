@@ -68,6 +68,17 @@
             "description": "Version used in the \"k8sSchemaURL\" template for \"$ref: $k8s/...\" alias. This setting has no default value and must be set in order to use the \"$k8s\" alias. Flag: --k8s-schema-version",
             "type": "string"
         },
+        "markdownDescription": {
+            "description": "Change markdownDescription behavior  One of: \"keep\": makes no changes, keeping explicit 'markdownDescription' intact (default). \"copy\": reuses 'description' as 'markdownDescription' when unset. \"only\": same as \"copy\", but also remove 'description'. \"drop\": remove all 'markdownDescription' from final schema.  Flag: --markdown-description",
+            "default": "keep",
+            "type": "string",
+            "enum": [
+                "keep",
+                "copy",
+                "only",
+                "drop"
+            ]
+        },
         "noAdditionalProperties": {
             "description": "Default additionalProperties to false for all objects in the schema. Objects that also get properties from an in-place applicator (\"$ref\", \"allOf\", \"anyOf\", \"oneOf\", \"if\"/\"then\"/\"else\", \"dependentSchemas\") get \"unevaluatedProperties\" instead on draft 2019-09 and later, because \"additionalProperties\" cannot see those properties and would reject them. Flag: --no-additional-properties",
             "default": false,

@@ -30,6 +30,7 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.RecursiveAnchor = cmp.Or(src.RecursiveAnchor, dest.RecursiveAnchor)
 	dest.Title = cmp.Or(src.Title, dest.Title)
 	dest.Description = cmp.Or(src.Description, dest.Description)
+	dest.MarkdownDescription = cmp.Or(src.MarkdownDescription, dest.MarkdownDescription)
 	dest.Comment = cmp.Or(src.Comment, dest.Comment)
 	if src.Examples != nil {
 		dest.Examples = src.Examples
@@ -273,6 +274,28 @@ func setNoAdditionalProperties(schema *Schema, draft int) {
 	}
 	if schema.AdditionalProperties == nil {
 		schema.AdditionalProperties = SchemaFalse()
+	}
+}
+
+func applyMarkdownDescription(schema *Schema, setting MarkdownDescription) {
+	for _, subSchema := range schema.Subschemas() {
+		applyMarkdownDescription(subSchema, setting)
+	}
+
+	switch setting {
+	case MarkdownDescriptionKeep:
+		// do nothing
+	case MarkdownDescriptionCopy:
+		if schema.MarkdownDescription == "" {
+			schema.MarkdownDescription = schema.Description
+		}
+	case MarkdownDescriptionOnly:
+		if schema.MarkdownDescription == "" {
+			schema.MarkdownDescription = schema.Description
+		}
+		schema.Description = ""
+	case MarkdownDescriptionDrop:
+		schema.MarkdownDescription = ""
 	}
 }
 

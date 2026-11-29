@@ -95,77 +95,83 @@ func TestParseFlagsPass(t *testing.T) {
 		{
 			[]string{"--values", "values.yaml"},
 			Config{
-				Values:       []string{"values.yaml"},
-				Output:       "values.schema.json",
-				Draft:        2020,
-				Indent:       4,
-				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BundleRoot:   ".",
-				BaseDir:      ".",
+				Values:              []string{"values.yaml"},
+				Output:              "values.schema.json",
+				Draft:               2020,
+				Indent:              4,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 		{
 			[]string{"-f", "values.yaml"},
 			Config{
-				Values:       []string{"values.yaml"},
-				Output:       "values.schema.json",
-				Draft:        2020,
-				Indent:       4,
-				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BundleRoot:   ".",
-				BaseDir:      ".",
+				Values:              []string{"values.yaml"},
+				Output:              "values.schema.json",
+				Draft:               2020,
+				Indent:              4,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 
 		{
 			[]string{"--values", "values1.yaml values2.yaml", "--indent", "2"},
 			Config{
-				Values:       []string{"values1.yaml values2.yaml"},
-				Output:       "values.schema.json",
-				Draft:        2020,
-				Indent:       2,
-				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BundleRoot:   ".",
-				BaseDir:      ".",
+				Values:              []string{"values1.yaml values2.yaml"},
+				Output:              "values.schema.json",
+				Draft:               2020,
+				Indent:              2,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 
 		{
 			[]string{"--values", "values.yaml", "--output", "my.schema.json", "--draft", "2019", "--indent", "2"},
 			Config{
-				Values:       []string{"values.yaml"},
-				Output:       "my.schema.json",
-				Draft:        2019,
-				Indent:       2,
-				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BundleRoot:   ".",
-				BaseDir:      ".",
+				Values:              []string{"values.yaml"},
+				Output:              "my.schema.json",
+				Draft:               2019,
+				Indent:              2,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 
 		{
 			[]string{"--values", "values.yaml", "--output", "my.schema.json", "--draft", "2019", "--k8s-schema-url", "foobar"},
 			Config{
-				Values:       []string{"values.yaml"},
-				Output:       "my.schema.json",
-				Draft:        2019,
-				Indent:       4,
-				K8sSchemaURL: "foobar",
-				BundleRoot:   ".",
-				BaseDir:      ".",
+				Values:              []string{"values.yaml"},
+				Output:              "my.schema.json",
+				Draft:               2019,
+				Indent:              4,
+				K8sSchemaURL:        "foobar",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 
 		{
 			[]string{"--values", "values.yaml", "--schema-root.id", "http://example.com/schema", "--schema-root.ref", "schema/product.json", "--schema-root.title", "MySchema", "--schema-root.description", "My schema description"},
 			Config{
-				Values:       []string{"values.yaml"},
-				Output:       "values.schema.json",
-				Draft:        2020,
-				Indent:       4,
-				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BundleRoot:   ".",
-				BaseDir:      ".",
+				Values:              []string{"values.yaml"},
+				Output:              "values.schema.json",
+				Draft:               2020,
+				Indent:              4,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				MarkdownDescription: MarkdownDescriptionKeep,
 				SchemaRoot: SchemaRoot{
 					ID:          "http://example.com/schema",
 					Ref:         "schema/product.json",
@@ -179,70 +185,75 @@ func TestParseFlagsPass(t *testing.T) {
 		{
 			[]string{"--bundle", "--bundle-root", "/foo/bar", "--bundle-without-id"},
 			Config{
-				Values:          []string{"values.yaml"},
-				Indent:          4,
-				Output:          "values.schema.json",
-				Draft:           2020,
-				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BaseDir:         ".",
-				Bundle:          true,
-				BundleRoot:      "/foo/bar",
-				BundleWithoutID: true,
+				Values:              []string{"values.yaml"},
+				Indent:              4,
+				Output:              "values.schema.json",
+				Draft:               2020,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:             ".",
+				Bundle:              true,
+				BundleRoot:          "/foo/bar",
+				BundleWithoutID:     true,
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 		{
 			[]string{"--bundle=true", "--bundle-root", "/foo/bar", "--bundle-without-id=true"},
 			Config{
-				Values:          []string{"values.yaml"},
-				Indent:          4,
-				Output:          "values.schema.json",
-				Draft:           2020,
-				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BaseDir:         ".",
-				Bundle:          true,
-				BundleRoot:      "/foo/bar",
-				BundleWithoutID: true,
+				Values:              []string{"values.yaml"},
+				Indent:              4,
+				Output:              "values.schema.json",
+				Draft:               2020,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:             ".",
+				Bundle:              true,
+				BundleRoot:          "/foo/bar",
+				BundleWithoutID:     true,
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 		{
 			[]string{"--bundle=false", "--bundle-root", "", "--bundle-without-id=false"},
 			Config{
-				Values:          []string{"values.yaml"},
-				Indent:          4,
-				Output:          "values.schema.json",
-				Draft:           2020,
-				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BaseDir:         ".",
-				Bundle:          false,
-				BundleRoot:      ".",
-				BundleWithoutID: false,
+				Values:              []string{"values.yaml"},
+				Indent:              4,
+				Output:              "values.schema.json",
+				Draft:               2020,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:             ".",
+				Bundle:              false,
+				BundleRoot:          ".",
+				BundleWithoutID:     false,
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 
 		{
 			[]string{"--use-helm-docs"},
 			Config{
-				Values:       []string{"values.yaml"},
-				Indent:       4,
-				Output:       "values.schema.json",
-				Draft:        2020,
-				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BundleRoot:   ".",
-				BaseDir:      ".",
-				UseHelmDocs:  true,
+				Values:              []string{"values.yaml"},
+				Indent:              4,
+				Output:              "values.schema.json",
+				Draft:               2020,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				UseHelmDocs:         true,
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 		{
 			[]string{"--use-helm-docs=false"},
 			Config{
-				Values:       []string{"values.yaml"},
-				Indent:       4,
-				Output:       "values.schema.json",
-				Draft:        2020,
-				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BundleRoot:   ".",
-				BaseDir:      ".",
-				UseHelmDocs:  false,
+				Values:              []string{"values.yaml"},
+				Indent:              4,
+				Output:              "values.schema.json",
+				Draft:               2020,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				UseHelmDocs:         false,
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 	}
@@ -308,6 +319,7 @@ bundle: true
 bundleRoot: ./
 bundleWithoutID: true
 useHelmDocs: true
+markdownDescription: copy
 schemaRoot:
   id: https://example.com/schema
   ref: schema/product.json
@@ -326,15 +338,16 @@ schemaRoot:
 						Windows: `testdata\meta.yaml`,
 					}.String(),
 				},
-				Output:          "values.schema.json",
-				Draft:           2020,
-				Indent:          2,
-				Bundle:          true,
-				BundleRoot:      ".",
-				BundleWithoutID: true,
-				UseHelmDocs:     true,
-				K8sSchemaURL:    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BaseDir:         ".",
+				Output:              "values.schema.json",
+				Draft:               2020,
+				Indent:              2,
+				Bundle:              true,
+				BundleRoot:          ".",
+				BundleWithoutID:     true,
+				UseHelmDocs:         true,
+				MarkdownDescription: MarkdownDescriptionCopy,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BaseDir:             ".",
 				SchemaRoot: SchemaRoot{
 					Title:                "Helm Values Schema",
 					ID:                   "https://example.com/schema",
@@ -349,13 +362,14 @@ schemaRoot:
 			name:   "EmptyConfig",
 			config: `# just a comment`,
 			want: Config{
-				Values:       []string{"values.yaml"},
-				Output:       "values.schema.json",
-				Draft:        2020,
-				Indent:       4,
-				K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
-				BundleRoot:   ".",
-				BaseDir:      ".",
+				Values:              []string{"values.yaml"},
+				Output:              "values.schema.json",
+				Draft:               2020,
+				Indent:              4,
+				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				MarkdownDescription: MarkdownDescriptionKeep,
 			},
 		},
 	}
@@ -539,6 +553,7 @@ noDefaultGlobal: true
 k8sSchemaURL: fileURL
 k8sSchemaVersion: fileVersion
 useHelmDocs: true
+markdownDescription: copy
 schemaRoot:
   id: fileID
   ref: fileRef
@@ -556,6 +571,7 @@ schemaRoot:
 				"--k8s-schema-url=flagURL",
 				"--k8s-schema-version=flagVersion",
 				"--use-helm-docs=false",
+				"--markdown-description=only",
 				"--schema-root.id=flagID",
 				"--schema-root.ref=flagRef",
 				"--schema-root.title=flagTitle",
@@ -573,6 +589,7 @@ schemaRoot:
 				BaseDir:                ".",
 				K8sSchemaVersion:       "flagVersion",
 				UseHelmDocs:            false,
+				MarkdownDescription:    MarkdownDescriptionOnly,
 				SchemaRoot: SchemaRoot{
 					ID:                   "flagID",
 					Ref:                  "flagRef",
@@ -595,6 +612,7 @@ noDefaultGlobal: true
 k8sSchemaURL: fileURL
 k8sSchemaVersion: fileVersion
 useHelmDocs: true
+markdownDescription: copy
 schemaRoot:
   id: fileID
   ref: fileRef
@@ -615,6 +633,7 @@ schemaRoot:
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
 				UseHelmDocs:            true,
+				MarkdownDescription:    MarkdownDescriptionCopy,
 				SchemaRoot: SchemaRoot{
 					ID:                   "fileID",
 					Ref:                  "fileRef",
@@ -637,6 +656,7 @@ noDefaultGlobal: true
 k8sSchemaURL: fileURL
 k8sSchemaVersion: fileVersion
 useHelmDocs: true
+markdownDescription: copy
 schemaRoot:
   id: fileID
   ref: fileRef
@@ -659,6 +679,7 @@ schemaRoot:
 				NoAdditionalProperties: true,
 				NoDefaultGlobal:        true,
 				UseHelmDocs:            true,
+				MarkdownDescription:    MarkdownDescriptionCopy,
 				SchemaRoot: SchemaRoot{
 					ID:                   "fileID",
 					Ref:                  "fileRef",
@@ -682,6 +703,7 @@ schemaRoot:
 				"--k8s-schema-url=flagURL",
 				"--k8s-schema-version=flagVersion",
 				"--use-helm-docs=true",
+				"--markdown-description=only",
 				"--schema-root.id=flagID",
 				"--schema-root.ref=flagRef",
 				"--schema-root.title=flagTitle",
@@ -689,15 +711,16 @@ schemaRoot:
 				"--schema-root.additional-properties=false",
 			},
 			want: &Config{
-				Values:           []string{"flagInput.yaml"},
-				Output:           "flagOutput.json",
-				Draft:            2019,
-				Indent:           2,
-				K8sSchemaURL:     "flagURL",
-				BundleRoot:       ".",
-				BaseDir:          ".",
-				K8sSchemaVersion: "flagVersion",
-				UseHelmDocs:      true,
+				Values:              []string{"flagInput.yaml"},
+				Output:              "flagOutput.json",
+				Draft:               2019,
+				Indent:              2,
+				K8sSchemaURL:        "flagURL",
+				BundleRoot:          ".",
+				BaseDir:             ".",
+				K8sSchemaVersion:    "flagVersion",
+				UseHelmDocs:         true,
+				MarkdownDescription: MarkdownDescriptionOnly,
 				SchemaRoot: SchemaRoot{
 					ID:                   "flagID",
 					Ref:                  "flagRef",
@@ -900,4 +923,21 @@ exclude: [node_modules]
 		"line 4: field hidden is not a known config field",
 		"line 5: field exclude is not a known config field",
 	}, warnings)
+}
+
+func TestMarkdownDescription(t *testing.T) {
+	t.Run("set ok", func(t *testing.T) {
+		var val MarkdownDescription
+		require.NoError(t, val.Set(" DROP "))
+		require.Equal(t, MarkdownDescriptionDrop, val)
+	})
+	t.Run("set error", func(t *testing.T) {
+		var val MarkdownDescription
+		require.EqualError(t, val.Set("foo"), "must be one of: keep, copy, only, drop; but got \"foo\"")
+	})
+	t.Run("marshal", func(t *testing.T) {
+		b, err := MarkdownDescriptionDrop.MarshalText()
+		require.NoError(t, err)
+		require.Equal(t, "drop", string(b))
+	})
 }
