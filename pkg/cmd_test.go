@@ -38,7 +38,7 @@ func TestExecute(t *testing.T) {
 		{
 			name:    "fail finding charts",
 			args:    []string{"--recursive", "non-existing-dir"},
-			wantErr: "walk directories using glob patterns: ",
+			wantErr: "find charts in \"non-existing-dir\": ",
 		},
 		{
 			name:    "version flag",
@@ -706,12 +706,12 @@ func TestRegisterParseArgsFlags(t *testing.T) {
 		},
 		{
 			name: "all set",
-			args: []string{"--recursive", "--recursive-markers=foo,bar", "--hidden", "--no-gitignore"},
+			args: []string{"--recursive", "--recursive-markers=foo,bar", "--hidden", "--exclude=node_modules,tmp-*"},
 			want: ParseArgsOptions{
 				Recursive:        true,
 				RecursiveMarkers: []string{"foo", "bar"},
 				Hidden:           true,
-				NoGitIgnore:      true,
+				Exclude:          []string{"node_modules", "tmp-*"},
 			},
 		},
 		{
@@ -839,7 +839,7 @@ func TestConfigFile_ChartSearchOptionsAreUnknown(t *testing.T) {
 recursive: true
 recursiveMarkers: [Chart.yaml]
 hidden: true
-noGitIgnore: true
+exclude: [node_modules]
 `))
 
 	warnings, err := lintConfigUnknownFields(configFile.Name())
@@ -848,6 +848,6 @@ noGitIgnore: true
 		"line 2: field recursive is not a known config field",
 		"line 3: field recursiveMarkers is not a known config field",
 		"line 4: field hidden is not a known config field",
-		"line 5: field noGitIgnore is not a known config field",
+		"line 5: field exclude is not a known config field",
 	}, warnings)
 }

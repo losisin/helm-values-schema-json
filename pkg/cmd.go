@@ -48,9 +48,8 @@ func NewCmd() *cobra.Command {
   helm schema --recursive ./my-charts --config ./some-dir/shared.schema.yaml
   helm schema -r ./my-charts --config ./some-dir/shared.schema.yaml
 
-  # Glob patterns are supported when using '--recursive'
-  helm schema --recursive "charts/prod-*/*"
-  helm schema -r "charts/prod-*/*"
+  # Skip directories by name when using '--recursive'
+  helm schema -r ./my-charts --exclude node_modules --exclude "tmp-*"
 
   # Bundle schemas mentioned by one of these comment formats:
   #   myField: {} # @schema $ref: file://some/file/relative/to/values/file
@@ -66,7 +65,7 @@ func NewCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			dirs, err := ParseArgs(cmd.Context(), args, argsOpts)
+			dirs, err := ParseArgs(args, argsOpts)
 			if err != nil {
 				return err
 			}
