@@ -105,7 +105,7 @@ func TestFileLoader_Error(t *testing.T) {
 			name:       "invalid JSON",
 			url:        mustParseURL("./invalid-schema.json"),
 			fsRootPath: cwd,
-			wantErr:    `parse JSON file: invalid character 'h' in literal true`,
+			wantErr:    `parse JSON file: jsontext: invalid character 'h' in literal true`,
 		},
 		{
 			name:       "invalid YAML",
@@ -547,6 +547,8 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		var etagsReceived []string
 		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
 			etagsReceived = append(etagsReceived, req.Header.Get("If-None-Match"))
+			w.Header().Set("Cache-Control", "max-age=100")
+			w.Header().Set("ETag", "myETag")
 			w.WriteHeader(http.StatusNotModified)
 			return nil
 		})
@@ -564,7 +566,41 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		require.NoError(t, err)
 
 		testutil.Equal(t, []string{"myETag"}, etagsReceived)
-		assert.NotEqual(t, "Already cached", schema.Comment)
+		testutil.Equal(t, "Already cached", schema.Comment)
+		testutil.Equal(t, CachedResponse{
+			MaxAge:   100 * time.Second,
+			CachedAt: now,
+			Data:     []byte(`{"$comment": "Already cached"}`),
+			ETag:     "myETag",
+		}, cache.Map[server.URL], "renewed cache")
+	})
+
+	// Regression test for when the 304 response without a max-age
+	// resulted in an empty schema instead of the cached schema.
+	t.Run("etag not modified without max-age", func(t *testing.T) {
+		var etagsReceived []string
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			etagsReceived = append(etagsReceived, req.Header.Get("If-None-Match"))
+			w.WriteHeader(http.StatusNotModified)
+			return nil
+		})
+		alreadyCached := CachedResponse{
+			MaxAge:   10 * time.Second,
+			CachedAt: time.Now().Add(-1 * time.Hour), // expired
+			Data:     []byte(`{"$comment": "Already cached"}`),
+			ETag:     "myETag",
+		}
+		cache.Map[server.URL] = alreadyCached
+		require.True(t, alreadyCached.Expired()) // sanity check
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		testutil.Equal(t, []string{"myETag"}, etagsReceived)
+		testutil.Equal(t, "Already cached", schema.Comment)
+		// Not renewed, as the response didn't say for how long
+		testutil.Equal(t, alreadyCached, cache.Map[server.URL], "cache")
 	})
 
 	t.Run("sends new request if etag save fails", func(t *testing.T) {
@@ -669,6 +705,21 @@ func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 		assert.Nil(t, schema)
 		testutil.Equal(t, CachedResponse{}, cached)
 	})
+
+	t.Run("response without max-age", func(t *testing.T) {
+		cache := NewHTTPMemoryCache()
+		loader := NewHTTPLoader(nil, cache)
+
+		req, err := http.NewRequest(http.MethodGet, "http://example.com", nil)
+		require.NoError(t, err)
+
+		cached, schema, err := loader.SaveCacheETag(req, &http.Response{}, CachedResponse{Data: []byte(`{"$comment": "from cache"}`)})
+		require.NoError(t, err)
+
+		testutil.Equal(t, &Schema{Comment: "from cache"}, schema)
+		testutil.Equal(t, CachedResponse{}, cached, "not renewed")
+		assert.Empty(t, cache.Map)
+	})
 }
 
 func TestHTTPLoader_Error(t *testing.T) {
@@ -685,14 +736,14 @@ func TestHTTPLoader_Error(t *testing.T) {
 			response:     `foobar`,
 			responseType: "",
 			responseCode: http.StatusOK,
-			wantErr:      "JSON: invalid character 'o'",
+			wantErr:      "JSON: jsontext: invalid character 'o'",
 		},
 		{
 			name:         "invalid JSON content",
 			response:     `foobar`,
 			responseType: "application/json",
 			responseCode: http.StatusOK,
-			wantErr:      "JSON: invalid character 'o'",
+			wantErr:      "JSON: jsontext: invalid character 'o'",
 		},
 		{
 			name: "valid JSON but invalid YAML content",

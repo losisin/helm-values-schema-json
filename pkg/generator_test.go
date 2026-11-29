@@ -2,7 +2,7 @@ package pkg
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -1149,7 +1149,7 @@ func TestWriteOutput_JSONError(t *testing.T) {
 
 	ctx := ContextWithLogger(t.Context(), t)
 	err := WriteOutput(ctx, schema, os.DevNull, "  ")
-	require.ErrorContains(t, err, "unsupported type: func()")
+	require.ErrorContains(t, err, "marshal from Go func() within \"/type\"")
 }
 
 func TestWriteOutputFile_WriteToFile(t *testing.T) {

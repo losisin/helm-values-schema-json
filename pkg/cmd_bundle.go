@@ -2,7 +2,8 @@ package pkg
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -133,7 +134,9 @@ func BundleFile(ctx context.Context, out io.Writer, opts BundleFileOptions) erro
 		return err
 	}
 
-	jsonBytes, err := json.MarshalIndent(&schema, "", strings.Repeat(" ", opts.Indent))
+	jsonBytes, err := json.Marshal(&schema,
+		jsontext.WithIndent(strings.Repeat(" ", opts.Indent)),
+		json.Deterministic(true))
 	if err != nil || failBundleFileMarshal {
 		return fmt.Errorf("encode bundled schema: %w", err)
 	}

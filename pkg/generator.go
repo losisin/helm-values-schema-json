@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -235,7 +236,9 @@ func WriteOutput(ctx context.Context, mergedSchema *Schema, outputPath, indent s
 	logger := LoggerFromContext(ctx)
 
 	// If validation is successful, marshal the schema and save to the file
-	jsonBytes, err := json.MarshalIndent(mergedSchema, "", indent)
+	jsonBytes, err := json.Marshal(mergedSchema,
+		jsontext.WithIndent(indent),
+		json.Deterministic(true))
 	if err != nil {
 		return err
 	}
