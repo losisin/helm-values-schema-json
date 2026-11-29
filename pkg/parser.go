@@ -135,7 +135,7 @@ func mergeMap[K comparable, V any](dest, src map[K]V) map[K]V {
 		return dest
 	}
 	if dest == nil {
-		dest = make(map[K]V)
+		dest = make(map[K]V, len(src))
 	}
 	maps.Copy(dest, src)
 	return dest

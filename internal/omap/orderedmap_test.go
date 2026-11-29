@@ -21,12 +21,38 @@ func init() {
 	testutil.ExtraDiffAllowUnexported = append(testutil.ExtraDiffAllowUnexported, Map[string, int]{})
 }
 
+func TestOf(t *testing.T) {
+	omap := Of(E("foo", 1), E("bar", 2))
+	want := &Map[string, int]{
+		keys:   []string{"foo", "bar"},
+		values: []int{1, 2},
+	}
+	testutil.Equal(t, want, omap)
+}
+
 func TestNew(t *testing.T) {
 	omap := New[string, int](10)
 	assert.Equal(t, 10, omap.Cap(), "cap")
 	assert.Equal(t, 10, cap(omap.keys), "keys cap")
 	assert.Equal(t, 10, cap(omap.values), "values cap")
 	assert.Equal(t, 0, omap.Len(), "len")
+}
+
+func TestCopy(t *testing.T) {
+	dst := &Map[string, int]{
+		keys:   []string{"foo", "bar", "baz"},
+		values: []int{1, 2, 3},
+	}
+	src := &Map[string, int]{
+		keys:   []string{"hello", "bar", "world"},
+		values: []int{4, 5, 6},
+	}
+	Copy(dst, src)
+	want := &Map[string, int]{
+		keys:   []string{"foo", "bar", "baz", "hello", "world"},
+		values: []int{1, 5, 3, 4, 6},
+	}
+	testutil.Equal(t, want, dst)
 }
 
 func TestLen(t *testing.T) {
