@@ -105,7 +105,7 @@ func TestFileLoader_Error(t *testing.T) {
 			name:       "invalid JSON",
 			url:        mustParseURL("./invalid-schema.json"),
 			fsRootPath: cwd,
-			wantErr:    `parse JSON file: invalid character 'h' in literal true`,
+			wantErr:    `parse JSON file: jsontext: invalid character 'h' in literal true`,
 		},
 		{
 			name:       "invalid YAML",
@@ -685,14 +685,14 @@ func TestHTTPLoader_Error(t *testing.T) {
 			response:     `foobar`,
 			responseType: "",
 			responseCode: http.StatusOK,
-			wantErr:      "JSON: invalid character 'o'",
+			wantErr:      "JSON: jsontext: invalid character 'o'",
 		},
 		{
 			name:         "invalid JSON content",
 			response:     `foobar`,
 			responseType: "application/json",
 			responseCode: http.StatusOK,
-			wantErr:      "JSON: invalid character 'o'",
+			wantErr:      "JSON: jsontext: invalid character 'o'",
 		},
 		{
 			name: "valid JSON but invalid YAML content",
