@@ -39,7 +39,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 					Ref:                  "schema/product.json",
 					Title:                "Helm Values Schema",
 					Description:          "Schema for Helm values",
-					AdditionalProperties: boolPtr(true),
+					AdditionalProperties: new(true),
 				},
 			},
 			templateSchemaFile: "../testdata/full.schema.json",
@@ -1008,12 +1008,12 @@ func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
 	}{
 		{
 			name:                 "AdditionalProperties set to true",
-			additionalProperties: boolPtr(true),
+			additionalProperties: new(true),
 			expected:             true,
 		},
 		{
 			name:                 "AdditionalProperties set to false",
-			additionalProperties: boolPtr(false),
+			additionalProperties: new(false),
 			expected:             false,
 		},
 		{
@@ -1029,7 +1029,7 @@ func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
 		},
 		{
 			name:                   "NoAdditionalProperties set, but AdditionalProperties set to true",
-			additionalProperties:   boolPtr(true),
+			additionalProperties:   new(true),
 			noAdditionalProperties: true,
 			expected:               true,
 		},
