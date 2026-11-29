@@ -13,7 +13,7 @@ package pkg
 import (
 	"compress/gzip"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -42,7 +42,7 @@ var _ fs.FS = &RootFS{}
 
 // Open implements [fs.FS].
 func (r *RootFS) Open(name string) (fs.File, error) {
-	return ((*os.Root)(r)).Open(name)
+	return (*os.Root)(r).Open(name)
 }
 
 func NewDefaultLoader(client *http.Client, bundleFS fs.FS, basePath string, cacheMinDuration time.Duration) Loader {
@@ -305,13 +305,19 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	defer closeIgnoreError(resp.Body)
 
 	if cached.ETag != "" && resp.StatusCode == http.StatusNotModified {
-		cached, schema, err := loader.SaveCacheETag(req, resp, cached)
+		renewedCache, schema, err := loader.SaveCacheETag(req, resp, cached)
 		if err == nil {
 			duration := time.Since(start)
-			logger.Logf("=> renewed cache of %s in %s (expires in %s)",
-				formatSizeBytes(len(cached.Data)),
-				duration.Truncate(time.Millisecond),
-				cached.MaxAge.Truncate(time.Second))
+			if renewedCache.MaxAge > 0 {
+				logger.Logf("=> renewed cache of %s in %s (expires in %s)",
+					formatSizeBytes(len(renewedCache.Data)),
+					duration.Truncate(time.Millisecond),
+					renewedCache.MaxAge.Truncate(time.Second))
+			} else {
+				logger.Logf("=> not modified, got %s from expired cache in %s",
+					formatSizeBytes(len(cached.Data)),
+					duration.Truncate(time.Millisecond))
+			}
 			return schema, nil
 		}
 		logger.Log("Error using etag cache:", err)
@@ -321,6 +327,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 		if err != nil {
 			return nil, fmt.Errorf("request $ref over HTTP: %w", err)
 		}
+		defer closeIgnoreError(newResp.Body)
 		resp = newResp
 	}
 
@@ -418,12 +425,16 @@ func (loader HTTPLoader) SaveCacheETag(req *http.Request, resp *http.Response, c
 		return CachedResponse{}, nil, nil
 	}
 	addFallbackETag(resp, cached.ETag)
+	// Returns an empty [CachedResponse] when the response doesn't allow caching,
+	// e.g when the 304 response has no "Cache-Control: max-age" header.
 	renewedCache, err := loader.cache.SaveCache(req, resp, cached.Data)
 	if err != nil {
 		return CachedResponse{}, nil, err
 	}
+	// The 304 response means the cached data is still valid,
+	// regardless of if the cache could be renewed or not.
 	var schema Schema
-	if err := yaml.Unmarshal(renewedCache.Data, &schema); err != nil {
+	if err := yaml.Unmarshal(cached.Data, &schema); err != nil {
 		return CachedResponse{}, nil, fmt.Errorf("parse cached YAML: %w", err)
 	}
 	return renewedCache, &schema, nil
