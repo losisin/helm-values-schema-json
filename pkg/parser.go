@@ -101,7 +101,7 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.PatternProperties = mergeSchemasOrderedMap(dest.PatternProperties, src.PatternProperties)
 	dest.AdditionalProperties = mergeSchemas(dest.AdditionalProperties, src.AdditionalProperties)
 	dest.UnevaluatedProperties = mergeSchemas(dest.UnevaluatedProperties, src.UnevaluatedProperties)
-	dest.DependentRequired = mergeMap(dest.DependentRequired, src.DependentRequired)
+	dest.DependentRequired = mergeOrderedMap(dest.DependentRequired, src.DependentRequired)
 	dest.Dependencies = cmp.Or(src.Dependencies, dest.Dependencies)
 	dest.DependentSchemas = mergeSchemasMap(dest.DependentSchemas, src.DependentSchemas)
 	dest.Defs = mergeSchemasMap(dest.Defs, src.Defs)

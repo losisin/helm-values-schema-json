@@ -162,7 +162,7 @@ func TestSchemaIsZero(t *testing.T) {
 		{name: "PatternProperties", schema: &Schema{PatternProperties: exampleOMap}},
 		{name: "AdditionalProperties", schema: &Schema{AdditionalProperties: exampleSchema}},
 		{name: "UnevaluatedProperties", schema: &Schema{UnevaluatedProperties: exampleSchema}},
-		{name: "DependentRequired", schema: &Schema{DependentRequired: map[string][]string{exampleString: {exampleString}}}},
+		{name: "DependentRequired", schema: &Schema{DependentRequired: omap.Of(omap.E(exampleString, []string{exampleString}))}},
 		{name: "Dependencies", schema: &Schema{Dependencies: exampleAnySlice}},
 		{name: "DependentSchemas", schema: &Schema{DependentSchemas: exampleMap}},
 		{name: "Defs", schema: &Schema{Defs: exampleMap}},
