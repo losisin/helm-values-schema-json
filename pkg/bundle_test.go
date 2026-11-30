@@ -75,7 +75,7 @@ func TestBundleWithLoader_RelativeRefInCachedHTTPSchema(t *testing.T) {
 
 		ctx := ContextWithLogger(t.Context(), t)
 		require.NoError(t, bundleWithLoader(ctx, loader, schema, dir, false), run)
-		assert.Len(t, schema.Defs, 2, run)
+		assert.Equal(t, 2, schema.Defs.Len(), run)
 	}
 
 	// The second run must have used the cache
@@ -487,15 +487,15 @@ func TestBundle(t *testing.T) {
 			want: &Schema{
 				Items: &Schema{Ref: "foo.json"},
 				Defs: omap.Of(
+					omap.E("bar.json", &Schema{
+						ID:   "bar.json",
+						Type: "number",
+					}),
 					omap.E("foo.json", &Schema{
 						ID: "foo.json",
 						Properties: omap.Of(
 							omap.E("num", &Schema{Ref: "bar.json"}),
 						),
-					}),
-					omap.E("bar.json", &Schema{
-						ID:   "bar.json",
-						Type: "number",
 					}),
 				),
 			},
