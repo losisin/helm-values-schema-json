@@ -536,17 +536,17 @@ func TestEnsureCompliant(t *testing.T) {
 			name: "dependentSchemas uses unevaluatedProperties when draft 2020",
 			schema: &Schema{
 				Type: "object",
-				DependentSchemas: map[string]*Schema{
-					"a": {Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))},
-				},
+				DependentSchemas: omap.Of(
+					omap.E("a", &Schema{Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))}),
+				),
 			},
 			noAdditionalProperties: true,
 			draft:                  2020,
 			want: &Schema{
 				Type: "object",
-				DependentSchemas: map[string]*Schema{
-					"a": {Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))},
-				},
+				DependentSchemas: omap.Of(
+					omap.E("a", &Schema{Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))}),
+				),
 				UnevaluatedProperties: SchemaFalse(),
 				Properties:            omap.Of(omap.E("global", defaultGlobal())),
 			},

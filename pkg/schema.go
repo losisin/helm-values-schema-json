@@ -143,7 +143,7 @@ type Schema struct {
 	UnevaluatedProperties *Schema                     `json:"unevaluatedProperties,omitempty" yaml:"unevaluatedProperties,omitempty"`
 	DependentRequired     *omap.Map[string, []string] `json:"dependentRequired,omitempty" yaml:"dependentRequired,omitempty"`
 	Dependencies          any                         `json:"dependencies,omitzero" yaml:"dependencies,omitempty"` // Deprecated. Replaced by "dependentSchemas" and "dependentRequired"
-	DependentSchemas      map[string]*Schema          `json:"dependentSchemas,omitempty" yaml:"dependentSchemas,omitempty"`
+	DependentSchemas      *omap.Map[string, *Schema]  `json:"dependentSchemas,omitempty" yaml:"dependentSchemas,omitempty"`
 
 	Defs map[string]*Schema `json:"$defs,omitempty" yaml:"$defs,omitempty"`
 	// Deprecated: This field was renamed to "$defs" in draft 2019-09,
@@ -225,7 +225,7 @@ func (s *Schema) IsZero() bool {
 		len(s.Definitions) > 0,
 		!s.DependentRequired.IsZero(),
 		s.Dependencies != nil,
-		len(s.DependentSchemas) > 0:
+		!s.DependentSchemas.IsZero():
 		return false
 	default:
 		return true
@@ -544,7 +544,7 @@ func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
 				return
 			}
 		}
-		for key, subSchema := range iterMapOrdered(schema.DependentSchemas) {
+		for key, subSchema := range schema.DependentSchemas.All() {
 			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("dependentSchemas", key), subSchema) {
 				return
 			}

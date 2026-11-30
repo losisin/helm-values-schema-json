@@ -103,7 +103,7 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.UnevaluatedProperties = mergeSchemas(dest.UnevaluatedProperties, src.UnevaluatedProperties)
 	dest.DependentRequired = mergeOrderedMap(dest.DependentRequired, src.DependentRequired)
 	dest.Dependencies = cmp.Or(src.Dependencies, dest.Dependencies)
-	dest.DependentSchemas = mergeSchemasMap(dest.DependentSchemas, src.DependentSchemas)
+	dest.DependentSchemas = mergeSchemasOrderedMap(dest.DependentSchemas, src.DependentSchemas)
 	dest.Defs = mergeSchemasMap(dest.Defs, src.Defs)
 	dest.Definitions = mergeSchemasMap(dest.Definitions, src.Definitions)
 
@@ -339,7 +339,7 @@ func hasInPlaceApplicator(schema *Schema) bool {
 		len(schema.AllOf) > 0 ||
 		len(schema.AnyOf) > 0 ||
 		len(schema.OneOf) > 0 ||
-		len(schema.DependentSchemas) > 0 ||
+		!schema.DependentSchemas.IsZero() ||
 		schema.If != nil
 }
 

@@ -164,7 +164,7 @@ func TestSchemaIsZero(t *testing.T) {
 		{name: "UnevaluatedProperties", schema: &Schema{UnevaluatedProperties: exampleSchema}},
 		{name: "DependentRequired", schema: &Schema{DependentRequired: omap.Of(omap.E(exampleString, []string{exampleString}))}},
 		{name: "Dependencies", schema: &Schema{Dependencies: exampleAnySlice}},
-		{name: "DependentSchemas", schema: &Schema{DependentSchemas: exampleMap}},
+		{name: "DependentSchemas", schema: &Schema{DependentSchemas: exampleOMap}},
 		{name: "Defs", schema: &Schema{Defs: exampleMap}},
 		{name: "Definitions", schema: &Schema{Definitions: exampleMap}},
 	}
@@ -921,7 +921,7 @@ func TestSchemaSubschemas_order(t *testing.T) {
 		{
 			name: "dependentSchemas",
 			schema: &Schema{
-				DependentSchemas: map[string]*Schema{"a": {ID: "a"}, "b": {ID: "b"}, "c": {ID: "c"}},
+				DependentSchemas: omap.Of(omap.E("a", &Schema{ID: "a"}), omap.E("b", &Schema{ID: "b"}), omap.E("c", &Schema{ID: "c"})),
 			},
 		},
 		{
@@ -1057,7 +1057,7 @@ func TestSchemaSubschemas_pointers(t *testing.T) {
 		PatternProperties:     omap.Of(omap.E("^[a-z]+$", &Schema{ID: "patternProperties-key"})),
 		AdditionalProperties:  &Schema{ID: "additionalProperties"},
 		UnevaluatedProperties: &Schema{ID: "unevaluatedProperties"},
-		DependentSchemas:      map[string]*Schema{"depA": {ID: "dependentSchemas-depA"}},
+		DependentSchemas:      omap.Of(omap.E("depA", &Schema{ID: "dependentSchemas-depA"})),
 		Defs:                  map[string]*Schema{"defA": {ID: "$defs-defA"}},
 		Definitions:           map[string]*Schema{"defB": {ID: "definitions-defB"}},
 	}
