@@ -11,6 +11,7 @@
 package pkg
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json/v2"
@@ -228,6 +229,7 @@ type HTTPLoader struct {
 
 	SizeLimit int64
 	UserAgent string
+	Version   string
 }
 
 func NewHTTPLoader(client *http.Client, cache HTTPCache) HTTPLoader {
@@ -236,12 +238,16 @@ func NewHTTPLoader(client *http.Client, cache HTTPCache) HTTPLoader {
 		cache:     cache,
 		SizeLimit: 200 * 1000 * 1000, // arbitrary limit, but prevents CLI from eating all RAM
 		UserAgent: HTTPLoaderDefaultUserAgent,
+		Version:   HTTPLoaderDefaultVersion,
 	}
 }
 
 var _ Loader = HTTPLoader{}
 
-var HTTPLoaderDefaultUserAgent = ""
+var (
+	HTTPLoaderDefaultUserAgent = ""
+	HTTPLoaderDefaultVersion   = ""
+)
 
 var yamlMediaTypeRegexp = regexp.MustCompile(`^application/(.*\+)?yaml$`)
 
@@ -279,7 +285,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	} else if cachedSchema != nil {
 		duration := time.Since(start)
 		logger.Logf("=> got %s from cache in %s (expires in %s)",
-			formatSizeBytes(len(cached.Data)),
+			formatSizeBytes(len(cached.JSON)),
 			duration.Truncate(time.Millisecond),
 			time.Until(cached.Expiry()).Truncate(time.Second))
 		cachedSchema.SetReferrer(referrer)
@@ -316,12 +322,12 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 			schema.SetReferrer(referrer)
 			if renewedCache.MaxAge > 0 {
 				logger.Logf("=> renewed cache of %s in %s (expires in %s)",
-					formatSizeBytes(len(renewedCache.Data)),
+					formatSizeBytes(len(renewedCache.JSON)),
 					duration.Truncate(time.Millisecond),
 					renewedCache.MaxAge.Truncate(time.Second))
 			} else {
 				logger.Logf("=> not modified, got %s from expired cache in %s",
-					formatSizeBytes(len(cached.Data)),
+					formatSizeBytes(len(cached.JSON)),
 					duration.Truncate(time.Millisecond))
 			}
 			return schema, nil
@@ -373,12 +379,13 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 		}
 	}
 
-	b, err := io.ReadAll(reader)
+	jsonBody, schema, err := readJSONBody(reader, isYAML)
 	if err != nil {
 		return nil, fmt.Errorf("request $ref=%q over HTTP: %w", ref.Redacted(), err)
 	}
+	schema.SetReferrer(referrer)
 
-	cached, err = loader.SaveCache(req, resp, b)
+	cached, err = loader.SaveCache(req, resp, jsonBody, !isYAML)
 	if err != nil {
 		logger.Log("Error saving response cache:", err)
 	}
@@ -386,28 +393,46 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	duration := time.Since(start)
 	if cached.MaxAge > 0 {
 		logger.Logf("=> cached %s in %s (expires in %s)",
-			formatSizeBytes(len(b)),
+			formatSizeBytes(len(jsonBody)),
 			duration.Truncate(time.Millisecond),
 			cached.MaxAge.Truncate(time.Second))
 	} else {
 		logger.Logf("=> got %s in %s",
-			formatSizeBytes(len(b)),
+			formatSizeBytes(len(jsonBody)),
 			duration.Truncate(time.Millisecond))
 	}
 
-	var schema Schema
-	if isYAML {
-		if err := yaml.Unmarshal(b, &schema); err != nil {
-			return nil, fmt.Errorf("parse $ref=%q YAML: %w", ref.Redacted(), err)
-		}
-	} else {
-		if err := json.Unmarshal(b, &schema); err != nil {
-			return nil, fmt.Errorf("parse $ref=%q JSON: %w", ref.Redacted(), err)
-		}
-	}
+	return schema, nil
+}
 
-	schema.SetReferrer(referrer)
-	return &schema, nil
+func readJSONBody(reader io.Reader, convertFromYAML bool) ([]byte, *Schema, error) {
+	var schema Schema
+	body, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	if convertFromYAML {
+		if err := yaml.Unmarshal(body, &schema); err != nil {
+			return nil, nil, fmt.Errorf("parse YAML: %w", err)
+		}
+		b, err := json.Marshal(schema, json.Deterministic(true))
+		if err != nil {
+			// e.g the schema is using features in YAML that JSON doesn't support
+			// such as NaN or Inf
+			return nil, nil, fmt.Errorf("convert YAML to JSON: %w", err)
+		}
+		body = b
+	} else {
+		if err := json.Unmarshal(body, &schema); err != nil {
+			return nil, nil, fmt.Errorf("parse JSON: %w", err)
+		}
+		// We could compact the JSON here, but in benchmark tests there were
+		// no real difference in speed when parsing compacted JSON
+		// vs JSON with whitespace.
+		// Tested with the 1.4MiB k8s _definitions.json schema file.
+		// https://github.com/yannh/kubernetes-json-schema/blob/e62c03bd5a52fd34ff6ac28d083e2a300e0ae7c1/v1.34.13/_definitions.json
+	}
+	return bytes.TrimSpace(body), &schema, nil
 }
 
 // httpReferrer returns the [Referrer] for $refs inside a schema loaded from
@@ -427,11 +452,11 @@ func httpReferrer(ref *url.URL) Referrer {
 	return ReferrerURL(refClone)
 }
 
-func (loader HTTPLoader) SaveCache(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {
+func (loader HTTPLoader) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, verbatim bool) (CachedResponse, error) {
 	if loader.cache == nil {
 		return CachedResponse{}, nil
 	}
-	cached, err := loader.cache.SaveCache(req, resp, body)
+	cached, err := loader.cache.SaveCache(req, resp, jsonBody, loader.Version, verbatim)
 	if err != nil {
 		return CachedResponse{}, err
 	}
@@ -445,15 +470,17 @@ func (loader HTTPLoader) SaveCacheETag(req *http.Request, resp *http.Response, c
 	addFallbackETag(resp, cached.ETag)
 	// Returns an empty [CachedResponse] when the response doesn't allow caching,
 	// e.g when the 304 response has no "Cache-Control: max-age" header.
-	renewedCache, err := loader.cache.SaveCache(req, resp, cached.Data)
+	// Writing our own version is fine, as non-verbatim cached responses
+	// from other versions are never revalidated, see [isCacheUsable].
+	renewedCache, err := loader.cache.SaveCache(req, resp, cached.JSON, loader.Version, cached.Verbatim)
 	if err != nil {
 		return CachedResponse{}, nil, err
 	}
 	// The 304 response means the cached data is still valid,
 	// regardless of if the cache could be renewed or not.
 	var schema Schema
-	if err := yaml.Unmarshal(cached.Data, &schema); err != nil {
-		return CachedResponse{}, nil, fmt.Errorf("parse cached YAML: %w", err)
+	if err := json.Unmarshal(cached.JSON, &schema); err != nil {
+		return CachedResponse{}, nil, fmt.Errorf("parse cached JSON: %w", err)
 	}
 	return renewedCache, &schema, nil
 }
@@ -483,14 +510,33 @@ func (loader HTTPLoader) LoadCache(req *http.Request) (CachedResponse, *Schema, 
 		}
 		return CachedResponse{}, nil, err
 	}
+	if !isCacheUsable(cached, loader.Version) {
+		// Treated as a cache miss
+		return CachedResponse{}, nil, nil
+	}
 	if cached.Expired() {
 		return cached, nil, nil
 	}
 	var schema Schema
-	if err := yaml.Unmarshal(cached.Data, &schema); err != nil {
-		return CachedResponse{}, nil, fmt.Errorf("parse cached YAML: %w", err)
+	if err := json.Unmarshal(cached.JSON, &schema); err != nil {
+		return CachedResponse{}, nil, fmt.Errorf("parse cached JSON: %w", err)
 	}
 	return cached, &schema, nil
+}
+
+func isCacheUsable(cached CachedResponse, version string) bool {
+	switch {
+	case len(cached.JSON) == 0:
+		// We stored YAML in ".Data" field before, but now store JSON in ".JSON".
+		// An old cache item that only stores YAML is not considered usable anymore.
+		return false
+	case !cached.Verbatim && cached.WrittenBy != version:
+		// Converted (e.g from YAML to JSON) by a different version,
+		// which may have parsed the response differently.
+		return false
+	default:
+		return true
+	}
 }
 
 type loaderContextKey int

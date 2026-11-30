@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"text/template"
+
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 )
 
 func mergeSchemas(dest, src *Schema) *Schema {
@@ -24,7 +26,7 @@ func mergeSchemas(dest, src *Schema) *Schema {
 
 	dest.Schema = cmp.Or(src.Schema, dest.Schema)
 	dest.ID = cmp.Or(src.ID, dest.ID)
-	dest.Vocabulary = mergeMap(dest.Vocabulary, src.Vocabulary)
+	dest.Vocabulary = mergeOrderedMap(dest.Vocabulary, src.Vocabulary)
 	dest.Anchor = cmp.Or(src.Anchor, dest.Anchor)
 	dest.DynamicAnchor = cmp.Or(src.DynamicAnchor, dest.DynamicAnchor)
 	dest.RecursiveAnchor = cmp.Or(src.RecursiveAnchor, dest.RecursiveAnchor)
@@ -95,7 +97,7 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.MaxProperties = cmp.Or(src.MaxProperties, dest.MaxProperties)
 	dest.MinProperties = cmp.Or(src.MinProperties, dest.MinProperties)
 	dest.PropertyNames = cmp.Or(src.PropertyNames, dest.PropertyNames)
-	dest.Properties = mergeSchemasMap(dest.Properties, src.Properties)
+	dest.Properties = mergeSchemasOrderedMap(dest.Properties, src.Properties)
 	dest.PatternProperties = mergeSchemasMap(dest.PatternProperties, src.PatternProperties)
 	dest.AdditionalProperties = mergeSchemas(dest.AdditionalProperties, src.AdditionalProperties)
 	dest.UnevaluatedProperties = mergeSchemas(dest.UnevaluatedProperties, src.UnevaluatedProperties)
@@ -133,9 +135,20 @@ func mergeMap[K comparable, V any](dest, src map[K]V) map[K]V {
 		return dest
 	}
 	if dest == nil {
-		dest = make(map[K]V)
+		dest = make(map[K]V, len(src))
 	}
 	maps.Copy(dest, src)
+	return dest
+}
+
+func mergeOrderedMap[K comparable, V any](dest, src *omap.Map[K, V]) *omap.Map[K, V] {
+	if src == nil {
+		return dest
+	}
+	if dest == nil {
+		dest = omap.New[K, V](src.Len())
+	}
+	omap.Copy(dest, src)
 	return dest
 }
 
@@ -149,6 +162,22 @@ func mergeSchemasMap(dest, src map[string]*Schema) map[string]*Schema {
 				dest[defName] = mergeSchemas(destDefSchema, srcDefSchema)
 			} else {
 				dest[defName] = srcDefSchema
+			}
+		}
+	}
+	return dest
+}
+
+func mergeSchemasOrderedMap(dest, src *omap.Map[string, *Schema]) *omap.Map[string, *Schema] {
+	if src != nil {
+		if dest == nil {
+			dest = omap.New[string, *Schema](src.Len())
+		}
+		for defName, srcDefSchema := range src.All() {
+			if destDefSchema, exists := dest.TryGet(defName); exists {
+				dest.Set(defName, mergeSchemas(destDefSchema, srcDefSchema))
+			} else {
+				dest.Set(defName, srcDefSchema)
 			}
 		}
 	}
@@ -450,16 +479,16 @@ func addMissingGlobalProperty(schema *Schema) {
 		// ignore invalid argument
 		schema == nil,
 		// "global" property already set
-		hasKey(schema.Properties, "global"),
+		schema.Properties.Has("global"),
 		// neither keyword closes the schema, so "global" is allowed as-is
 		!rejectsGlobalObject(schema.AdditionalProperties) && !rejectsGlobalObject(schema.UnevaluatedProperties):
 		return
 	}
 
 	if schema.Properties == nil {
-		schema.Properties = map[string]*Schema{}
+		schema.Properties = &omap.Map[string, *Schema]{}
 	}
-	schema.Properties["global"] = defaultGlobal()
+	schema.Properties.Set("global", defaultGlobal())
 }
 
 // rejectsGlobalObject reports whether the given "additionalProperties" or

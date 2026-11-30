@@ -6,10 +6,10 @@
     "$ref": "#/$defs/simple-subschema.schema.json",
     "type": "object",
     "properties": {
-        "empty": {
-            "type": "null"
+        "replicas": {
+            "type": "integer"
         },
-        "fullnameOverride": {
+        "nameOverride": {
             "type": "string"
         },
         "image": {
@@ -20,34 +20,11 @@
                 }
             }
         },
-        "imagePullSecrets": {
-            "type": "array"
-        },
-        "ingress": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "nameOverride": {
-            "type": "string"
-        },
-        "replicas": {
-            "type": "integer"
-        },
-        "resources": {
-            "type": "object"
-        },
         "tolerations": {
             "type": "array",
             "items": {
                 "type": "object",
                 "properties": {
-                    "effect": {
-                        "type": "string"
-                    },
                     "key": {
                         "type": "string"
                     },
@@ -56,7 +33,30 @@
                     },
                     "value": {
                         "type": "string"
+                    },
+                    "effect": {
+                        "type": "string"
                     }
+                }
+            }
+        },
+        "empty": {
+            "type": "null"
+        },
+        "fullnameOverride": {
+            "type": "string"
+        },
+        "imagePullSecrets": {
+            "type": "array"
+        },
+        "resources": {
+            "type": "object"
+        },
+        "ingress": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
                 }
             }
         }
@@ -68,6 +68,9 @@
             "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
             "type": "object",
             "properties": {
+                "repository": {
+                    "type": "string"
+                },
                 "pullPolicy": {
                     "description": "This sets the pull policy for images.",
                     "type": "string",
@@ -76,9 +79,6 @@
                         "Always",
                         "Never"
                     ]
-                },
-                "repository": {
-                    "type": "string"
                 },
                 "tag": {
                     "description": "Overrides the image tag whose default is the chart appVersion.",

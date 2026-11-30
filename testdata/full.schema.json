@@ -9,6 +9,101 @@
         "nameOverride"
     ],
     "properties": {
+        "image": {
+            "type": "object",
+            "required": [
+                "repository"
+            ],
+            "properties": {
+                "repository": {
+                    "type": "string"
+                },
+                "tag": {
+                    "readOnly": true,
+                    "type": "string"
+                },
+                "pullPolicy": {
+                    "deprecated": true,
+                    "deprecationMessage": "Deprecated",
+                    "type": "string"
+                }
+            }
+        },
+        "nameOverride": {
+            "type": "string"
+        },
+        "service": {
+            "type": "string",
+            "enum": [
+                "ClusterIP",
+                "LoadBalancer",
+                null
+            ]
+        },
+        "annotations": {
+            "const": {
+                "foo": "bar"
+            }
+        },
+        "empty": {
+            "type": [
+                "string",
+                "null"
+            ]
+        },
+        "replicas": {
+            "type": "integer",
+            "maximum": 10,
+            "minimum": 1,
+            "multipleOf": 2
+        },
+        "fullnameOverride": {
+            "title": "My title",
+            "description": "My description",
+            "type": "string",
+            "pattern": "^[a-z]$"
+        },
+        "imagePullSecrets": {
+            "type": [
+                "array",
+                "null"
+            ],
+            "items": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "tolerations": {
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "operator": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    },
+                    "effect": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "labels": {
+            "markdownDescription": "Pod *labels*, such as `kubernetes.io/name`",
+            "type": "object"
+        },
         "affinity": {
             "type": "object",
             "properties": {
@@ -17,48 +112,6 @@
                     "maxProperties": 2,
                     "minProperties": 1,
                     "properties": {
-                        "preferredDuringSchedulingIgnoredDuringExecution": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "preference": {
-                                        "$id": "https://example.com/schema.json",
-                                        "type": "object",
-                                        "properties": {
-                                            "matchExpressions": {
-                                                "type": "array",
-                                                "items": {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "key": {
-                                                            "type": "string"
-                                                        },
-                                                        "operator": {
-                                                            "type": "string"
-                                                        },
-                                                        "values": {
-                                                            "type": "array",
-                                                            "items": {
-                                                                "type": "string"
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        "patternProperties": {
-                                            "^[a-z]$": {
-                                                "type": "string"
-                                            }
-                                        }
-                                    },
-                                    "weight": {
-                                        "type": "integer"
-                                    }
-                                }
-                            }
-                        },
                         "requiredDuringSchedulingIgnoredDuringExecution": {
                             "type": "object",
                             "properties": {
@@ -95,69 +148,77 @@
                                     }
                                 }
                             }
+                        },
+                        "preferredDuringSchedulingIgnoredDuringExecution": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "weight": {
+                                        "type": "integer"
+                                    },
+                                    "preference": {
+                                        "$id": "https://example.com/schema.json",
+                                        "type": "object",
+                                        "properties": {
+                                            "matchExpressions": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "key": {
+                                                            "type": "string"
+                                                        },
+                                                        "operator": {
+                                                            "type": "string"
+                                                        },
+                                                        "values": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "patternProperties": {
+                                            "^[a-z]$": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     },
                     "additionalProperties": false
                 }
             }
         },
-        "annotations": {
-            "const": {
-                "foo": "bar"
-            }
-        },
-        "empty": {
-            "type": [
-                "string",
-                "null"
-            ]
-        },
-        "fullnameOverride": {
-            "title": "My title",
-            "description": "My description",
-            "type": "string",
-            "pattern": "^[a-z]$"
-        },
-        "image": {
+        "subchart": {
+            "$ref": "https://example.com/schema.json",
             "type": "object",
-            "required": [
-                "repository"
-            ],
             "properties": {
-                "pullPolicy": {
-                    "deprecated": true,
-                    "deprecationMessage": "Deprecated",
+                "enabled": {
+                    "type": "boolean"
+                },
+                "name": {
                     "type": "string"
                 },
-                "repository": {
-                    "type": "string"
-                },
-                "tag": {
-                    "readOnly": true,
-                    "type": "string"
-                }
-            }
-        },
-        "imagePullSecrets": {
-            "type": [
-                "array",
-                "null"
-            ],
-            "items": {
-                "type": "object",
-                "properties": {
-                    "key": {
-                        "type": "string"
+                "values": {
+                    "type": "object",
+                    "properties": {
+                        "foo": {
+                            "type": "string"
+                        },
+                        "bar": {
+                            "type": "string"
+                        }
                     }
                 }
-            }
-        },
-        "labels": {
-            "markdownDescription": "Pod *labels*, such as `kubernetes.io/name`",
-            "type": "object"
-        },
-        "nameOverride": {
-            "type": "string"
+            },
+            "unevaluatedProperties": false
         },
         "ports": {
             "type": "object",
@@ -180,23 +241,21 @@
                 }
             }
         },
-        "replicas": {
-            "type": "integer",
-            "maximum": 10,
-            "minimum": 1,
-            "multipleOf": 2
-        },
-        "service": {
-            "type": "string",
-            "enum": [
-                "ClusterIP",
-                "LoadBalancer",
-                null
-            ]
-        },
         "shorthand": {
             "type": "object",
             "properties": {
+                "replicaCount": {
+                    "default": 3,
+                    "type": "integer"
+                },
+                "strategy": {
+                    "default": "RollingUpdate",
+                    "const": "RollingUpdate"
+                },
+                "nodeSelector": {
+                    "default": {},
+                    "type": "object"
+                },
                 "args": {
                     "default": [
                         "--verbose"
@@ -205,20 +264,6 @@
                     "items": {
                         "type": "string"
                     }
-                },
-                "nodeSelector": {
-                    "default": {},
-                    "type": "object"
-                },
-                "podLabels": {
-                    "default": {
-                        "app": "nginx"
-                    },
-                    "type": "object"
-                },
-                "replicaCount": {
-                    "default": 3,
-                    "type": "integer"
                 },
                 "resources": {
                     "default": {
@@ -238,56 +283,11 @@
                         }
                     }
                 },
-                "strategy": {
-                    "default": "RollingUpdate",
-                    "const": "RollingUpdate"
-                }
-            }
-        },
-        "subchart": {
-            "$ref": "https://example.com/schema.json",
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "values": {
-                    "type": "object",
-                    "properties": {
-                        "bar": {
-                            "type": "string"
-                        },
-                        "foo": {
-                            "type": "string"
-                        }
-                    }
-                }
-            },
-            "unevaluatedProperties": false
-        },
-        "tolerations": {
-            "type": "array",
-            "maxItems": 10,
-            "minItems": 1,
-            "uniqueItems": true,
-            "items": {
-                "type": "object",
-                "properties": {
-                    "effect": {
-                        "type": "string"
+                "podLabels": {
+                    "default": {
+                        "app": "nginx"
                     },
-                    "key": {
-                        "type": "string"
-                    },
-                    "operator": {
-                        "type": "string"
-                    },
-                    "value": {
-                        "type": "string"
-                    }
+                    "type": "object"
                 }
             }
         }

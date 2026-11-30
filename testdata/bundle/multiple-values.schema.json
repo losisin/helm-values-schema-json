@@ -10,7 +10,7 @@
         "resources": {
             "type": "object",
             "properties": {
-                "limits": {
+                "requests": {
                     "type": "object",
                     "properties": {
                         "cpu": {
@@ -21,7 +21,7 @@
                         }
                     }
                 },
-                "requests": {
+                "limits": {
                     "type": "object",
                     "properties": {
                         "cpu": {
@@ -42,6 +42,9 @@
             "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
             "type": "object",
             "properties": {
+                "repository": {
+                    "type": "string"
+                },
                 "pullPolicy": {
                     "description": "This sets the pull policy for images.",
                     "type": "string",
@@ -50,9 +53,6 @@
                         "Always",
                         "Never"
                     ]
-                },
-                "repository": {
-                    "type": "string"
                 },
                 "tag": {
                     "description": "Overrides the image tag whose default is the chart appVersion.",

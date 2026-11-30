@@ -32,6 +32,7 @@ package testdata
 //go:generate go run .. --bundle=true --values bundle/root-ref-noadditional.yaml --output bundle/root-ref-noadditional.schema.json --schema-root.ref ./bundle/root-ref-subschema.schema.json --no-additional-properties=true
 //go:generate go run .. --bundle=true --values bundle/simple.yaml --output bundle/simple-absolute-root.schema.json --bundle-root=/
 //go:generate go run .. --bundle=true --values bundle/simple.yaml --output bundle/simple-root-ref.schema.json --schema-root.ref ./bundle/simple-subschema.schema.json
+//go:generate go run .. --bundle=true --values bundle/simple.yaml --output bundle/simple-root-ref-draft7.schema.json --draft 7 --schema-root.ref ./bundle/simple-subschema.schema.json
 //go:generate go run .. --bundle=true --values bundle/simple.yaml --output bundle/simple-without-id.schema.json --bundle-without-id=true
 //go:generate go run .. --bundle=true --values bundle/simple.yaml --output bundle/simple.schema.json
 //go:generate go run .. --bundle=true --values bundle/yaml.yaml --output bundle/yaml.schema.json

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
 	"github.com/stretchr/testify/assert"
 )
@@ -13,6 +14,8 @@ func init() {
 	testutil.ExtraDiffAllowUnexported = append(testutil.ExtraDiffAllowUnexported,
 		Schema{},
 		Referrer{},
+		omap.Map[string, bool]{},
+		omap.Map[string, *Schema]{},
 	)
 }
 
