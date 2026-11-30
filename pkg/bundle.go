@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 )
 
 // Bundle will use default loader settings to bundle all $ref into $defs
@@ -110,7 +112,7 @@ func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *
 		// Nothing to bundle
 		return nil
 	}
-	for _, def := range root.Defs {
+	for def := range root.Defs.Values() {
 		if def.ID == trimFragment(schema.Ref) {
 			// Already bundled
 			return nil
@@ -138,7 +140,7 @@ func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *
 		return nil
 	}
 	if root.Defs == nil {
-		root.Defs = map[string]*Schema{}
+		root.Defs = omap.New[string, *Schema](loaded.Defs.Len() + loaded.Definitions.Len())
 	}
 
 	if newRef, ok := refRelativeToNearestID(ParsePtr(ref.Fragment), loaded); ok {
@@ -150,7 +152,7 @@ func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *
 	moveDefToRoot(root, &loaded.Definitions)
 
 	// Add the value itself
-	root.Defs[generateBundledName(loaded.ID, root.Defs)] = loaded
+	root.Defs.Set(generateBundledName(loaded.ID, root.Defs), loaded)
 
 	return bundleSchemaRec(ctx, ptr, loader, root, loaded, basePathForIDs)
 }
@@ -204,25 +206,25 @@ func refRelativeToBasePath(ref *url.URL, basePathForIDs string) *url.URL {
 	}
 }
 
-func moveDefToRoot(root *Schema, defs *map[string]*Schema) {
-	for key, def := range *defs {
+func moveDefToRoot(root *Schema, defs **omap.Map[string, *Schema]) {
+	for key, def := range (*defs).All() {
 		if def.ID == "" {
 			// Only move items that are referenced by $id.
 			continue
 		}
-		root.Defs[generateBundledName(def.ID, root.Defs)] = def
-		delete(*defs, key)
+		root.Defs.Set(generateBundledName(def.ID, root.Defs), def)
+		(*defs).Delete(key)
 	}
-	if len(*defs) == 0 {
+	if (*defs).Len() == 0 {
 		*defs = nil
 	}
 }
 
-func generateBundledName(id string, defs map[string]*Schema) string {
+func generateBundledName(id string, defs *omap.Map[string, *Schema]) string {
 	if id == "" {
 		return ""
 	}
-	for name, def := range defs {
+	for name, def := range defs.All() {
 		if def.ID == id {
 			return name
 		}
@@ -230,7 +232,7 @@ func generateBundledName(id string, defs map[string]*Schema) string {
 	baseName := path.Base(id)
 	name := baseName
 	i := 1
-	for defs[name] != nil {
+	for defs.Has(name) {
 		i++
 		name = fmt.Sprintf("%s_%d", baseName, i)
 	}
@@ -282,7 +284,7 @@ func BundleRemoveIDs(schema *Schema) error {
 	if err := bundleChangeRefsRec(nil, nil, schema, schema); err != nil {
 		return err
 	}
-	for _, def := range schema.Defs {
+	for def := range schema.Defs.Values() {
 		def.ID = ""
 	}
 	return nil
@@ -327,8 +329,8 @@ func bundleChangeRefsRec(parentDefPtr, ptr Ptr, root, schema *Schema) error {
 	return nil
 }
 
-func findDefNameByRef(defs map[string]*Schema, ref *url.URL) (string, bool) {
-	for name, def := range defs {
+func findDefNameByRef(defs *omap.Map[string, *Schema], ref *url.URL) (string, bool) {
+	for name, def := range defs.All() {
 		if def.ID == trimFragmentURL(ref) {
 			return name, true
 		}
@@ -357,23 +359,23 @@ func removeUnusedDefs(schema *Schema, refCounts map[*Schema]int) int {
 		deletedCount += removeUnusedDefs(def, refCounts)
 	}
 
-	for name, def := range schema.Defs {
+	for name, def := range schema.Defs.All() {
 		if refCounts[def] == 0 {
-			delete(schema.Defs, name)
+			schema.Defs.Delete(name)
 			deletedCount++
 		}
 	}
-	if len(schema.Defs) == 0 {
+	if schema.Defs.Len() == 0 {
 		schema.Defs = nil
 	}
 
-	for name, def := range schema.Definitions {
+	for name, def := range schema.Definitions.All() {
 		if refCounts[def] == 0 {
-			delete(schema.Definitions, name)
+			schema.Definitions.Delete(name)
 			deletedCount++
 		}
 	}
-	if len(schema.Definitions) == 0 {
+	if schema.Definitions.Len() == 0 {
 		schema.Definitions = nil
 	}
 	return deletedCount
@@ -407,7 +409,7 @@ func findUnusedDefs(ptr Ptr, root, schema *Schema, refCounts map[*Schema]int) {
 	}
 
 	if name, ok := findDefNameByRef(root.Defs, ref); ok {
-		refCounts[root.Defs[name]]++
+		refCounts[root.Defs.Get(name)]++
 	}
 }
 

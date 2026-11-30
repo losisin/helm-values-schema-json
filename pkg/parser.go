@@ -104,8 +104,8 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.DependentRequired = mergeOrderedMap(dest.DependentRequired, src.DependentRequired)
 	dest.Dependencies = cmp.Or(src.Dependencies, dest.Dependencies)
 	dest.DependentSchemas = mergeSchemasOrderedMap(dest.DependentSchemas, src.DependentSchemas)
-	dest.Defs = mergeSchemasMap(dest.Defs, src.Defs)
-	dest.Definitions = mergeSchemasMap(dest.Definitions, src.Definitions)
+	dest.Defs = mergeSchemasOrderedMap(dest.Defs, src.Defs)
+	dest.Definitions = mergeSchemasOrderedMap(dest.Definitions, src.Definitions)
 
 	dest.RequiredByParent = dest.RequiredByParent || src.RequiredByParent
 	return dest

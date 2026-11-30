@@ -145,10 +145,10 @@ type Schema struct {
 	Dependencies          any                         `json:"dependencies,omitzero" yaml:"dependencies,omitempty"` // Deprecated. Replaced by "dependentSchemas" and "dependentRequired"
 	DependentSchemas      *omap.Map[string, *Schema]  `json:"dependentSchemas,omitempty" yaml:"dependentSchemas,omitempty"`
 
-	Defs map[string]*Schema `json:"$defs,omitempty" yaml:"$defs,omitempty"`
+	Defs *omap.Map[string, *Schema] `json:"$defs,omitempty" yaml:"$defs,omitempty"`
 	// Deprecated: This field was renamed to "$defs" in draft 2019-09,
 	// but the field is kept in this struct to allow bundled schemas to use them.
-	Definitions map[string]*Schema `json:"definitions,omitempty" yaml:"definitions,omitempty"`
+	Definitions *omap.Map[string, *Schema] `json:"definitions,omitempty" yaml:"definitions,omitempty"`
 
 	SkipProperties   bool `json:"-" yaml:"-"`
 	MergeProperties  bool `json:"-" yaml:"-"`
@@ -221,8 +221,8 @@ func (s *Schema) IsZero() bool {
 		!s.PatternProperties.IsZero(),
 		s.AdditionalProperties != nil,
 		s.UnevaluatedProperties != nil,
-		len(s.Defs) > 0,
-		len(s.Definitions) > 0,
+		!s.Defs.IsZero(),
+		!s.Definitions.IsZero(),
 		!s.DependentRequired.IsZero(),
 		s.Dependencies != nil,
 		!s.DependentSchemas.IsZero():
@@ -549,12 +549,12 @@ func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
 				return
 			}
 		}
-		for key, subSchema := range iterMapOrdered(schema.Defs) {
+		for key, subSchema := range schema.Defs.All() {
 			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("$defs", key), subSchema) {
 				return
 			}
 		}
-		for key, subSchema := range iterMapOrdered(schema.Definitions) {
+		for key, subSchema := range schema.Definitions.All() {
 			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("definitions", key), subSchema) {
 				return
 			}

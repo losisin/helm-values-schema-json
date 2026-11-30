@@ -156,9 +156,9 @@ func (ptr Ptr) resolveField(schema *Schema) (*Schema, bool) {
 func (ptr Ptr) resolveMap(schema *Schema) (*Schema, bool) {
 	switch ptr[0] {
 	case "$defs":
-		return schema.Defs[ptr[1]], true
+		return schema.Defs.Get(ptr[1]), true
 	case "definitions":
-		return schema.Definitions[ptr[1]], true
+		return schema.Definitions.Get(ptr[1]), true
 	case "patternProperties":
 		return schema.PatternProperties.Get(ptr[1]), true
 	case "properties":
