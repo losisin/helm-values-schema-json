@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -448,6 +449,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		cache := NewHTTPMemoryCache()
 		cache.Now = func() time.Time { return now }
 		loader := NewHTTPLoader(server.Client(), cache)
+		loader.Version = "v1.2.3"
 
 		return server, cache, loader
 	}
@@ -476,11 +478,111 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		require.Len(t, cache.Map, 1)
 		cached := cache.Map[server.URL]
 		want := CachedResponse{
-			MaxAge:   100 * time.Second,
-			CachedAt: now,
-			Data:     []byte("{}"),
+			MaxAge:    100 * time.Second,
+			CachedAt:  now,
+			JSON:      []byte("{}"),
+			Verbatim:  true,
+			WrittenBy: "v1.2.3",
 		}
 		testutil.Equal(t, want, cached)
+	})
+
+	t.Run("save cache converted from yaml", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			w.Header().Set("Cache-Control", "max-age=100")
+			w.Header().Set("Content-Type", "application/yaml")
+			return []byte("$comment: from server\n")
+		})
+		ctx := ContextWithLogger(t.Context(), t)
+		_, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		require.Len(t, cache.Map, 1)
+		cached := cache.Map[server.URL]
+		want := CachedResponse{
+			MaxAge:    100 * time.Second,
+			CachedAt:  now,
+			JSON:      []byte(`{"$comment":"from server"}`),
+			WrittenBy: "v1.2.3",
+		}
+		testutil.Equal(t, want, cached)
+	})
+
+	t.Run("load converted cache written by same version", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			t.Error("should not send request, as it's cached")
+			return nil
+		})
+		cache.Map[server.URL] = CachedResponse{
+			MaxAge:    200 * time.Second,
+			CachedAt:  time.Now(),
+			JSON:      []byte(`{"$comment": "Already cached"}`),
+			WrittenBy: "v1.2.3",
+		}
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		testutil.Equal(t, "Already cached", schema.Comment)
+	})
+
+	t.Run("load converted cache written by other version", func(t *testing.T) {
+		var etagsReceived []string
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			etagsReceived = append(etagsReceived, req.Header.Get("If-None-Match"))
+			if req.Header.Get("If-None-Match") == "myETag" {
+				// Would only renew the cache converted by the other version
+				w.WriteHeader(http.StatusNotModified)
+				return nil
+			}
+			w.Header().Set("Cache-Control", "max-age=100")
+			w.Header().Set("Content-Type", "application/yaml")
+			return []byte("$comment: from server\n")
+		})
+		otherVersionCached := CachedResponse{
+			MaxAge:    200 * time.Second,
+			CachedAt:  time.Now(),
+			ETag:      "myETag",
+			JSON:      []byte(`{"$comment": "Already cached"}`),
+			WrittenBy: "v0.0.1",
+		}
+		require.False(t, otherVersionCached.Expired()) // sanity check
+		cache.Map[server.URL] = otherVersionCached
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		testutil.Equal(t, "from server", schema.Comment)
+		// Must not revalidate the other version's cache item using its ETag
+		testutil.Equal(t, []string{""}, etagsReceived, "If-None-Match headers received")
+		testutil.Equal(t, CachedResponse{
+			MaxAge:    100 * time.Second,
+			CachedAt:  now,
+			JSON:      []byte(`{"$comment":"from server"}`),
+			WrittenBy: "v1.2.3",
+		}, cache.Map[server.URL], "replaced cache")
+	})
+
+	t.Run("load verbatim cache written by other version", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			t.Error("should not send request, as it's cached")
+			return nil
+		})
+		cache.Map[server.URL] = CachedResponse{
+			MaxAge:    200 * time.Second,
+			CachedAt:  time.Now(),
+			JSON:      []byte(`{"$comment": "Already cached"}`),
+			Verbatim:  true,
+			WrittenBy: "v0.0.1",
+		}
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		testutil.Equal(t, "Already cached", schema.Comment)
 	})
 
 	t.Run("load cache", func(t *testing.T) {
@@ -491,7 +593,8 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		alreadyCached := CachedResponse{
 			MaxAge:   200 * time.Second,
 			CachedAt: time.Now(),
-			Data:     []byte(`{"$comment": "Already cached"}`),
+			JSON:     []byte(`{"$comment": "Already cached"}`),
+			Verbatim: true,
 		}
 		cache.Map[server.URL] = alreadyCached
 
@@ -513,7 +616,8 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		cache.Map[server.URL+"/schemas/a.json"] = CachedResponse{
 			MaxAge:   200 * time.Second,
 			CachedAt: time.Now(),
-			Data:     []byte(`{"$ref": "b.json"}`),
+			JSON:     []byte(`{"$ref": "b.json"}`),
+			Verbatim: true,
 		}
 
 		ctx := ContextWithLogger(t.Context(), t)
@@ -532,7 +636,8 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		cache.Map[server.URL+"/schemas/a.json"] = CachedResponse{
 			MaxAge:   10 * time.Second,
 			CachedAt: time.Now().Add(-1 * time.Hour), // expired
-			Data:     []byte(`{"$ref": "b.json"}`),
+			JSON:     []byte(`{"$ref": "b.json"}`),
+			Verbatim: true,
 			ETag:     "myETag",
 		}
 
@@ -551,7 +656,8 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		alreadyCached := CachedResponse{
 			MaxAge:   200 * time.Second,
 			CachedAt: time.Now(),
-			Data:     []byte(`{`), // invalid JSON
+			JSON:     []byte(`{`), // invalid JSON
+			Verbatim: true,
 		}
 		require.False(t, alreadyCached.Expired()) // sanity check
 		cache.Map[server.URL] = alreadyCached
@@ -562,6 +668,45 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		testutil.Equal(t, "from server", schema.Comment)
 	})
 
+	// Cache files written by older versions stored YAML in a "data" field,
+	// which decodes into a [CachedResponse] without any JSON.
+	t.Run("load old cache format", func(t *testing.T) {
+		var etagsReceived []string
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			etagsReceived = append(etagsReceived, req.Header.Get("If-None-Match"))
+			if req.Header.Get("If-None-Match") == "myETag" {
+				// Would leave us without any data, as the old cache item has no JSON
+				w.WriteHeader(http.StatusNotModified)
+				return nil
+			}
+			w.Header().Set("Cache-Control", "max-age=100")
+			return []byte(`{"$comment":"from server"}`)
+		})
+		oldCached := CachedResponse{
+			MaxAge:   10 * time.Second,
+			CachedAt: time.Now().Add(-1 * time.Hour), // expired
+			ETag:     "myETag",
+			JSON:     nil, // old format
+		}
+		require.True(t, oldCached.Expired()) // sanity check
+		cache.Map[server.URL] = oldCached
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		testutil.Equal(t, "from server", schema.Comment)
+		// Must not revalidate the old cache item using its ETag
+		testutil.Equal(t, []string{""}, etagsReceived, "If-None-Match headers received")
+		testutil.Equal(t, CachedResponse{
+			MaxAge:    100 * time.Second,
+			CachedAt:  now,
+			JSON:      []byte(`{"$comment":"from server"}`),
+			Verbatim:  true,
+			WrittenBy: "v1.2.3",
+		}, cache.Map[server.URL], "replaced cache")
+	})
+
 	t.Run("cache errors", func(t *testing.T) {
 		server, _, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
 			return []byte("{}")
@@ -570,7 +715,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 				return CachedResponse{}, fmt.Errorf("dummy load error")
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
 				return CachedResponse{}, fmt.Errorf("dummy save error")
 			},
 		}
@@ -592,10 +737,12 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			return nil
 		})
 		alreadyCached := CachedResponse{
-			MaxAge:   10 * time.Second,
-			CachedAt: time.Now().Add(-1 * time.Hour), // expired
-			Data:     []byte(`{"$comment": "Already cached"}`),
-			ETag:     "myETag",
+			MaxAge:    10 * time.Second,
+			CachedAt:  time.Now().Add(-1 * time.Hour), // expired
+			JSON:      []byte(`{"$comment": "Already cached"}`),
+			ETag:      "myETag",
+			Verbatim:  true,
+			WrittenBy: "v0.0.1",
 		}
 		cache.Map[server.URL] = alreadyCached
 		require.True(t, alreadyCached.Expired()) // sanity check
@@ -607,10 +754,42 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		testutil.Equal(t, []string{"myETag"}, etagsReceived)
 		testutil.Equal(t, "Already cached", schema.Comment)
 		testutil.Equal(t, CachedResponse{
-			MaxAge:   100 * time.Second,
-			CachedAt: now,
-			Data:     []byte(`{"$comment": "Already cached"}`),
-			ETag:     "myETag",
+			MaxAge:    100 * time.Second,
+			CachedAt:  now,
+			JSON:      []byte(`{"$comment": "Already cached"}`),
+			ETag:      "myETag",
+			Verbatim:  true,
+			WrittenBy: "v1.2.3",
+		}, cache.Map[server.URL], "renewed cache")
+	})
+
+	t.Run("renew converted cache with etag", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			w.Header().Set("Cache-Control", "max-age=100")
+			w.WriteHeader(http.StatusNotModified)
+			return nil
+		})
+		alreadyCached := CachedResponse{
+			MaxAge:    10 * time.Second,
+			CachedAt:  time.Now().Add(-1 * time.Hour), // expired
+			JSON:      []byte(`{"$comment": "Already cached"}`),
+			ETag:      "myETag",
+			WrittenBy: "v1.2.3",
+		}
+		cache.Map[server.URL] = alreadyCached
+		require.True(t, alreadyCached.Expired()) // sanity check
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		testutil.Equal(t, "Already cached", schema.Comment)
+		testutil.Equal(t, CachedResponse{
+			MaxAge:    100 * time.Second,
+			CachedAt:  now,
+			JSON:      []byte(`{"$comment": "Already cached"}`),
+			ETag:      "myETag",
+			WrittenBy: "v1.2.3",
 		}, cache.Map[server.URL], "renewed cache")
 	})
 
@@ -626,8 +805,9 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		alreadyCached := CachedResponse{
 			MaxAge:   10 * time.Second,
 			CachedAt: time.Now().Add(-1 * time.Hour), // expired
-			Data:     []byte(`{"$comment": "Already cached"}`),
+			JSON:     []byte(`{"$comment": "Already cached"}`),
 			ETag:     "myETag",
+			Verbatim: true,
 		}
 		cache.Map[server.URL] = alreadyCached
 		require.True(t, alreadyCached.Expired()) // sanity check
@@ -655,8 +835,9 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		alreadyCached := CachedResponse{
 			MaxAge:   10 * time.Second,
 			CachedAt: time.Now().Add(-1 * time.Hour), // expired
-			Data:     []byte(`{"$comment": "Already cached"}`),
+			JSON:     []byte(`{"$comment": "Already cached"}`),
 			ETag:     "myETag",
+			Verbatim: true,
 		}
 		require.True(t, alreadyCached.Expired()) // sanity check
 
@@ -664,7 +845,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 				return alreadyCached, nil
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
 				return CachedResponse{}, fmt.Errorf("dummy error")
 			},
 		}
@@ -690,8 +871,9 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		alreadyCached := CachedResponse{
 			MaxAge:   10 * time.Second,
 			CachedAt: time.Now().Add(-1 * time.Hour), // expired
-			Data:     []byte(`{"$comment": "Already cached"}`),
+			JSON:     []byte(`{"$comment": "Already cached"}`),
 			ETag:     "myETag",
+			Verbatim: true,
 		}
 		require.True(t, alreadyCached.Expired()) // sanity check
 
@@ -699,7 +881,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 				return alreadyCached, nil
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
 				// Close it while the HTTPLoader is busy saving
 				server.Close()
 				return CachedResponse{}, fmt.Errorf("dummy error")
@@ -710,6 +892,88 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.ErrorContains(t, err, "request $ref over HTTP:")
 		testutil.Equal(t, 1, requestsReceived)
+	})
+}
+
+func TestIsCacheUsable(t *testing.T) {
+	tests := []struct {
+		name   string
+		cached CachedResponse
+		want   bool
+	}{
+		{
+			name:   "old cache format without JSON",
+			cached: CachedResponse{},
+			want:   false,
+		},
+		{
+			name:   "verbatim written by same version",
+			cached: CachedResponse{JSON: []byte("{}"), Verbatim: true, WrittenBy: "v1.2.3"},
+			want:   true,
+		},
+		{
+			name:   "verbatim written by other version",
+			cached: CachedResponse{JSON: []byte("{}"), Verbatim: true, WrittenBy: "v0.0.1"},
+			want:   true,
+		},
+		{
+			name:   "converted written by same version",
+			cached: CachedResponse{JSON: []byte("{}"), WrittenBy: "v1.2.3"},
+			want:   true,
+		},
+		{
+			name:   "converted written by other version",
+			cached: CachedResponse{JSON: []byte("{}"), WrittenBy: "v0.0.1"},
+			want:   false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := isCacheUsable(tt.cached, "v1.2.3")
+			testutil.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestReadJSONBody(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		yaml       bool
+		wantSchema *Schema
+		wantBody   string
+	}{
+		{
+			name:       "simple JSON schema",
+			body:       `{"$comment":"hello world"}`,
+			yaml:       false,
+			wantSchema: &Schema{Comment: "hello world"},
+			wantBody:   `{"$comment":"hello world"}`,
+		},
+		{
+			name:       "simple YAML schema",
+			body:       `{$comment: hello world}`,
+			yaml:       true,
+			wantSchema: &Schema{Comment: "hello world"},
+			wantBody:   `{"$comment":"hello world"}`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			gotBytes, gotSchema, err := readJSONBody(strings.NewReader(test.body), test.yaml)
+			require.NoError(t, err)
+			testutil.Equal(t, test.wantSchema, gotSchema)
+			testutil.Equal(t, test.wantBody, string(gotBytes))
+		})
+	}
+}
+
+func TestReadJSONBody_Error(t *testing.T) {
+	t.Run("fail to convert YAML to JSON", func(t *testing.T) {
+		_, _, err := readJSONBody(strings.NewReader(`{default: .nan}`), true)
+		require.ErrorContains(t, err, "convert YAML to JSON: ")
 	})
 }
 
@@ -740,7 +1004,7 @@ func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, "http://example.com", nil)
 		require.NoError(t, err)
 
-		cached, schema, err := loader.SaveCacheETag(req, &http.Response{}, CachedResponse{Data: []byte("{}")})
+		cached, schema, err := loader.SaveCacheETag(req, &http.Response{}, CachedResponse{JSON: []byte("{}")})
 		require.NoError(t, err)
 
 		assert.Nil(t, schema)
@@ -758,8 +1022,8 @@ func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 			&http.Response{
 				Header: http.Header{http.CanonicalHeaderKey("Cache-Control"): []string{"max-age=100"}},
 			},
-			CachedResponse{Data: []byte("{")})
-		require.ErrorContains(t, err, "parse cached YAML:")
+			CachedResponse{JSON: []byte("{")})
+		require.ErrorContains(t, err, "parse cached JSON:")
 
 		assert.Nil(t, schema)
 		testutil.Equal(t, CachedResponse{}, cached)
@@ -772,7 +1036,7 @@ func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, "http://example.com", nil)
 		require.NoError(t, err)
 
-		cached, schema, err := loader.SaveCacheETag(req, &http.Response{}, CachedResponse{Data: []byte(`{"$comment": "from cache"}`)})
+		cached, schema, err := loader.SaveCacheETag(req, &http.Response{}, CachedResponse{JSON: []byte(`{"$comment": "from cache"}`)})
 		require.NoError(t, err)
 
 		testutil.Equal(t, &Schema{Comment: "from cache"}, schema)
