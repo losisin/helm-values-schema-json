@@ -3,6 +3,7 @@ package pkg
 import (
 	"testing"
 
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,17 +42,19 @@ func TestMergeSchemas(t *testing.T) {
 		},
 		{
 			name: "nested properties",
-			dest: &Schema{Type: "object", Properties: map[string]*Schema{
-				"foo": {Type: "integer"},
-			}},
+			dest: &Schema{Type: "object", Properties: omap.Of(
+				omap.E("foo", &Schema{Type: "integer"}),
+			)},
 			src: &Schema{Type: "object", PatternProperties: map[string]*Schema{
 				"^[a-z]$": {Type: "integer"},
 			}},
-			want: &Schema{Type: "object", Properties: map[string]*Schema{
-				"foo": {Type: "integer"},
-			}, PatternProperties: map[string]*Schema{
-				"^[a-z]$": {Type: "integer"},
-			}},
+			want: &Schema{
+				Type: "object", Properties: omap.Of(
+					omap.E("foo", &Schema{Type: "integer"}),
+				), PatternProperties: map[string]*Schema{
+					"^[a-z]$": {Type: "integer"},
+				},
+			},
 		},
 		{
 			name: "items",
@@ -63,21 +66,21 @@ func TestMergeSchemas(t *testing.T) {
 			name: "merge existing properties",
 			dest: &Schema{
 				Type: "object",
-				Properties: map[string]*Schema{
-					"shared": {Type: "integer"},
-				},
+				Properties: omap.Of(
+					omap.E("shared", &Schema{Type: "integer"}),
+				),
 			},
 			src: &Schema{
 				Type: "object",
-				Properties: map[string]*Schema{
-					"shared": {Type: "string", MinLength: new(uint64(1))},
-				},
+				Properties: omap.Of(
+					omap.E("shared", &Schema{Type: "string", MinLength: new(uint64(1))}),
+				),
 			},
 			want: &Schema{
 				Type: "object",
-				Properties: map[string]*Schema{
-					"shared": {Type: "string", MinLength: new(uint64(1))},
-				},
+				Properties: omap.Of(
+					omap.E("shared", &Schema{Type: "string", MinLength: new(uint64(1))}),
+				),
 			},
 		},
 		{
@@ -155,15 +158,15 @@ func TestMergeSchemas(t *testing.T) {
 		},
 		{
 			name: "vocabulary",
-			dest: &Schema{Vocabulary: map[string]bool{"a": true, "b": false, "c": true}},
-			src:  &Schema{Vocabulary: map[string]bool{"b": true, "c": false, "d": true}},
-			want: &Schema{Vocabulary: map[string]bool{"a": true, "b": true, "c": false, "d": true}},
+			dest: &Schema{Vocabulary: omap.Of(omap.E("a", true), omap.E("b", false), omap.E("c", true))},
+			src:  &Schema{Vocabulary: omap.Of(omap.E("b", true), omap.E("c", false), omap.E("d", true))},
+			want: &Schema{Vocabulary: omap.Of(omap.E("a", true), omap.E("b", true), omap.E("c", false), omap.E("d", true))},
 		},
 		{
 			name: "vocabulary nil",
 			dest: &Schema{Vocabulary: nil},
-			src:  &Schema{Vocabulary: map[string]bool{"a": true}},
-			want: &Schema{Vocabulary: map[string]bool{"a": true}},
+			src:  &Schema{Vocabulary: omap.Of(omap.E("a", true))},
+			want: &Schema{Vocabulary: omap.Of(omap.E("a", true))},
 		},
 		{
 			name: "allOf",
@@ -287,6 +290,14 @@ func TestMergeSchemas(t *testing.T) {
 	}
 }
 
+func TestMergeHelpers(t *testing.T) {
+	got := mergeMap(map[string]int{"foo": 1}, map[string]int{"bar": 2})
+	testutil.Equal(t, map[string]int{"foo": 1, "bar": 2}, got)
+
+	got = mergeMap(nil, map[string]int{"bar": 2})
+	testutil.Equal(t, map[string]int{"bar": 2}, got)
+}
+
 func TestEnsureCompliant(t *testing.T) {
 	tests := []struct {
 		name                   string
@@ -345,7 +356,7 @@ func TestEnsureCompliant(t *testing.T) {
 				AdditionalProperties: SchemaFalse(),
 
 				// accidentally testing the "add default global" code here too
-				Properties: map[string]*Schema{"global": defaultGlobal()},
+				Properties: omap.Of(omap.E("global", defaultGlobal())),
 			},
 		},
 
@@ -418,7 +429,7 @@ func TestEnsureCompliant(t *testing.T) {
 
 				// unevaluatedProperties closes the schema to Helm's "global" key just
 				// like additionalProperties does, so it gets spelled out here too.
-				Properties: map[string]*Schema{"global": defaultGlobal()},
+				Properties: omap.Of(omap.E("global", defaultGlobal())),
 			},
 		},
 
@@ -432,7 +443,7 @@ func TestEnsureCompliant(t *testing.T) {
 			want: &Schema{
 				AllOf:                 []*Schema{{Ref: "#/$defs/x"}},
 				UnevaluatedProperties: SchemaFalse(),
-				Properties:            map[string]*Schema{"global": defaultGlobal()},
+				Properties:            omap.Of(omap.E("global", defaultGlobal())),
 			},
 		},
 
@@ -445,7 +456,7 @@ func TestEnsureCompliant(t *testing.T) {
 				Ref:                   "#/$defs/x",
 				Type:                  "object",
 				UnevaluatedProperties: SchemaFalse(),
-				Properties:            map[string]*Schema{"global": defaultGlobal()},
+				Properties:            omap.Of(omap.E("global", defaultGlobal())),
 			},
 		},
 
@@ -474,7 +485,7 @@ func TestEnsureCompliant(t *testing.T) {
 				Type: "object",
 				Ref:  "#/$defs/x",
 				Defs: map[string]*Schema{
-					"x": {Type: "object", Properties: map[string]*Schema{"fromRef": {Type: "string"}}},
+					"x": {Type: "object", Properties: omap.Of(omap.E("fromRef", &Schema{Type: "string"}))},
 				},
 			},
 			noAdditionalProperties: true,
@@ -483,10 +494,10 @@ func TestEnsureCompliant(t *testing.T) {
 				Type: "object",
 				Ref:  "#/$defs/x",
 				Defs: map[string]*Schema{
-					"x": {Type: "object", Properties: map[string]*Schema{"fromRef": {Type: "string"}}},
+					"x": {Type: "object", Properties: omap.Of(omap.E("fromRef", &Schema{Type: "string"}))},
 				},
 				UnevaluatedProperties: SchemaFalse(),
-				Properties:            map[string]*Schema{"global": defaultGlobal()},
+				Properties:            omap.Of(omap.E("global", defaultGlobal())),
 			},
 		},
 
@@ -499,22 +510,22 @@ func TestEnsureCompliant(t *testing.T) {
 			schema: &Schema{
 				Type: "object",
 				AllOf: []*Schema{
-					{Type: "object", Properties: map[string]*Schema{"fromBranch": {Type: "object"}}},
+					{Type: "object", Properties: omap.Of(omap.E("fromBranch", &Schema{Type: "object"}))},
 				},
-				Properties: map[string]*Schema{"own": {Type: "string"}},
+				Properties: omap.Of(omap.E("own", &Schema{Type: "string"})),
 			},
 			noAdditionalProperties: true,
 			draft:                  2020,
 			want: &Schema{
 				AllOf: []*Schema{
-					{Type: "object", Properties: map[string]*Schema{
-						"fromBranch": {Type: "object", AdditionalProperties: SchemaFalse()},
-					}},
+					{Type: "object", Properties: omap.Of(
+						omap.E("fromBranch", &Schema{Type: "object", AdditionalProperties: SchemaFalse()}),
+					)},
 				},
-				Properties: map[string]*Schema{
-					"own":    {Type: "string"},
-					"global": defaultGlobal(),
-				},
+				Properties: omap.Of(
+					omap.E("own", &Schema{Type: "string"}),
+					omap.E("global", defaultGlobal()),
+				),
 				UnevaluatedProperties: SchemaFalse(),
 			},
 		},
@@ -526,7 +537,7 @@ func TestEnsureCompliant(t *testing.T) {
 			schema: &Schema{
 				Type: "object",
 				DependentSchemas: map[string]*Schema{
-					"a": {Type: "object", Properties: map[string]*Schema{"b": {Type: "string"}}},
+					"a": {Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))},
 				},
 			},
 			noAdditionalProperties: true,
@@ -534,10 +545,10 @@ func TestEnsureCompliant(t *testing.T) {
 			want: &Schema{
 				Type: "object",
 				DependentSchemas: map[string]*Schema{
-					"a": {Type: "object", Properties: map[string]*Schema{"b": {Type: "string"}}},
+					"a": {Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))},
 				},
 				UnevaluatedProperties: SchemaFalse(),
-				Properties:            map[string]*Schema{"global": defaultGlobal()},
+				Properties:            omap.Of(omap.E("global", defaultGlobal())),
 			},
 		},
 
@@ -613,9 +624,9 @@ func TestEnsureCompliant(t *testing.T) {
 			schema: &Schema{
 				Ref:  "bar.json",
 				Type: "object",
-				Properties: map[string]*Schema{
-					"name": {Type: "string"},
-				},
+				Properties: omap.Of(
+					omap.E("name", &Schema{Type: "string"}),
+				),
 				Defs: map[string]*Schema{
 					"foo": {Type: "string"},
 				},
@@ -628,9 +639,9 @@ func TestEnsureCompliant(t *testing.T) {
 				AllOf: []*Schema{
 					{
 						Type: "object",
-						Properties: map[string]*Schema{
-							"name": {Type: "string"},
-						},
+						Properties: omap.Of(
+							omap.E("name", &Schema{Type: "string"}),
+						),
 					},
 					{Ref: "bar.json"},
 				},
@@ -647,20 +658,20 @@ func TestEnsureCompliant(t *testing.T) {
 			schema: &Schema{
 				Ref:  "external.json",
 				Type: "object",
-				Properties: map[string]*Schema{
-					"foo": {Type: "string"},
-					"bar": {Ref: "#/properties/foo"},
-				},
+				Properties: omap.Of(
+					omap.E("foo", &Schema{Type: "string"}),
+					omap.E("bar", &Schema{Ref: "#/properties/foo"}),
+				),
 			},
 			draft: 7,
 			want: &Schema{
 				AllOf: []*Schema{
 					{
 						Type: "object",
-						Properties: map[string]*Schema{
-							"foo": {Type: "string"},
-							"bar": {Ref: "#/allOf/0/properties/foo"},
-						},
+						Properties: omap.Of(
+							omap.E("foo", &Schema{Type: "string"}),
+							omap.E("bar", &Schema{Ref: "#/allOf/0/properties/foo"}),
+						),
 					},
 					{Ref: "external.json"},
 				},
@@ -671,34 +682,34 @@ func TestEnsureCompliant(t *testing.T) {
 			schema: &Schema{
 				Ref:  "external.json",
 				Type: "object",
-				Properties: map[string]*Schema{
-					"foo": {
+				Properties: omap.Of(
+					omap.E("foo", &Schema{
 						Type: "object",
-						Properties: map[string]*Schema{
-							"lorem": {Type: "string"},
-						},
-					},
-					"bar": {
+						Properties: omap.Of(
+							omap.E("lorem", &Schema{Type: "string"}),
+						),
+					}),
+					omap.E("bar", &Schema{
 						Items: &Schema{Ref: "#/properties/foo/properties/lorem"},
-					},
-				},
+					}),
+				),
 			},
 			draft: 7,
 			want: &Schema{
 				AllOf: []*Schema{
 					{
 						Type: "object",
-						Properties: map[string]*Schema{
-							"foo": {
+						Properties: omap.Of(
+							omap.E("foo", &Schema{
 								Type: "object",
-								Properties: map[string]*Schema{
-									"lorem": {Type: "string"},
-								},
-							},
-							"bar": {
+								Properties: omap.Of(
+									omap.E("lorem", &Schema{Type: "string"}),
+								),
+							}),
+							omap.E("bar", &Schema{
 								Items: &Schema{Ref: "#/allOf/0/properties/foo/properties/lorem"},
-							},
-						},
+							}),
+						),
 					},
 					{Ref: "external.json"},
 				},
@@ -709,9 +720,9 @@ func TestEnsureCompliant(t *testing.T) {
 			schema: &Schema{
 				Ref:  "external.json",
 				Type: "object",
-				Properties: map[string]*Schema{
-					"foo": {Ref: "#/$defs/myDef"},
-				},
+				Properties: omap.Of(
+					omap.E("foo", &Schema{Ref: "#/$defs/myDef"}),
+				),
 				Defs: map[string]*Schema{
 					"myDef": {Type: "string"},
 				},
@@ -721,9 +732,9 @@ func TestEnsureCompliant(t *testing.T) {
 				AllOf: []*Schema{
 					{
 						Type: "object",
-						Properties: map[string]*Schema{
-							"foo": {Ref: "#/$defs/myDef"}, // Should NOT be updated
-						},
+						Properties: omap.Of(
+							omap.E("foo", &Schema{Ref: "#/$defs/myDef"}), // Should NOT be updated
+						),
 					},
 					{Ref: "external.json"},
 				},
@@ -752,9 +763,9 @@ func TestEnsureCompliant(t *testing.T) {
 
 func TestEnsureCompliant_recursive(t *testing.T) {
 	recursiveSchema := &Schema{}
-	recursiveSchema.Properties = map[string]*Schema{
-		"circular": recursiveSchema,
-	}
+	recursiveSchema.Properties = omap.Of(
+		omap.E("circular", recursiveSchema),
+	)
 
 	tests := []struct {
 		name   string
@@ -766,7 +777,7 @@ func TestEnsureCompliant_recursive(t *testing.T) {
 		},
 		{
 			name:   "recursive properties",
-			schema: &Schema{Properties: map[string]*Schema{"circular": recursiveSchema}},
+			schema: &Schema{Properties: omap.Of(omap.E("circular", recursiveSchema))},
 		},
 		{
 			name:   "recursive patternProperties",
@@ -921,9 +932,9 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 			schema: &Schema{AdditionalProperties: SchemaFalse()},
 			want: &Schema{
 				AdditionalProperties: SchemaFalse(),
-				Properties: map[string]*Schema{
-					"global": defaultGlobal(),
-				},
+				Properties: omap.Of(
+					omap.E("global", defaultGlobal()),
+				),
 			},
 		},
 		{
@@ -936,9 +947,9 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 			schema: &Schema{AdditionalProperties: &Schema{Type: "string"}},
 			want: &Schema{
 				AdditionalProperties: &Schema{Type: "string"},
-				Properties: map[string]*Schema{
-					"global": defaultGlobal(),
-				},
+				Properties: omap.Of(
+					omap.E("global", defaultGlobal()),
+				),
 			},
 		},
 		{
@@ -956,15 +967,15 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 			name: "dont add when global is already set",
 			schema: &Schema{
 				AdditionalProperties: SchemaFalse(),
-				Properties: map[string]*Schema{
-					"global": {Description: "foobar"},
-				},
+				Properties: omap.Of(
+					omap.E("global", &Schema{Description: "foobar"}),
+				),
 			},
 			want: &Schema{
 				AdditionalProperties: SchemaFalse(),
-				Properties: map[string]*Schema{
-					"global": {Description: "foobar"},
-				},
+				Properties: omap.Of(
+					omap.E("global", &Schema{Description: "foobar"}),
+				),
 			},
 		},
 
@@ -986,9 +997,9 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 			want: &Schema{
 				Ref:                  "foobar.json",
 				AdditionalProperties: SchemaFalse(),
-				Properties: map[string]*Schema{
-					"global": defaultGlobal(),
-				},
+				Properties: omap.Of(
+					omap.E("global", defaultGlobal()),
+				),
 			},
 		},
 
@@ -1004,9 +1015,9 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 			want: &Schema{
 				Ref:                   "foobar.json",
 				UnevaluatedProperties: SchemaFalse(),
-				Properties: map[string]*Schema{
-					"global": defaultGlobal(),
-				},
+				Properties: omap.Of(
+					omap.E("global", defaultGlobal()),
+				),
 			},
 		},
 		{

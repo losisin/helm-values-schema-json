@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -79,70 +80,70 @@ type Schema struct {
 	kind SchemaKind
 
 	// Field ordering is taken from https://github.com/sourcemeta/core/blob/429eb970f3e303c3f61ba3cf066c7bd766453e15/src/core/jsonschema/jsonschema.cc#L459-L546
-	Schema                string              `json:"$schema,omitempty" yaml:"$schema,omitempty"`
-	ID                    string              `json:"$id,omitempty" yaml:"$id,omitempty"`
-	Vocabulary            map[string]bool     `json:"$vocabulary,omitempty" yaml:"$vocabulary,omitempty"`
-	Anchor                string              `json:"$anchor,omitempty" yaml:"$anchor,omitempty"`
-	DynamicAnchor         string              `json:"$dynamicAnchor,omitempty" yaml:"$dynamicAnchor,omitempty"`
-	RecursiveAnchor       string              `json:"$recursiveAnchor,omitempty" yaml:"$recursiveAnchor,omitempty"` // Deprecated. Replaced by $dynamicAnchor
-	Title                 string              `json:"title,omitempty" yaml:"title,omitempty"`
-	Description           string              `json:"description,omitempty" yaml:"description,omitempty"`
-	MarkdownDescription   string              `json:"markdownDescription,omitempty" yaml:"markdownDescription,omitempty"`
-	Comment               string              `json:"$comment,omitempty" yaml:"$comment,omitempty"`
-	Examples              []any               `json:"examples,omitempty" yaml:"examples,omitempty"`
-	Deprecated            bool                `json:"deprecated,omitzero" yaml:"deprecated,omitempty"`
-	DeprecationMessage    string              `json:"deprecationMessage,omitempty" yaml:"deprecationMessage,omitempty"`
-	ReadOnly              bool                `json:"readOnly,omitzero" yaml:"readOnly,omitempty"`
-	WriteOnly             bool                `json:"writeOnly,omitzero" yaml:"writeOnly,omitempty"`
-	Default               any                 `json:"default,omitzero" yaml:"default,omitempty"`
-	Ref                   string              `json:"$ref,omitempty" yaml:"$ref,omitempty"`
-	RefReferrer           Referrer            `json:"-" yaml:"-"`
-	DynamicRef            string              `json:"$dynamicRef,omitempty" yaml:"$dynamicRef,omitempty"`
-	DynamicRefReferrer    Referrer            `json:"-" yaml:"-"`
-	RecursiveRef          string              `json:"$recursiveRef,omitempty" yaml:"$recursiveRef,omitempty"` // Deprecated. Replaced by $dynamicRef
-	Type                  any                 `json:"type,omitzero" yaml:"type,omitempty"`
-	Const                 any                 `json:"const,omitzero" yaml:"const,omitempty"`
-	Enum                  []any               `json:"enum,omitempty" yaml:"enum,omitempty"`
-	AllOf                 []*Schema           `json:"allOf,omitempty" yaml:"allOf,omitempty"`
-	AnyOf                 []*Schema           `json:"anyOf,omitempty" yaml:"anyOf,omitempty"`
-	OneOf                 []*Schema           `json:"oneOf,omitempty" yaml:"oneOf,omitempty"`
-	Not                   *Schema             `json:"not,omitempty" yaml:"not,omitempty"`
-	If                    *Schema             `json:"if,omitempty" yaml:"if,omitempty"`
-	Then                  *Schema             `json:"then,omitempty" yaml:"then,omitempty"`
-	Else                  *Schema             `json:"else,omitempty" yaml:"else,omitempty"`
-	ExclusiveMaximum      *float64            `json:"exclusiveMaximum,omitempty" yaml:"exclusiveMaximum,omitempty"`
-	Maximum               *float64            `json:"maximum,omitempty" yaml:"maximum,omitempty"`
-	ExclusiveMinimum      *float64            `json:"exclusiveMinimum,omitempty" yaml:"exclusiveMinimum,omitempty"`
-	Minimum               *float64            `json:"minimum,omitempty" yaml:"minimum,omitempty"`
-	MultipleOf            *float64            `json:"multipleOf,omitempty" yaml:"multipleOf,omitempty"`
-	Pattern               string              `json:"pattern,omitempty" yaml:"pattern,omitempty"`
-	Format                string              `json:"format,omitempty" yaml:"format,omitempty"`
-	MaxLength             *uint64             `json:"maxLength,omitempty" yaml:"maxLength,omitempty"`
-	MinLength             *uint64             `json:"minLength,omitempty" yaml:"minLength,omitempty"`
-	ContentEncoding       string              `json:"contentEncoding,omitempty" yaml:"contentEncoding,omitempty"`
-	ContentMediaType      string              `json:"contentMediaType,omitempty" yaml:"contentMediaType,omitempty"`
-	ContentSchema         *Schema             `json:"contentSchema,omitempty" yaml:"contentSchema,omitempty"`
-	MaxItems              *uint64             `json:"maxItems,omitempty" yaml:"maxItems,omitempty"`
-	MinItems              *uint64             `json:"minItems,omitempty" yaml:"minItems,omitempty"`
-	UniqueItems           bool                `json:"uniqueItems,omitzero" yaml:"uniqueItems,omitempty"`
-	MaxContains           *uint64             `json:"maxContains,omitempty" yaml:"maxContains,omitempty"`
-	MinContains           *uint64             `json:"minContains,omitempty" yaml:"minContains,omitempty"`
-	Contains              *Schema             `json:"contains,omitempty" yaml:"contains,omitempty"`
-	PrefixItems           []*Schema           `json:"prefixItems,omitempty" yaml:"prefixItems,omitempty"`
-	Items                 *Schema             `json:"items,omitempty" yaml:"items,omitempty"`
-	AdditionalItems       *Schema             `json:"additionalItems,omitempty" yaml:"additionalItems,omitempty"`
-	UnevaluatedItems      *Schema             `json:"unevaluatedItems,omitempty" yaml:"unevaluatedItems,omitempty"`
-	Required              []string            `json:"required,omitempty" yaml:"required,omitempty"`
-	MaxProperties         *uint64             `json:"maxProperties,omitempty" yaml:"maxProperties,omitempty"`
-	MinProperties         *uint64             `json:"minProperties,omitempty" yaml:"minProperties,omitempty"`
-	PropertyNames         *Schema             `json:"propertyNames,omitempty" yaml:"propertyNames,omitempty"`
-	Properties            map[string]*Schema  `json:"properties,omitempty" yaml:"properties,omitempty"`
-	PatternProperties     map[string]*Schema  `json:"patternProperties,omitempty" yaml:"patternProperties,omitempty"`
-	AdditionalProperties  *Schema             `json:"additionalProperties,omitempty" yaml:"additionalProperties,omitempty"`
-	UnevaluatedProperties *Schema             `json:"unevaluatedProperties,omitempty" yaml:"unevaluatedProperties,omitempty"`
-	DependentRequired     map[string][]string `json:"dependentRequired,omitempty" yaml:"dependentRequired,omitempty"`
-	Dependencies          any                 `json:"dependencies,omitzero" yaml:"dependencies,omitempty"` // Deprecated. Replaced by "dependentSchemas" and "dependentRequired"
-	DependentSchemas      map[string]*Schema  `json:"dependentSchemas,omitempty" yaml:"dependentSchemas,omitempty"`
+	Schema                string                     `json:"$schema,omitempty" yaml:"$schema,omitempty"`
+	ID                    string                     `json:"$id,omitempty" yaml:"$id,omitempty"`
+	Vocabulary            *omap.Map[string, bool]    `json:"$vocabulary,omitempty" yaml:"$vocabulary,omitempty"`
+	Anchor                string                     `json:"$anchor,omitempty" yaml:"$anchor,omitempty"`
+	DynamicAnchor         string                     `json:"$dynamicAnchor,omitempty" yaml:"$dynamicAnchor,omitempty"`
+	RecursiveAnchor       string                     `json:"$recursiveAnchor,omitempty" yaml:"$recursiveAnchor,omitempty"` // Deprecated. Replaced by $dynamicAnchor
+	Title                 string                     `json:"title,omitempty" yaml:"title,omitempty"`
+	Description           string                     `json:"description,omitempty" yaml:"description,omitempty"`
+	MarkdownDescription   string                     `json:"markdownDescription,omitempty" yaml:"markdownDescription,omitempty"`
+	Comment               string                     `json:"$comment,omitempty" yaml:"$comment,omitempty"`
+	Examples              []any                      `json:"examples,omitempty" yaml:"examples,omitempty"`
+	Deprecated            bool                       `json:"deprecated,omitzero" yaml:"deprecated,omitempty"`
+	DeprecationMessage    string                     `json:"deprecationMessage,omitempty" yaml:"deprecationMessage,omitempty"`
+	ReadOnly              bool                       `json:"readOnly,omitzero" yaml:"readOnly,omitempty"`
+	WriteOnly             bool                       `json:"writeOnly,omitzero" yaml:"writeOnly,omitempty"`
+	Default               any                        `json:"default,omitzero" yaml:"default,omitempty"`
+	Ref                   string                     `json:"$ref,omitempty" yaml:"$ref,omitempty"`
+	RefReferrer           Referrer                   `json:"-" yaml:"-"`
+	DynamicRef            string                     `json:"$dynamicRef,omitempty" yaml:"$dynamicRef,omitempty"`
+	DynamicRefReferrer    Referrer                   `json:"-" yaml:"-"`
+	RecursiveRef          string                     `json:"$recursiveRef,omitempty" yaml:"$recursiveRef,omitempty"` // Deprecated. Replaced by $dynamicRef
+	Type                  any                        `json:"type,omitzero" yaml:"type,omitempty"`
+	Const                 any                        `json:"const,omitzero" yaml:"const,omitempty"`
+	Enum                  []any                      `json:"enum,omitempty" yaml:"enum,omitempty"`
+	AllOf                 []*Schema                  `json:"allOf,omitempty" yaml:"allOf,omitempty"`
+	AnyOf                 []*Schema                  `json:"anyOf,omitempty" yaml:"anyOf,omitempty"`
+	OneOf                 []*Schema                  `json:"oneOf,omitempty" yaml:"oneOf,omitempty"`
+	Not                   *Schema                    `json:"not,omitempty" yaml:"not,omitempty"`
+	If                    *Schema                    `json:"if,omitempty" yaml:"if,omitempty"`
+	Then                  *Schema                    `json:"then,omitempty" yaml:"then,omitempty"`
+	Else                  *Schema                    `json:"else,omitempty" yaml:"else,omitempty"`
+	ExclusiveMaximum      *float64                   `json:"exclusiveMaximum,omitempty" yaml:"exclusiveMaximum,omitempty"`
+	Maximum               *float64                   `json:"maximum,omitempty" yaml:"maximum,omitempty"`
+	ExclusiveMinimum      *float64                   `json:"exclusiveMinimum,omitempty" yaml:"exclusiveMinimum,omitempty"`
+	Minimum               *float64                   `json:"minimum,omitempty" yaml:"minimum,omitempty"`
+	MultipleOf            *float64                   `json:"multipleOf,omitempty" yaml:"multipleOf,omitempty"`
+	Pattern               string                     `json:"pattern,omitempty" yaml:"pattern,omitempty"`
+	Format                string                     `json:"format,omitempty" yaml:"format,omitempty"`
+	MaxLength             *uint64                    `json:"maxLength,omitempty" yaml:"maxLength,omitempty"`
+	MinLength             *uint64                    `json:"minLength,omitempty" yaml:"minLength,omitempty"`
+	ContentEncoding       string                     `json:"contentEncoding,omitempty" yaml:"contentEncoding,omitempty"`
+	ContentMediaType      string                     `json:"contentMediaType,omitempty" yaml:"contentMediaType,omitempty"`
+	ContentSchema         *Schema                    `json:"contentSchema,omitempty" yaml:"contentSchema,omitempty"`
+	MaxItems              *uint64                    `json:"maxItems,omitempty" yaml:"maxItems,omitempty"`
+	MinItems              *uint64                    `json:"minItems,omitempty" yaml:"minItems,omitempty"`
+	UniqueItems           bool                       `json:"uniqueItems,omitzero" yaml:"uniqueItems,omitempty"`
+	MaxContains           *uint64                    `json:"maxContains,omitempty" yaml:"maxContains,omitempty"`
+	MinContains           *uint64                    `json:"minContains,omitempty" yaml:"minContains,omitempty"`
+	Contains              *Schema                    `json:"contains,omitempty" yaml:"contains,omitempty"`
+	PrefixItems           []*Schema                  `json:"prefixItems,omitempty" yaml:"prefixItems,omitempty"`
+	Items                 *Schema                    `json:"items,omitempty" yaml:"items,omitempty"`
+	AdditionalItems       *Schema                    `json:"additionalItems,omitempty" yaml:"additionalItems,omitempty"`
+	UnevaluatedItems      *Schema                    `json:"unevaluatedItems,omitempty" yaml:"unevaluatedItems,omitempty"`
+	Required              []string                   `json:"required,omitempty" yaml:"required,omitempty"`
+	MaxProperties         *uint64                    `json:"maxProperties,omitempty" yaml:"maxProperties,omitempty"`
+	MinProperties         *uint64                    `json:"minProperties,omitempty" yaml:"minProperties,omitempty"`
+	PropertyNames         *Schema                    `json:"propertyNames,omitempty" yaml:"propertyNames,omitempty"`
+	Properties            *omap.Map[string, *Schema] `json:"properties,omitempty" yaml:"properties,omitempty"`
+	PatternProperties     map[string]*Schema         `json:"patternProperties,omitempty" yaml:"patternProperties,omitempty"`
+	AdditionalProperties  *Schema                    `json:"additionalProperties,omitempty" yaml:"additionalProperties,omitempty"`
+	UnevaluatedProperties *Schema                    `json:"unevaluatedProperties,omitempty" yaml:"unevaluatedProperties,omitempty"`
+	DependentRequired     map[string][]string        `json:"dependentRequired,omitempty" yaml:"dependentRequired,omitempty"`
+	Dependencies          any                        `json:"dependencies,omitzero" yaml:"dependencies,omitempty"` // Deprecated. Replaced by "dependentSchemas" and "dependentRequired"
+	DependentSchemas      map[string]*Schema         `json:"dependentSchemas,omitempty" yaml:"dependentSchemas,omitempty"`
 
 	Defs map[string]*Schema `json:"$defs,omitempty" yaml:"$defs,omitempty"`
 	// Deprecated: This field was renamed to "$defs" in draft 2019-09,
@@ -163,7 +164,7 @@ func (s *Schema) IsZero() bool {
 	case s.kind != 0,
 		len(s.Schema) > 0,
 		len(s.ID) > 0,
-		len(s.Vocabulary) > 0,
+		!s.Vocabulary.IsZero(),
 		len(s.Anchor) > 0,
 		len(s.DynamicAnchor) > 0,
 		len(s.RecursiveAnchor) > 0,
@@ -216,7 +217,7 @@ func (s *Schema) IsZero() bool {
 		s.MaxProperties != nil,
 		s.MinProperties != nil,
 		s.PropertyNames != nil,
-		len(s.Properties) > 0,
+		!s.Properties.IsZero(),
 		len(s.PatternProperties) > 0,
 		s.AdditionalProperties != nil,
 		s.UnevaluatedProperties != nil,
@@ -366,7 +367,7 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 	switch valNode.Kind {
 	case yaml.MappingNode:
 		orderedMapProperties = make([]*Schema, 0, len(valNode.Content)/2)
-		properties := make(map[string]*Schema, len(valNode.Content)/2)
+		properties := omap.New[string, *Schema](len(valNode.Content) / 2)
 		required := []string{}
 		for i := 0; i < len(valNode.Content); i += 2 {
 			childKeyNode := valNode.Content[i]
@@ -382,7 +383,7 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 					childSchema.Properties = nil
 				}
 				orderedMapProperties = append(orderedMapProperties, childSchema)
-				properties[childKeyNode.Value] = childSchema
+				properties.Set(childKeyNode.Value, childSchema)
 				if childSchema.RequiredByParent {
 					required = append(required, childKeyNode.Value)
 				}
@@ -523,7 +524,7 @@ func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
 				return
 			}
 		}
-		for key, subSchema := range iterMapOrdered(schema.Properties) {
+		for key, subSchema := range schema.Properties.All() {
 			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("properties", key), subSchema) {
 				return
 			}

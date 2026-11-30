@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
 	"github.com/losisin/helm-values-schema-json/v2/internal/yamlutil"
 	"github.com/stretchr/testify/assert"
@@ -86,6 +87,7 @@ func TestSchemaIsZero(t *testing.T) {
 		exampleBool        = true
 		exampleSchema      = &Schema{ID: exampleString}
 		exampleMap         = map[string]*Schema{exampleString: exampleSchema}
+		exampleOMap        = omap.Of(omap.E(exampleString, exampleSchema))
 		exampleSchemaSlice = []*Schema{exampleSchema}
 		exampleAnySlice    = []any{exampleString}
 	)
@@ -104,7 +106,7 @@ func TestSchemaIsZero(t *testing.T) {
 		{name: "Kind", schema: &Schema{kind: SchemaKindTrue}},
 		{name: "Schema", schema: &Schema{Schema: exampleString}},
 		{name: "ID", schema: &Schema{ID: exampleString}},
-		{name: "Vocabulary", schema: &Schema{Vocabulary: map[string]bool{exampleString: exampleBool}}},
+		{name: "Vocabulary", schema: &Schema{Vocabulary: omap.Of(omap.E(exampleString, exampleBool))}},
 		{name: "Anchor", schema: &Schema{Anchor: exampleString}},
 		{name: "DynamicAnchor", schema: &Schema{DynamicAnchor: exampleString}},
 		{name: "RecursiveAnchor", schema: &Schema{RecursiveAnchor: exampleString}},
@@ -156,7 +158,7 @@ func TestSchemaIsZero(t *testing.T) {
 		{name: "MaxProperties", schema: &Schema{MaxProperties: &exampleUint64}},
 		{name: "MinProperties", schema: &Schema{MinProperties: &exampleUint64}},
 		{name: "UnevaluatedItems", schema: &Schema{UnevaluatedItems: exampleSchema}},
-		{name: "Properties", schema: &Schema{Properties: exampleMap}},
+		{name: "Properties", schema: &Schema{Properties: exampleOMap}},
 		{name: "PatternProperties", schema: &Schema{PatternProperties: exampleMap}},
 		{name: "AdditionalProperties", schema: &Schema{AdditionalProperties: exampleSchema}},
 		{name: "UnevaluatedProperties", schema: &Schema{UnevaluatedProperties: exampleSchema}},
@@ -603,7 +605,7 @@ func TestParseNode(t *testing.T) {
 		keyNode             *yaml.Node
 		valNode             *yaml.Node
 		expectedType        string
-		expectedProps       map[string]*Schema
+		expectedProps       *omap.Map[string, *Schema]
 		expectedItems       *Schema
 		expectedReq         []string
 		expectedReqByParent bool
@@ -615,7 +617,7 @@ func TestParseNode(t *testing.T) {
 				yamlutil.String("value"),
 			),
 			expectedType:  "object",
-			expectedProps: map[string]*Schema{"key": {Type: "string"}},
+			expectedProps: omap.Of(omap.E("key", &Schema{Type: "string"})),
 			expectedReq:   nil,
 		},
 		{
@@ -655,7 +657,7 @@ func TestParseNode(t *testing.T) {
 				), yamlutil.WithLineComment("# @schema skipProperties:true")),
 			),
 			expectedType:  "object",
-			expectedProps: map[string]*Schema{"key": {Type: "object", Properties: nil, SkipProperties: true}},
+			expectedProps: omap.Of(omap.E("key", &Schema{Type: "object", Properties: nil, SkipProperties: true})),
 			expectedReq:   nil,
 		},
 		{
@@ -676,19 +678,19 @@ func TestParseNode(t *testing.T) {
 				), yamlutil.WithLineComment("# @schema mergeProperties:true")),
 			),
 			expectedType: "object",
-			expectedProps: map[string]*Schema{
-				"key": {
+			expectedProps: omap.Of(
+				omap.E("key", &Schema{
 					Type: "object",
 					AdditionalProperties: &Schema{
 						Type: "object",
-						Properties: map[string]*Schema{
-							"foo": {Type: "boolean"},
-							"bar": {Type: "integer"},
-						},
+						Properties: omap.Of(
+							omap.E("foo", &Schema{Type: "boolean"}),
+							omap.E("bar", &Schema{Type: "integer"}),
+						),
 					},
 					MergeProperties: true,
-				},
-			},
+				}),
+			),
 			expectedReq: nil,
 		},
 		{
@@ -703,11 +705,11 @@ func TestParseNode(t *testing.T) {
 				), yamlutil.WithLineComment("# @schema default")),
 			),
 			expectedType: "object",
-			expectedProps: map[string]*Schema{"key": {
+			expectedProps: omap.Of(omap.E("key", &Schema{
 				Type:       "object",
-				Properties: map[string]*Schema{"x": {Type: "integer"}},
+				Properties: omap.Of(omap.E("x", &Schema{Type: "integer"})),
 				Default:    map[string]any{"x": 1},
-			}},
+			})),
 			expectedReq: nil,
 		},
 		{
@@ -720,11 +722,11 @@ func TestParseNode(t *testing.T) {
 				), yamlutil.WithLineComment("# @schema default")),
 			),
 			expectedType: "object",
-			expectedProps: map[string]*Schema{"key": {
+			expectedProps: omap.Of(omap.E("key", &Schema{
 				Type:    "array",
 				Items:   &Schema{Type: "string"},
 				Default: []any{"a", "b"},
-			}},
+			})),
 			expectedReq: nil,
 		},
 		{
@@ -734,7 +736,7 @@ func TestParseNode(t *testing.T) {
 				yamlutil.String("foo", yamlutil.WithLineComment("# @schema const; default")),
 			),
 			expectedType:  "object",
-			expectedProps: map[string]*Schema{"key": {Type: "string", Const: "foo", Default: "foo"}},
+			expectedProps: omap.Of(omap.E("key", &Schema{Type: "string", Const: "foo", Default: "foo"})),
 			expectedReq:   nil,
 		},
 		{
@@ -751,11 +753,11 @@ func TestParseNode(t *testing.T) {
 				), yamlutil.WithLineComment("# @schema default")),
 			),
 			expectedType: "object",
-			expectedProps: map[string]*Schema{"key": {
+			expectedProps: omap.Of(omap.E("key", &Schema{
 				Type:       "object",
-				Properties: map[string]*Schema{"keep": {Type: "string"}},
+				Properties: omap.Of(omap.E("keep", &Schema{Type: "string"})),
 				Default:    map[string]any{"keep": "ok"},
-			}},
+			})),
 			expectedReq: nil,
 		},
 		{
@@ -771,12 +773,12 @@ func TestParseNode(t *testing.T) {
 				), yamlutil.WithLineComment("# @schema skipProperties; default")),
 			),
 			expectedType: "object",
-			expectedProps: map[string]*Schema{"key": {
+			expectedProps: omap.Of(omap.E("key", &Schema{
 				Type:           "object",
 				Properties:     nil,
 				SkipProperties: true,
 				Default:        map[string]any{"x": 1},
-			}},
+			})),
 			expectedReq: nil,
 		},
 	}
@@ -872,7 +874,7 @@ func TestSchemaSubschemas_order(t *testing.T) {
 			name: "items",
 			schema: &Schema{
 				Items:      &Schema{ID: "a"},
-				Properties: map[string]*Schema{"b": {ID: "b"}, "c": {ID: "c"}},
+				Properties: omap.Of(omap.E("b", &Schema{ID: "b"}), omap.E("c", &Schema{ID: "c"})),
 			},
 		},
 		{
@@ -899,20 +901,20 @@ func TestSchemaSubschemas_order(t *testing.T) {
 		{
 			name: "properties",
 			schema: &Schema{
-				Properties: map[string]*Schema{"a": {ID: "a"}, "b": {ID: "b"}, "c": {ID: "c"}, "d": {ID: "d"}},
+				Properties: omap.Of(omap.E("a", &Schema{ID: "a"}), omap.E("b", &Schema{ID: "b"}), omap.E("c", &Schema{ID: "c"}), omap.E("d", &Schema{ID: "d"})),
 			},
 		},
 		{
 			name: "additionalProperties",
 			schema: &Schema{
-				Properties:           map[string]*Schema{"a": {ID: "a"}, "b": {ID: "b"}},
+				Properties:           omap.Of(omap.E("a", &Schema{ID: "a"}), omap.E("b", &Schema{ID: "b"})),
 				AdditionalProperties: &Schema{ID: "c"},
 			},
 		},
 		{
 			name: "unevaluatedProperties",
 			schema: &Schema{
-				Properties:            map[string]*Schema{"a": {ID: "a"}, "b": {ID: "b"}},
+				Properties:            omap.Of(omap.E("a", &Schema{ID: "a"}), omap.E("b", &Schema{ID: "b"})),
 				UnevaluatedProperties: &Schema{ID: "c"},
 			},
 		},
@@ -1046,7 +1048,7 @@ func TestSchemaSubschemas_pointers(t *testing.T) {
 		AdditionalItems:       &Schema{ID: "additionalItems"},
 		UnevaluatedItems:      &Schema{ID: "unevaluatedItems"},
 		PropertyNames:         &Schema{ID: "propertyNames"},
-		Properties:            map[string]*Schema{"propA": {ID: "properties-propA"}, "propB": {ID: "properties-propB"}},
+		Properties:            omap.Of(omap.E("propA", &Schema{ID: "properties-propA"}), omap.E("propB", &Schema{ID: "properties-propB"})),
 		PatternProperties:     map[string]*Schema{"^[a-z]+$": {ID: "patternProperties-key"}},
 		AdditionalProperties:  &Schema{ID: "additionalProperties"},
 		UnevaluatedProperties: &Schema{ID: "unevaluatedProperties"},

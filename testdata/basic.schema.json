@@ -2,10 +2,10 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
-        "empty": {
-            "type": "null"
+        "replicas": {
+            "type": "integer"
         },
-        "fullnameOverride": {
+        "nameOverride": {
             "type": "string"
         },
         "image": {
@@ -16,34 +16,11 @@
                 }
             }
         },
-        "imagePullSecrets": {
-            "type": "array"
-        },
-        "ingress": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "nameOverride": {
-            "type": "string"
-        },
-        "replicas": {
-            "type": "integer"
-        },
-        "resources": {
-            "type": "object"
-        },
         "tolerations": {
             "type": "array",
             "items": {
                 "type": "object",
                 "properties": {
-                    "effect": {
-                        "type": "string"
-                    },
                     "key": {
                         "type": "string"
                     },
@@ -52,7 +29,30 @@
                     },
                     "value": {
                         "type": "string"
+                    },
+                    "effect": {
+                        "type": "string"
                     }
+                }
+            }
+        },
+        "empty": {
+            "type": "null"
+        },
+        "fullnameOverride": {
+            "type": "string"
+        },
+        "imagePullSecrets": {
+            "type": "array"
+        },
+        "resources": {
+            "type": "object"
+        },
+        "ingress": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
                 }
             }
         }
