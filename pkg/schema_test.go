@@ -863,6 +863,251 @@ func TestParseNode_Error(t *testing.T) {
 	}
 }
 
+func TestParseNode_YAMLAliases(t *testing.T) {
+	tests := []struct {
+		name          string
+		yaml          string
+		expectedProps map[string]*Schema
+	}{
+		{
+			name: "scalar alias",
+			yaml: `
+num: &num 3
+other: *num
+`,
+			expectedProps: map[string]*Schema{
+				"num":   {Type: "integer"},
+				"other": {Type: "integer"},
+			},
+		},
+		{
+			name: "mapping alias",
+			yaml: `
+defaults: &defaults
+  replicas: 1
+copy: *defaults
+`,
+			expectedProps: map[string]*Schema{
+				"defaults": {Type: "object", Properties: map[string]*Schema{"replicas": {Type: "integer"}}},
+				"copy":     {Type: "object", Properties: map[string]*Schema{"replicas": {Type: "integer"}}},
+			},
+		},
+		{
+			name: "alias uses own comment",
+			yaml: `
+name: &name foo
+list:
+  - *name # @schema type:[string, null]
+`,
+			expectedProps: map[string]*Schema{
+				"name": {Type: "string"},
+				"list": {Type: "array", Items: &Schema{Type: []any{"string", "null"}}},
+			},
+		},
+		{
+			name: "merge key",
+			yaml: `
+defaults: &defaults
+  replicas: 1
+  name: foo
+app:
+  <<: *defaults
+  name: 123
+  port: 80
+`,
+			expectedProps: map[string]*Schema{
+				"defaults": {Type: "object", Properties: map[string]*Schema{
+					"replicas": {Type: "integer"},
+					"name":     {Type: "string"},
+				}},
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"replicas": {Type: "integer"},
+					"name":     {Type: "integer"},
+					"port":     {Type: "integer"},
+				}},
+			},
+		},
+		{
+			name: "merge key with sequence",
+			yaml: `
+a: &a
+  x: 1
+b: &b
+  x: foo
+  y: true
+app:
+  <<: [*a, *b]
+`,
+			expectedProps: map[string]*Schema{
+				"a": {Type: "object", Properties: map[string]*Schema{"x": {Type: "integer"}}},
+				"b": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "string"},
+					"y": {Type: "boolean"},
+				}},
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "integer"},
+					"y": {Type: "boolean"},
+				}},
+			},
+		},
+		{
+			name: "alias to own parent is not expanded",
+			yaml: `
+app: &app
+  settings:
+    namespace:
+      - *app # @schema type:[string]
+`,
+			expectedProps: map[string]*Schema{
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"settings": {Type: "object", Properties: map[string]*Schema{
+						"namespace": {Type: "array", Items: &Schema{Type: "string"}},
+					}},
+				}},
+			},
+		},
+		{
+			name: "merge key with alias to own parent is skipped",
+			yaml: `
+a: &a
+  b:
+    <<: *a
+    c: 1
+`,
+			expectedProps: map[string]*Schema{
+				"a": {Type: "object", Properties: map[string]*Schema{
+					"b": {Type: "object", Properties: map[string]*Schema{"c": {Type: "integer"}}},
+				}},
+			},
+		},
+		{
+			name: "merge key keeps annotations of overridden keys",
+			yaml: `
+base: &base
+  replicas: 1 # @schema minimum: 0; description: from base
+app:
+  <<: *base
+  replicas: 2 # @schema maximum: 3; description: from app
+`,
+			expectedProps: map[string]*Schema{
+				"base": {Type: "object", Properties: map[string]*Schema{
+					"replicas": {Type: "integer", Minimum: float64Ptr(0), Description: "from base"},
+				}},
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"replicas": {Type: "integer", Minimum: float64Ptr(0), Maximum: float64Ptr(3), Description: "from app"},
+				}},
+			},
+		},
+		{
+			name: "merge key with sequence keeps annotations in precedence order",
+			yaml: `
+a: &a
+  x: 1 # @schema description: from a
+b: &b
+  x: 2 # @schema description: from b; maximum: 5
+app:
+  <<: [*a, *b]
+`,
+			expectedProps: map[string]*Schema{
+				"a": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "integer", Description: "from a"},
+				}},
+				"b": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "integer", Description: "from b", Maximum: float64Ptr(5)},
+				}},
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "integer", Description: "from a", Maximum: float64Ptr(5)},
+				}},
+			},
+		},
+		{
+			name: "merge key hidden is decided by the overriding key",
+			yaml: `
+base: &base
+  x: 1 # @schema hidden: true
+  y: 1
+app:
+  <<: *base
+  x: 2
+  y: 2 # @schema hidden: true
+`,
+			expectedProps: map[string]*Schema{
+				"base": {Type: "object", Properties: map[string]*Schema{
+					"y": {Type: "integer"},
+				}},
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"x": {Type: "integer"},
+				}},
+			},
+		},
+		{
+			name: "quoted merge key is a normal key",
+			yaml: `
+app:
+  "<<": foo
+`,
+			expectedProps: map[string]*Schema{
+				"app": {Type: "object", Properties: map[string]*Schema{"<<": {Type: "string"}}},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var doc yaml.Node
+			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
+			schema, err := parseNode(NewPtr(), nil, doc.Content[0], false)
+			require.NoError(t, err)
+			testutil.Equal(t, tt.expectedProps, schema.Properties, "Schema.Properties")
+		})
+	}
+}
+
+func TestParseNode_YAMLAliasesError(t *testing.T) {
+	tests := []struct {
+		name    string
+		yaml    string
+		wantErr string
+	}{
+		{
+			name: "merge key with scalar",
+			yaml: `
+a:
+  <<: foo
+`,
+			wantErr: "/a: merge key \"<<\" must be a mapping or a sequence of mappings",
+		},
+		{
+			name: "invalid annotation on overridden merged key",
+			yaml: `
+a:
+  <<:
+    x: 1 # @schema hidden: foo
+  x: 2
+`,
+			wantErr: "/a/x: parse @schema comments: hidden: invalid boolean",
+		},
+		{
+			name: "nested merge key with scalar",
+			yaml: `
+a:
+  <<:
+    <<: foo
+`,
+			wantErr: "/a: merge key \"<<\" must be a mapping or a sequence of mappings",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var doc yaml.Node
+			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
+			_, err := parseNode(NewPtr(), nil, doc.Content[0], false)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
 func TestSchemaSubschemas_order(t *testing.T) {
 	tests := []struct {
 		name   string
