@@ -207,14 +207,14 @@ func refRelativeToBasePath(ref *url.URL, basePathForIDs string) *url.URL {
 }
 
 func moveDefToRoot(root *Schema, defs **omap.Map[string, *Schema]) {
-	for key, def := range (*defs).All() {
+	(*defs).DeleteFunc(func(key string, def *Schema) bool {
 		if def.ID == "" {
 			// Only move items that are referenced by $id.
-			continue
+			return false
 		}
 		root.Defs.Set(generateBundledName(def.ID, root.Defs), def)
-		(*defs).Delete(key)
-	}
+		return true
+	})
 	if (*defs).Len() == 0 {
 		*defs = nil
 	}
@@ -359,22 +359,16 @@ func removeUnusedDefs(schema *Schema, refCounts map[*Schema]int) int {
 		deletedCount += removeUnusedDefs(def, refCounts)
 	}
 
-	for name, def := range schema.Defs.All() {
-		if refCounts[def] == 0 {
-			schema.Defs.Delete(name)
-			deletedCount++
-		}
-	}
+	deletedCount += schema.Defs.DeleteFunc(func(name string, def *Schema) bool {
+		return refCounts[def] == 0
+	})
 	if schema.Defs.Len() == 0 {
 		schema.Defs = nil
 	}
 
-	for name, def := range schema.Definitions.All() {
-		if refCounts[def] == 0 {
-			schema.Definitions.Delete(name)
-			deletedCount++
-		}
-	}
+	deletedCount += schema.Definitions.DeleteFunc(func(name string, def *Schema) bool {
+		return refCounts[def] == 0
+	})
 	if schema.Definitions.Len() == 0 {
 		schema.Definitions = nil
 	}

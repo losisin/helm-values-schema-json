@@ -185,10 +185,10 @@ func (m *Map[K, V]) DeleteFunc(del func(k K, v V) bool) int {
 		panic("must not delete from map while it is being iterated")
 	}
 	m.iters++
+	defer func() { m.iters-- }()
 	// Implementation is very much based off of Go's slices.DeleteFunc
 	i := m.IndexFunc(del)
 	if i == -1 {
-		m.iters--
 		return 0
 	}
 	// Don't start copying elements until we find one to delete.
@@ -205,7 +205,6 @@ func (m *Map[K, V]) DeleteFunc(del func(k K, v V) bool) int {
 	clear(m.values[i:])
 	m.keys = m.keys[:i]
 	m.values = m.values[:i]
-	m.iters--
 	return deletedCount
 }
 
@@ -268,13 +267,12 @@ func (m *Map[K, V]) All() iter.Seq2[K, V] {
 	}
 	return func(yield func(K, V) bool) {
 		m.iters++
+		defer func() { m.iters-- }()
 		for i, k := range m.keys {
 			if !yield(k, m.values[i]) {
-				m.iters--
 				return
 			}
 		}
-		m.iters--
 	}
 }
 
@@ -287,14 +285,13 @@ func (m *Map[K, V]) Keys() iter.Seq[K] {
 	}
 	return func(yield func(K) bool) {
 		m.iters++
+		defer func() { m.iters-- }()
 		for i := range m.keys {
 			// always reference by index, in case slice was replaced by Map.Set
 			if !yield(m.keys[i]) {
-				m.iters--
 				return
 			}
 		}
-		m.iters--
 	}
 }
 
@@ -307,14 +304,13 @@ func (m *Map[K, V]) Values() iter.Seq[V] {
 	}
 	return func(yield func(V) bool) {
 		m.iters++
+		defer func() { m.iters-- }()
 		for i := range m.values {
 			// always reference by index, in case slice was replaced by Map.Set
 			if !yield(m.values[i]) {
-				m.iters--
 				return
 			}
 		}
-		m.iters--
 	}
 }
 
