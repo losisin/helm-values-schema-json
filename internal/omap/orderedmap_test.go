@@ -313,6 +313,40 @@ func TestIter(t *testing.T) {
 	}
 }
 
+func TestIter_Panics(t *testing.T) {
+	tests := []struct {
+		name string
+		op   func(omap *Map[string, int])
+	}{
+		{name: "set", op: func(omap *Map[string, int]) { omap.Set("foo", 2) }},
+		{name: "delete", op: func(omap *Map[string, int]) { omap.Delete("foo") }},
+		{name: "clear", op: func(omap *Map[string, int]) { omap.Clear() }},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Run("all", func(t *testing.T) {
+				omap := Map[string, int]{keys: []string{"foo"}, values: []int{1}}
+				for range omap.All() {
+					assert.Panics(t, func() { test.op(&omap) })
+				}
+			})
+			t.Run("keys", func(t *testing.T) {
+				omap := Map[string, int]{keys: []string{"foo"}, values: []int{1}}
+				for range omap.Keys() {
+					assert.Panics(t, func() { test.op(&omap) })
+				}
+			})
+			t.Run("values", func(t *testing.T) {
+				omap := Map[string, int]{keys: []string{"foo"}, values: []int{1}}
+				for range omap.Values() {
+					assert.Panics(t, func() { test.op(&omap) })
+				}
+			})
+		})
+	}
+}
+
 func iterFirst[T any](seq iter.Seq[T]) (T, bool) {
 	for v := range seq {
 		return v, true

@@ -38,6 +38,8 @@ func Of[K comparable, V any](entries ...Entry[K, V]) *Map[K, V] {
 type Map[K comparable, V any] struct {
 	keys   []K
 	values []V
+
+	iters int
 }
 
 var (
@@ -95,6 +97,9 @@ func (m *Map[K, V]) IsZero() bool {
 func (m *Map[K, V]) Set(key K, value V) {
 	if m == nil {
 		panic("assignment to entry in nil ordered map")
+	}
+	if m.iters != 0 {
+		panic("must not assign to map while it is being iterated")
 	}
 	index := slices.Index(m.keys, key)
 	if index == -1 {
@@ -157,6 +162,9 @@ func (m *Map[K, V]) Delete(key K) bool {
 	if m == nil {
 		panic("deletion of entry in nil ordered map")
 	}
+	if m.iters != 0 {
+		panic("must not delete from map while it is being iterated")
+	}
 	index := slices.Index(m.keys, key)
 	if index == -1 {
 		return false
@@ -173,6 +181,9 @@ func (m *Map[K, V]) Clear() {
 	if m == nil {
 		return
 	}
+	if m.iters != 0 {
+		panic("must not clear ordered map while it is being iterated")
+	}
 	clear(m.keys)
 	clear(m.values)
 	m.keys = m.keys[:0]
@@ -187,11 +198,14 @@ func (m *Map[K, V]) All() iter.Seq2[K, V] {
 		return func(yield func(K, V) bool) {}
 	}
 	return func(yield func(K, V) bool) {
+		m.iters++
 		for i, k := range m.keys {
 			if !yield(k, m.values[i]) {
+				m.iters--
 				return
 			}
 		}
+		m.iters--
 	}
 }
 
@@ -203,11 +217,14 @@ func (m *Map[K, V]) Keys() iter.Seq[K] {
 		return func(yield func(K) bool) {}
 	}
 	return func(yield func(K) bool) {
+		m.iters++
 		for _, k := range m.keys {
 			if !yield(k) {
+				m.iters--
 				return
 			}
 		}
+		m.iters--
 	}
 }
 
@@ -219,11 +236,14 @@ func (m *Map[K, V]) Values() iter.Seq[V] {
 		return func(yield func(V) bool) {}
 	}
 	return func(yield func(V) bool) {
+		m.iters++
 		for _, v := range m.values {
 			if !yield(v) {
+				m.iters--
 				return
 			}
 		}
+		m.iters--
 	}
 }
 
