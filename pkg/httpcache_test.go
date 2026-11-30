@@ -215,11 +215,13 @@ func TestLoadCache(t *testing.T) {
 func TestSaveCache(t *testing.T) {
 	now := time.Date(2025, 6, 9, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
-		name string
-		url  string
-		resp *http.Response
-		body []byte
-		want CachedResponse
+		name      string
+		url       string
+		resp      *http.Response
+		body      []byte
+		writtenBy string
+		verbatim  bool
+		want      CachedResponse
 	}{
 		{
 			name: "no cache control",
@@ -276,6 +278,25 @@ func TestSaveCache(t *testing.T) {
 				ETag:     "myETag",
 			},
 		},
+		{
+			name: "written by and verbatim",
+			url:  "http://example.com",
+			resp: &http.Response{
+				Header: http.Header{
+					http.CanonicalHeaderKey("Cache-Control"): []string{"max-age=100"},
+				},
+			},
+			body:      []byte(`{"foo":"bar"}`),
+			writtenBy: "v1.2.3",
+			verbatim:  true,
+			want: CachedResponse{
+				CachedAt:  now,
+				MaxAge:    100 * time.Second,
+				JSON:      []byte(`{"foo":"bar"}`),
+				WrittenBy: "v1.2.3",
+				Verbatim:  true,
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -288,7 +309,7 @@ func TestSaveCache(t *testing.T) {
 			req, err := http.NewRequest(http.MethodGet, tt.url, nil)
 			require.NoError(t, err)
 
-			cached, err := cache.SaveCache(req, tt.resp, tt.body)
+			cached, err := cache.SaveCache(req, tt.resp, tt.body, tt.writtenBy, tt.verbatim)
 			require.NoError(t, err)
 			testutil.Equal(t, tt.want, cached)
 
@@ -315,7 +336,7 @@ func TestSaveCache_Error(t *testing.T) {
 				http.CanonicalHeaderKey("Cache-Control"): []string{"max-age=100"},
 				http.CanonicalHeaderKey("ETag"):          []string{"myETag"},
 			},
-		}, nil)
+		}, nil, "", false)
 		assert.ErrorContains(t, err, "create cache file: mkdir ")
 	})
 
@@ -334,7 +355,7 @@ func TestSaveCache_Error(t *testing.T) {
 				http.CanonicalHeaderKey("Cache-Control"): []string{"max-age=100"},
 				http.CanonicalHeaderKey("ETag"):          []string{"myETag"},
 			},
-		}, nil)
+		}, nil, "", false)
 		assert.ErrorContains(t, err, "create cache file:")
 	})
 }
@@ -391,7 +412,7 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 				cache.cacheDirFunc = func() string { return dir }
 				cache.now = func() time.Time { return now }
 
-				cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`))
+				cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`), "", false)
 				require.NoError(t, err)
 				testutil.Equal(t, tt.want, cached)
 			})
@@ -401,7 +422,7 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 				cache.MinCacheDuration = tt.minDuration
 				cache.Now = func() time.Time { return now }
 
-				cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`))
+				cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`), "", false)
 				require.NoError(t, err)
 				testutil.Equal(t, tt.want, cached)
 			})

@@ -229,6 +229,7 @@ type HTTPLoader struct {
 
 	SizeLimit int64
 	UserAgent string
+	Version   string
 }
 
 func NewHTTPLoader(client *http.Client, cache HTTPCache) HTTPLoader {
@@ -237,12 +238,16 @@ func NewHTTPLoader(client *http.Client, cache HTTPCache) HTTPLoader {
 		cache:     cache,
 		SizeLimit: 200 * 1000 * 1000, // arbitrary limit, but prevents CLI from eating all RAM
 		UserAgent: HTTPLoaderDefaultUserAgent,
+		Version:   HTTPLoaderDefaultVersion,
 	}
 }
 
 var _ Loader = HTTPLoader{}
 
-var HTTPLoaderDefaultUserAgent = ""
+var (
+	HTTPLoaderDefaultUserAgent = ""
+	HTTPLoaderDefaultVersion   = ""
+)
 
 var yamlMediaTypeRegexp = regexp.MustCompile(`^application/(.*\+)?yaml$`)
 
@@ -380,7 +385,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	}
 	schema.SetReferrer(referrer)
 
-	cached, err = loader.SaveCache(req, resp, jsonBody)
+	cached, err = loader.SaveCache(req, resp, jsonBody, !isYAML)
 	if err != nil {
 		logger.Log("Error saving response cache:", err)
 	}
@@ -447,11 +452,11 @@ func httpReferrer(ref *url.URL) Referrer {
 	return ReferrerURL(refClone)
 }
 
-func (loader HTTPLoader) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error) {
+func (loader HTTPLoader) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, verbatim bool) (CachedResponse, error) {
 	if loader.cache == nil {
 		return CachedResponse{}, nil
 	}
-	cached, err := loader.cache.SaveCache(req, resp, jsonBody)
+	cached, err := loader.cache.SaveCache(req, resp, jsonBody, loader.Version, verbatim)
 	if err != nil {
 		return CachedResponse{}, err
 	}
@@ -465,7 +470,9 @@ func (loader HTTPLoader) SaveCacheETag(req *http.Request, resp *http.Response, c
 	addFallbackETag(resp, cached.ETag)
 	// Returns an empty [CachedResponse] when the response doesn't allow caching,
 	// e.g when the 304 response has no "Cache-Control: max-age" header.
-	renewedCache, err := loader.cache.SaveCache(req, resp, cached.JSON)
+	// Writing our own version is fine, as non-verbatim cached responses
+	// from other versions are never revalidated, see [isCacheUsable].
+	renewedCache, err := loader.cache.SaveCache(req, resp, cached.JSON, loader.Version, cached.Verbatim)
 	if err != nil {
 		return CachedResponse{}, nil, err
 	}
@@ -503,9 +510,8 @@ func (loader HTTPLoader) LoadCache(req *http.Request) (CachedResponse, *Schema, 
 		}
 		return CachedResponse{}, nil, err
 	}
-	if len(cached.JSON) == 0 {
-		// We stored YAML in ".Data" field before, but now store JSON in ".JSON".
-		// If there's an old cache item that only stores YAML, then treat it as invalid
+	if !isCacheUsable(cached, loader.Version) {
+		// Treated as a cache miss
 		return CachedResponse{}, nil, nil
 	}
 	if cached.Expired() {
@@ -516,6 +522,21 @@ func (loader HTTPLoader) LoadCache(req *http.Request) (CachedResponse, *Schema, 
 		return CachedResponse{}, nil, fmt.Errorf("parse cached JSON: %w", err)
 	}
 	return cached, &schema, nil
+}
+
+func isCacheUsable(cached CachedResponse, version string) bool {
+	switch {
+	case len(cached.JSON) == 0:
+		// We stored YAML in ".Data" field before, but now store JSON in ".JSON".
+		// An old cache item that only stores YAML is not considered usable anymore.
+		return false
+	case !cached.Verbatim && cached.WrittenBy != version:
+		// Converted (e.g from YAML to JSON) by a different version,
+		// which may have parsed the response differently.
+		return false
+	default:
+		return true
+	}
 }
 
 type loaderContextKey int

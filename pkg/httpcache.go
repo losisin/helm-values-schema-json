@@ -21,12 +21,12 @@ import (
 
 type HTTPCache interface {
 	LoadCache(req *http.Request) (CachedResponse, error)
-	SaveCache(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error)
+	SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error)
 }
 
 type DummyHTTPCache struct {
 	LoadCacheFunc func(req *http.Request) (CachedResponse, error)
-	SaveCacheFunc func(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error)
+	SaveCacheFunc func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error)
 }
 
 var _ HTTPCache = DummyHTTPCache{}
@@ -35,8 +35,8 @@ func (d DummyHTTPCache) LoadCache(req *http.Request) (CachedResponse, error) {
 	return d.LoadCacheFunc(req)
 }
 
-func (d DummyHTTPCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error) {
-	return d.SaveCacheFunc(req, resp, jsonBody)
+func (d DummyHTTPCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+	return d.SaveCacheFunc(req, resp, jsonBody, writtenBy, verbatim)
 }
 
 func NewHTTPMemoryCache() *HTTPMemoryCache {
@@ -63,7 +63,7 @@ func (h *HTTPMemoryCache) LoadCache(req *http.Request) (CachedResponse, error) {
 	return CachedResponse{}, os.ErrNotExist
 }
 
-func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error) {
+func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
 	maxAge := getCacheControlMaxAge(resp.Header.Get("Cache-Control"))
 	if maxAge <= 0 {
 		// Response doesn't want to be cached.
@@ -71,10 +71,12 @@ func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, json
 	}
 	maxAge = applyMinCacheDuration(maxAge, h.MinCacheDuration)
 	cached := CachedResponse{
-		JSON:     jsonBody,
-		CachedAt: h.Now(),
-		MaxAge:   maxAge,
-		ETag:     resp.Header.Get("ETag"),
+		JSON:      jsonBody,
+		Verbatim:  verbatim,
+		WrittenBy: writtenBy,
+		CachedAt:  h.Now(),
+		MaxAge:    maxAge,
+		ETag:      resp.Header.Get("ETag"),
 	}
 	h.Map[req.URL.String()] = cached
 	return cached, nil
@@ -143,7 +145,7 @@ func openCacheFile(path string) (io.ReadCloser, io.Closer, error) {
 	return nil, nil, mainErr
 }
 
-func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte) (CachedResponse, error) {
+func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
 	maxAge := getCacheControlMaxAge(resp.Header.Get("Cache-Control"))
 	if maxAge <= 0 {
 		// Response doesn't want to be cached.
@@ -152,10 +154,12 @@ func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, jsonBo
 
 	maxAge = applyMinCacheDuration(maxAge, h.MinCacheDuration)
 	cached := CachedResponse{
-		JSON:     jsonBody,
-		CachedAt: h.now().UTC(),
-		MaxAge:   maxAge,
-		ETag:     resp.Header.Get("ETag"),
+		JSON:      jsonBody,
+		Verbatim:  verbatim,
+		WrittenBy: writtenBy,
+		CachedAt:  h.now().UTC(),
+		MaxAge:    maxAge,
+		ETag:      resp.Header.Get("ETag"),
 	}
 	path := filepath.Join(h.cacheDirFunc(), urlToCachePath(req.URL)+".cbor")
 
@@ -292,7 +296,17 @@ type CachedResponse struct {
 	CachedAt time.Time     `cbor:"cachedAt"`
 	MaxAge   time.Duration `cbor:"maxAge"`
 	ETag     string        `cbor:"etag"`
-	JSON     []byte        `cbor:"json"`
+
+	// Verbatim is true when JSON is the HTTP response body as-is.
+	// Otherwise it was converted (e.g from YAML), and as a different version
+	// may convert it differently (e.g when it supports new schema fields),
+	// the cached response must only be used by the same [CachedResponse.WrittenBy].
+	Verbatim bool `cbor:"verbatim,omitempty"`
+
+	// WrittenBy is the version of helm-values-schema-json that cached the response.
+	WrittenBy string `cbor:"writtenBy,omitempty"`
+
+	JSON []byte `cbor:"json"`
 }
 
 func (c CachedResponse) Expiry() time.Time {

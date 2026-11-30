@@ -19,6 +19,7 @@ func main() {
 	cmd := pkg.NewCmd()
 	cmd.Version = getVersion()
 	pkg.HTTPLoaderDefaultUserAgent = fmt.Sprintf("helm-values-schema-json/%s", cmd.Version)
+	pkg.HTTPLoaderDefaultVersion = cmd.Version
 
 	cmd.SetOut(os.Stdout)
 	cmd.SetErr(os.Stderr)
