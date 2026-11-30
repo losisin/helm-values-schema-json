@@ -218,8 +218,9 @@ func (m *Map[K, V]) Keys() iter.Seq[K] {
 	}
 	return func(yield func(K) bool) {
 		m.iters++
-		for _, k := range m.keys {
-			if !yield(k) {
+		for i := range m.keys {
+			// always reference by index, in case slice was replaced by Map.Set
+			if !yield(m.keys[i]) {
 				m.iters--
 				return
 			}
@@ -237,8 +238,9 @@ func (m *Map[K, V]) Values() iter.Seq[V] {
 	}
 	return func(yield func(V) bool) {
 		m.iters++
-		for _, v := range m.values {
-			if !yield(v) {
+		for i := range m.values {
+			// always reference by index, in case slice was replaced by Map.Set
+			if !yield(m.values[i]) {
 				m.iters--
 				return
 			}
