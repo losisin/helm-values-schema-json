@@ -45,15 +45,15 @@ func TestMergeSchemas(t *testing.T) {
 			dest: &Schema{Type: "object", Properties: omap.Of(
 				omap.E("foo", &Schema{Type: "integer"}),
 			)},
-			src: &Schema{Type: "object", PatternProperties: map[string]*Schema{
-				"^[a-z]$": {Type: "integer"},
-			}},
+			src: &Schema{Type: "object", PatternProperties: omap.Of(
+				omap.E("^[a-z]$", &Schema{Type: "integer"}),
+			)},
 			want: &Schema{
 				Type: "object", Properties: omap.Of(
 					omap.E("foo", &Schema{Type: "integer"}),
-				), PatternProperties: map[string]*Schema{
-					"^[a-z]$": {Type: "integer"},
-				},
+				), PatternProperties: omap.Of(
+					omap.E("^[a-z]$", &Schema{Type: "integer"}),
+				),
 			},
 		},
 		{
@@ -146,9 +146,9 @@ func TestMergeSchemas(t *testing.T) {
 		},
 		{
 			name: "object properties",
-			dest: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
-			src:  &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
-			want: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			dest: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: "string"})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			src:  &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: "string"})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			want: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: "string"})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
 		},
 		{
 			name: "meta-data properties",
@@ -781,7 +781,7 @@ func TestEnsureCompliant_recursive(t *testing.T) {
 		},
 		{
 			name:   "recursive patternProperties",
-			schema: &Schema{PatternProperties: map[string]*Schema{"circular": recursiveSchema}},
+			schema: &Schema{PatternProperties: omap.Of(omap.E("circular", recursiveSchema))},
 		},
 		{
 			name:   "recursive defs",

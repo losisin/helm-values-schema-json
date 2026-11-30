@@ -138,7 +138,7 @@ type Schema struct {
 	MinProperties         *uint64                    `json:"minProperties,omitempty" yaml:"minProperties,omitempty"`
 	PropertyNames         *Schema                    `json:"propertyNames,omitempty" yaml:"propertyNames,omitempty"`
 	Properties            *omap.Map[string, *Schema] `json:"properties,omitempty" yaml:"properties,omitempty"`
-	PatternProperties     map[string]*Schema         `json:"patternProperties,omitempty" yaml:"patternProperties,omitempty"`
+	PatternProperties     *omap.Map[string, *Schema] `json:"patternProperties,omitempty" yaml:"patternProperties,omitempty"`
 	AdditionalProperties  *Schema                    `json:"additionalProperties,omitempty" yaml:"additionalProperties,omitempty"`
 	UnevaluatedProperties *Schema                    `json:"unevaluatedProperties,omitempty" yaml:"unevaluatedProperties,omitempty"`
 	DependentRequired     map[string][]string        `json:"dependentRequired,omitempty" yaml:"dependentRequired,omitempty"`
@@ -218,7 +218,7 @@ func (s *Schema) IsZero() bool {
 		s.MinProperties != nil,
 		s.PropertyNames != nil,
 		!s.Properties.IsZero(),
-		len(s.PatternProperties) > 0,
+		!s.PatternProperties.IsZero(),
 		s.AdditionalProperties != nil,
 		s.UnevaluatedProperties != nil,
 		len(s.Defs) > 0,
@@ -529,7 +529,7 @@ func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
 				return
 			}
 		}
-		for key, subSchema := range iterMapOrdered(schema.PatternProperties) {
+		for key, subSchema := range schema.PatternProperties.All() {
 			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("patternProperties", key), subSchema) {
 				return
 			}

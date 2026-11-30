@@ -159,7 +159,7 @@ func TestSchemaIsZero(t *testing.T) {
 		{name: "MinProperties", schema: &Schema{MinProperties: &exampleUint64}},
 		{name: "UnevaluatedItems", schema: &Schema{UnevaluatedItems: exampleSchema}},
 		{name: "Properties", schema: &Schema{Properties: exampleOMap}},
-		{name: "PatternProperties", schema: &Schema{PatternProperties: exampleMap}},
+		{name: "PatternProperties", schema: &Schema{PatternProperties: exampleOMap}},
 		{name: "AdditionalProperties", schema: &Schema{AdditionalProperties: exampleSchema}},
 		{name: "UnevaluatedProperties", schema: &Schema{UnevaluatedProperties: exampleSchema}},
 		{name: "DependentRequired", schema: &Schema{DependentRequired: map[string][]string{exampleString: {exampleString}}}},
@@ -927,7 +927,12 @@ func TestSchemaSubschemas_order(t *testing.T) {
 		{
 			name: "patternProperties",
 			schema: &Schema{
-				PatternProperties: map[string]*Schema{"a": {ID: "a"}, "b": {ID: "b"}, "c": {ID: "c"}, "d": {ID: "d"}},
+				PatternProperties: omap.Of(
+					omap.E("a", &Schema{ID: "a"}),
+					omap.E("b", &Schema{ID: "b"}),
+					omap.E("c", &Schema{ID: "c"}),
+					omap.E("d", &Schema{ID: "d"}),
+				),
 			},
 		},
 		{
@@ -1049,7 +1054,7 @@ func TestSchemaSubschemas_pointers(t *testing.T) {
 		UnevaluatedItems:      &Schema{ID: "unevaluatedItems"},
 		PropertyNames:         &Schema{ID: "propertyNames"},
 		Properties:            omap.Of(omap.E("propA", &Schema{ID: "properties-propA"}), omap.E("propB", &Schema{ID: "properties-propB"})),
-		PatternProperties:     map[string]*Schema{"^[a-z]+$": {ID: "patternProperties-key"}},
+		PatternProperties:     omap.Of(omap.E("^[a-z]+$", &Schema{ID: "patternProperties-key"})),
 		AdditionalProperties:  &Schema{ID: "additionalProperties"},
 		UnevaluatedProperties: &Schema{ID: "unevaluatedProperties"},
 		DependentSchemas:      map[string]*Schema{"depA": {ID: "dependentSchemas-depA"}},

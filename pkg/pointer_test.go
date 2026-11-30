@@ -355,14 +355,14 @@ func TestPtr_Resolve(t *testing.T) {
 		},
 		{
 			name: "find in patternProperties",
-			schema: &Schema{PatternProperties: map[string]*Schema{
-				"foo": {ID: "foo"},
-			}},
+			schema: &Schema{PatternProperties: omap.Of(
+				omap.E("foo", &Schema{ID: "foo"}),
+			)},
 			ptr: NewPtr("patternProperties", "foo"),
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
 					{NewPtr(), schema},
-					{NewPtr("patternProperties", "foo"), schema.PatternProperties["foo"]},
+					{NewPtr("patternProperties", "foo"), schema.PatternProperties.Get("foo")},
 				}
 			},
 		},
