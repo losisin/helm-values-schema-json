@@ -196,7 +196,7 @@ func (sc *schemaCompliance) ensureCompliantRec(ptr Ptr, schema *Schema, appliedI
 
 	for path, sub := range schema.Subschemas() {
 		// continue recursively
-		if err := sc.ensureCompliantRec(ptr.Add(path), sub, isAppliedInPlace(path)); err != nil {
+		if err := sc.ensureCompliantRec(ptr.AddSmall(path), sub, isAppliedInPlace(path)); err != nil {
 			return err
 		}
 	}
@@ -321,11 +321,8 @@ func hasInPlaceApplicator(schema *Schema) bool {
 // Such a subschema cannot see the properties contributed alongside it, so closing it
 // would reject them. Closing the instance location is the applying schema's job,
 // see [setNoAdditionalProperties].
-func isAppliedInPlace(path Ptr) bool {
-	if len(path) == 0 {
-		return false
-	}
-	switch path[0] {
+func isAppliedInPlace(path SmallPtr) bool {
+	switch path.keyword {
 	case "allOf", "anyOf", "oneOf",
 		"not", "if", "then", "else",
 		"dependentSchemas",
@@ -419,7 +416,7 @@ func updateRefK8sAlias(schema *Schema, urlTemplate, version string) error {
 func updateRefK8sAliasRec(ptr Ptr, schema *Schema, urlFunc func() (string, error)) error {
 	for path, sub := range schema.Subschemas() {
 		// continue recursively
-		if err := updateRefK8sAliasRec(ptr.Add(path), sub, urlFunc); err != nil {
+		if err := updateRefK8sAliasRec(ptr.AddSmall(path), sub, urlFunc); err != nil {
 			return err
 		}
 	}

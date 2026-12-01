@@ -27,8 +27,13 @@ func ParsePtr(path string) Ptr {
 		return nil
 	}
 	split := strings.Split(path, "/")
-	for i := range split {
-		split[i] = pointerReplacer.Replace(pointerReplacerReverse.Replace(split[i]))
+	// strings.Replacer.Replace always allocates, so avoid when possible
+	if strings.Contains(path, "~") {
+		for i := range split {
+			if strings.Contains(split[i], "~") {
+				split[i] = pointerReplacer.Replace(pointerReplacerReverse.Replace(split[i]))
+			}
+		}
 	}
 	return Ptr(split)
 }
@@ -46,9 +51,16 @@ var pointerReplacerReverse = strings.NewReplacer(
 
 func (p Ptr) Prop(name ...string) Ptr {
 	for _, s := range name {
-		p = append(p, pointerReplacer.Replace(s))
+		p = append(p, toPtrProp(s))
 	}
 	return p
+}
+
+func toPtrProp(s string) string {
+	if strings.ContainsAny(s, "~/") {
+		return pointerReplacer.Replace(s)
+	}
+	return s
 }
 
 func (p Ptr) Item(index ...int) Ptr {
@@ -63,6 +75,18 @@ func (p Ptr) Add(other ...Ptr) Ptr {
 		p = append(p, o...)
 	}
 	return p
+}
+
+func (p Ptr) AddSmall(small SmallPtr) Ptr {
+	switch small.kind {
+	case smallPtrProp:
+		// passing keyword as-is, as it's only meant to be used for static keywords
+		return append(p, small.keyword, toPtrProp(small.prop))
+	case smallPtrItem:
+		return append(p, small.keyword, strconv.Itoa(small.item))
+	default:
+		return append(p, small.keyword)
+	}
 }
 
 func (p Ptr) HasPrefix(prefix Ptr) bool {
@@ -183,4 +207,36 @@ func (ptr Ptr) resolveSlice(schema *Schema) (*Schema, bool) {
 	default:
 		return nil, false
 	}
+}
+
+func NewSmallPtr(keyword string) SmallPtr {
+	return SmallPtr{keyword: keyword, kind: smallPtrKeyword}
+}
+
+func NewSmallPtrProp(keyword, prop string) SmallPtr {
+	return SmallPtr{keyword: keyword, prop: prop, kind: smallPtrProp}
+}
+
+func NewSmallPtrItem(keyword string, item int) SmallPtr {
+	return SmallPtr{keyword: keyword, item: item, kind: smallPtrItem}
+}
+
+type smallPtrKind byte
+
+const (
+	smallPtrKeyword smallPtrKind = iota // e.g "not", "items"
+	smallPtrProp                        // e.g "properties"
+	smallPtrItem                        // e.g "allOf"
+)
+
+// SmallPtr is used for zero-allocation pointer in fast paths, only used for building a proper [Ptr]
+type SmallPtr struct {
+	keyword string
+	prop    string
+	item    int
+	kind    smallPtrKind
+}
+
+func (p SmallPtr) String() string {
+	return Ptr(nil).AddSmall(p).String()
 }

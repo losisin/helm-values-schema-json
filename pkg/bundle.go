@@ -102,7 +102,7 @@ func BundleSchema(ctx context.Context, loader Loader, schema *Schema, basePathFo
 
 func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *Schema, basePathForIDs string) error {
 	for path, subSchema := range schema.Subschemas() {
-		ptr := ptr.Add(path)
+		ptr := ptr.AddSmall(path)
 		if err := bundleSchemaRec(ctx, ptr, loader, root, subSchema, basePathForIDs); err != nil {
 			return err
 		}
@@ -312,7 +312,7 @@ func bundleChangeRefsRec(parentDefPtr, ptr Ptr, root, schema *Schema) error {
 	}
 
 	for subPath, subSchema := range schema.Subschemas() {
-		if err := bundleChangeRefsRec(parentDefPtr, ptr.Add(subPath), root, subSchema); err != nil {
+		if err := bundleChangeRefsRec(parentDefPtr, ptr.AddSmall(subPath), root, subSchema); err != nil {
 			return err
 		}
 	}
@@ -393,7 +393,7 @@ func removeUnusedDefs(schema *Schema, refCounts map[*Schema]int) int {
 
 func findUnusedDefs(ptr Ptr, root, schema *Schema, refCounts map[*Schema]int) {
 	for path, def := range schema.Subschemas() {
-		findUnusedDefs(ptr.Add(path), root, def, refCounts)
+		findUnusedDefs(ptr.AddSmall(path), root, def, refCounts)
 	}
 
 	if schema.Ref == "" {
