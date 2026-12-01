@@ -152,22 +152,6 @@ func mergeOrderedMap[K comparable, V any](dest, src *omap.Map[K, V]) *omap.Map[K
 	return dest
 }
 
-func mergeSchemasMap(dest, src map[string]*Schema) map[string]*Schema {
-	if src != nil {
-		if dest == nil {
-			dest = make(map[string]*Schema)
-		}
-		for defName, srcDefSchema := range src {
-			if destDefSchema, exists := dest[defName]; exists {
-				dest[defName] = mergeSchemas(destDefSchema, srcDefSchema)
-			} else {
-				dest[defName] = srcDefSchema
-			}
-		}
-	}
-	return dest
-}
-
 func mergeSchemasOrderedMap(dest, src *omap.Map[string, *Schema]) *omap.Map[string, *Schema] {
 	if src != nil {
 		if dest == nil {
