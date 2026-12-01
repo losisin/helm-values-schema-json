@@ -290,14 +290,6 @@ func TestMergeSchemas(t *testing.T) {
 	}
 }
 
-func TestMergeHelpers(t *testing.T) {
-	got := mergeMap(map[string]int{"foo": 1}, map[string]int{"bar": 2})
-	testutil.Equal(t, map[string]int{"foo": 1, "bar": 2}, got)
-
-	got = mergeMap(nil, map[string]int{"bar": 2})
-	testutil.Equal(t, map[string]int{"bar": 2}, got)
-}
-
 func TestEnsureCompliant(t *testing.T) {
 	tests := []struct {
 		name                   string

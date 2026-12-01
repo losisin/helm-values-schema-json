@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -128,17 +127,6 @@ func enumContains(enums []any, elem any) bool {
 		}
 	}
 	return false
-}
-
-func mergeMap[K comparable, V any](dest, src map[K]V) map[K]V {
-	if src == nil {
-		return dest
-	}
-	if dest == nil {
-		dest = make(map[K]V, len(src))
-	}
-	maps.Copy(dest, src)
-	return dest
 }
 
 func mergeOrderedMap[K comparable, V any](dest, src *omap.Map[K, V]) *omap.Map[K, V] {
