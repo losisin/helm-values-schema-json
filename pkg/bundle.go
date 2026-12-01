@@ -100,7 +100,7 @@ func BundleSchema(ctx context.Context, loader Loader, schema *Schema, basePathFo
 
 func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *Schema, basePathForIDs string) error {
 	for path, subSchema := range schema.Subschemas() {
-		ptr := ptr.Add(path)
+		ptr := ptr.AddSmall(path)
 		if err := bundleSchemaRec(ctx, ptr, loader, root, subSchema, basePathForIDs); err != nil {
 			return err
 		}
@@ -294,7 +294,7 @@ func bundleChangeRefsRec(parentDefPtr, ptr Ptr, root, schema *Schema) error {
 	}
 
 	for subPath, subSchema := range schema.Subschemas() {
-		if err := bundleChangeRefsRec(parentDefPtr, ptr.Add(subPath), root, subSchema); err != nil {
+		if err := bundleChangeRefsRec(parentDefPtr, ptr.AddSmall(subPath), root, subSchema); err != nil {
 			return err
 		}
 	}
@@ -376,7 +376,7 @@ func (u *defUsage) walk(schema *Schema) {
 	}
 
 	for path, sub := range schema.Subschemas() {
-		if !isDefPtr(path) {
+		if !isDefSmallPtr(path) {
 			u.walk(sub)
 		}
 	}
@@ -423,6 +423,12 @@ func (u *defUsage) markUsed(def *Schema) {
 // "$defs" or "definitions" entry, e.g "/$defs/foo.json"
 func isDefPtr(ptr Ptr) bool {
 	return len(ptr) == 2 && (ptr[0] == "$defs" || ptr[0] == "definitions")
+}
+
+// isDefPtr reports whether the pointer is exactly a single
+// "$defs" or "definitions" entry, e.g "/$defs/foo.json"
+func isDefSmallPtr(ptr SmallPtr) bool {
+	return ptr.kind != smallPtrKeyword && (ptr.keyword == "$defs" || ptr.keyword == "definitions")
 }
 
 func trimFragment(ref string) string {
