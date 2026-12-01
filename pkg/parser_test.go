@@ -1127,11 +1127,6 @@ func TestApplyMarkdownDescription(t *testing.T) {
 
 func TestIsAppliedInPlace(t *testing.T) {
 	t.Parallel()
-	t.Run("nil ptr", func(t *testing.T) {
-		got := isAppliedInPlace(nil)
-		testutil.Equal(t, false, got)
-	})
-
 	tests := []struct {
 		prop string
 		want bool
@@ -1158,11 +1153,15 @@ func TestIsAppliedInPlace(t *testing.T) {
 		t.Run(test.prop, func(t *testing.T) {
 			t.Parallel()
 			t.Run("only", func(t *testing.T) {
-				got := isAppliedInPlace(NewPtr(test.prop))
+				got := isAppliedInPlace(NewSmallPtr(test.prop))
 				testutil.Equal(t, test.want, got)
 			})
-			t.Run("longer path", func(t *testing.T) {
-				got := isAppliedInPlace(NewPtr(test.prop, "items", "default"))
+			t.Run("prop", func(t *testing.T) {
+				got := isAppliedInPlace(NewSmallPtrProp(test.prop, "things"))
+				testutil.Equal(t, test.want, got)
+			})
+			t.Run("item", func(t *testing.T) {
+				got := isAppliedInPlace(NewSmallPtrItem(test.prop, 1))
 				testutil.Equal(t, test.want, got)
 			})
 		})
