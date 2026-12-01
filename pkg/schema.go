@@ -452,110 +452,110 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 	return schema, nil
 }
 
-func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
-	return func(yield func(Ptr, *Schema) bool) {
+func (schema *Schema) Subschemas() iter.Seq2[SmallPtr, *Schema] {
+	return func(yield func(SmallPtr, *Schema) bool) {
 		for index, subSchema := range schema.AllOf {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("allOf").Item(index), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrItem("allOf", index), subSchema) {
 				return
 			}
 		}
 		for index, subSchema := range schema.AnyOf {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("anyOf").Item(index), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrItem("anyOf", index), subSchema) {
 				return
 			}
 		}
 		for index, subSchema := range schema.OneOf {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("oneOf").Item(index), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrItem("oneOf", index), subSchema) {
 				return
 			}
 		}
 		if schema.Not != nil {
-			if schema.Not.Kind() == SchemaKindObject && !yield(ptrNot, schema.Not) {
+			if schema.Not.Kind() == SchemaKindObject && !yield(NewSmallPtr("not"), schema.Not) {
 				return
 			}
 		}
 		if schema.If != nil {
-			if schema.If.Kind() == SchemaKindObject && !yield(ptrIf, schema.If) {
+			if schema.If.Kind() == SchemaKindObject && !yield(NewSmallPtr("if"), schema.If) {
 				return
 			}
 		}
 		if schema.Then != nil {
-			if schema.Then.Kind() == SchemaKindObject && !yield(ptrThen, schema.Then) {
+			if schema.Then.Kind() == SchemaKindObject && !yield(NewSmallPtr("then"), schema.Then) {
 				return
 			}
 		}
 		if schema.Else != nil {
-			if schema.Else.Kind() == SchemaKindObject && !yield(ptrElse, schema.Else) {
+			if schema.Else.Kind() == SchemaKindObject && !yield(NewSmallPtr("else"), schema.Else) {
 				return
 			}
 		}
 		if schema.ContentSchema != nil {
-			if schema.ContentSchema.Kind() == SchemaKindObject && !yield(ptrContentSchema, schema.ContentSchema) {
+			if schema.ContentSchema.Kind() == SchemaKindObject && !yield(NewSmallPtr("contentSchema"), schema.ContentSchema) {
 				return
 			}
 		}
 		if schema.Contains != nil {
-			if schema.Contains.Kind() == SchemaKindObject && !yield(ptrContains, schema.Contains) {
+			if schema.Contains.Kind() == SchemaKindObject && !yield(NewSmallPtr("contains"), schema.Contains) {
 				return
 			}
 		}
 		for index, subSchema := range schema.PrefixItems {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("prefixItems").Item(index), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrItem("prefixItems", index), subSchema) {
 				return
 			}
 		}
 		if schema.Items != nil {
-			if schema.Items.Kind() == SchemaKindObject && !yield(ptrItems, schema.Items) {
+			if schema.Items.Kind() == SchemaKindObject && !yield(NewSmallPtr("items"), schema.Items) {
 				return
 			}
 		}
 		if schema.AdditionalItems != nil {
-			if schema.AdditionalItems.Kind() == SchemaKindObject && !yield(ptrAdditionalItems, schema.AdditionalItems) {
+			if schema.AdditionalItems.Kind() == SchemaKindObject && !yield(NewSmallPtr("additionalItems"), schema.AdditionalItems) {
 				return
 			}
 		}
 		if schema.UnevaluatedItems != nil {
-			if schema.UnevaluatedItems.Kind() == SchemaKindObject && !yield(ptrUnevaluatedItems, schema.UnevaluatedItems) {
+			if schema.UnevaluatedItems.Kind() == SchemaKindObject && !yield(NewSmallPtr("unevaluatedItems"), schema.UnevaluatedItems) {
 				return
 			}
 		}
 		if schema.PropertyNames != nil {
-			if schema.PropertyNames.Kind() == SchemaKindObject && !yield(ptrPropertyNames, schema.PropertyNames) {
+			if schema.PropertyNames.Kind() == SchemaKindObject && !yield(NewSmallPtr("propertyNames"), schema.PropertyNames) {
 				return
 			}
 		}
 		for key, subSchema := range schema.Properties.All() {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("properties", key), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrProp("properties", key), subSchema) {
 				return
 			}
 		}
 		for key, subSchema := range iterMapOrdered(schema.PatternProperties) {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("patternProperties", key), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrProp("patternProperties", key), subSchema) {
 				return
 			}
 		}
 		if schema.AdditionalProperties != nil {
-			if schema.AdditionalProperties.Kind() == SchemaKindObject && !yield(ptrAdditionalProperties, schema.AdditionalProperties) {
+			if schema.AdditionalProperties.Kind() == SchemaKindObject && !yield(NewSmallPtr("additionalProperties"), schema.AdditionalProperties) {
 				return
 			}
 		}
 		if schema.UnevaluatedProperties != nil {
-			if schema.UnevaluatedProperties.Kind() == SchemaKindObject && !yield(ptrUnevaluatedProperties, schema.UnevaluatedProperties) {
+			if schema.UnevaluatedProperties.Kind() == SchemaKindObject && !yield(NewSmallPtr("unevaluatedProperties"), schema.UnevaluatedProperties) {
 				return
 			}
 		}
 		for key, subSchema := range iterMapOrdered(schema.DependentSchemas) {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("dependentSchemas", key), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrProp("dependentSchemas", key), subSchema) {
 				return
 			}
 		}
 		for key, subSchema := range iterMapOrdered(schema.Defs) {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("$defs", key), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrProp("$defs", key), subSchema) {
 				return
 			}
 		}
 		for key, subSchema := range iterMapOrdered(schema.Definitions) {
-			if subSchema.Kind() == SchemaKindObject && !yield(NewPtr("definitions", key), subSchema) {
+			if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrProp("definitions", key), subSchema) {
 				return
 			}
 		}
