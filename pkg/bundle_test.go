@@ -502,6 +502,48 @@ func TestBundle(t *testing.T) {
 		},
 
 		{
+			name: "moved def with id is bundled while iterating root defs",
+			schema: &Schema{
+				Defs: omap.Of(
+					omap.E("local", &Schema{Ref: "foo.json"}),
+				),
+			},
+			loader: DummyLoader{
+				func(ctx context.Context, ref *url.URL) (*Schema, error) {
+					switch ref.String() {
+					case "foo.json":
+						return &Schema{
+							Defs: omap.Of(
+								omap.E("bar.json", &Schema{
+									ID:  "bar.json",
+									Ref: "baz.json",
+								}),
+							),
+						}, nil
+					case "baz.json":
+						return &Schema{Type: "number"}, nil
+					default:
+						return nil, fmt.Errorf("undefined test schema: %s", ref)
+					}
+				},
+			},
+			want: &Schema{
+				Defs: omap.Of(
+					omap.E("local", &Schema{Ref: "foo.json"}),
+					omap.E("bar.json", &Schema{
+						ID:  "bar.json",
+						Ref: "baz.json",
+					}),
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+					omap.E("baz.json", &Schema{
+						ID:   "baz.json",
+						Type: "number",
+					}),
+				),
+			},
+		},
+
+		{
 			name: "subschema is bundled without id",
 			schema: &Schema{
 				Items: &Schema{Ref: "foo.json"},

@@ -148,13 +148,24 @@ func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *
 	}
 
 	// Copy over $defs
-	moveDefToRoot(root, &loaded.Defs)
-	moveDefToRoot(root, &loaded.Definitions)
+	moved := moveDefToRoot(root, &loaded.Defs, nil)
+	moved = moveDefToRoot(root, &loaded.Definitions, moved)
 
 	// Add the value itself
 	root.Defs.Set(generateBundledName(loaded.ID, root.Defs), loaded)
 
-	return bundleSchemaRec(ctx, ptr, loader, root, loaded, basePathForIDs)
+	if err := bundleSchemaRec(ctx, ptr, loader, root, loaded, basePathForIDs); err != nil {
+		return err
+	}
+
+	// The moved defs are no longer reachable from the loaded schema, and
+	// may not be reached by any ongoing iteration of the root $defs either.
+	for _, name := range moved {
+		if err := bundleSchemaRec(ctx, NewPtr("$defs", name), loader, root, root.Defs.Get(name), basePathForIDs); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // refRelativeToNearestID takes in a [Ptr], tries to resolve it on the target schema,
@@ -206,18 +217,23 @@ func refRelativeToBasePath(ref *url.URL, basePathForIDs string) *url.URL {
 	}
 }
 
-func moveDefToRoot(root *Schema, defs **omap.Map[string, *Schema]) {
+// moveDefToRoot moves all defs that have an $id into the root $defs,
+// and appends the names they got in the root $defs to the moved slice.
+func moveDefToRoot(root *Schema, defs **omap.Map[string, *Schema], moved []string) []string {
 	(*defs).DeleteFunc(func(key string, def *Schema) bool {
 		if def.ID == "" {
 			// Only move items that are referenced by $id.
 			return false
 		}
-		root.Defs.Set(generateBundledName(def.ID, root.Defs), def)
+		name := generateBundledName(def.ID, root.Defs)
+		root.Defs.Set(name, def)
+		moved = append(moved, name)
 		return true
 	})
 	if (*defs).Len() == 0 {
 		*defs = nil
 	}
+	return moved
 }
 
 func generateBundledName(id string, defs *omap.Map[string, *Schema]) string {
