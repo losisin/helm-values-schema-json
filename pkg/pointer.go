@@ -26,9 +26,20 @@ func ParsePtr(path string) Ptr {
 	if path == "" {
 		return nil
 	}
+	if !strings.Contains(path, "/") {
+		if strings.Contains(path, "~") {
+			return Ptr{pointerReplacer.Replace(pointerReplacerReverse.Replace(path))}
+		}
+		return Ptr{path}
+	}
 	split := strings.Split(path, "/")
-	for i := range split {
-		split[i] = pointerReplacer.Replace(pointerReplacerReverse.Replace(split[i]))
+	// strings.Replacer.Replace always allocates, so avoid when possible
+	if strings.Contains(path, "~") {
+		for i := range split {
+			if strings.Contains(split[i], "~") {
+				split[i] = pointerReplacer.Replace(pointerReplacerReverse.Replace(split[i]))
+			}
+		}
 	}
 	return Ptr(split)
 }
