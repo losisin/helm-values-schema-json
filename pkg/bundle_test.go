@@ -504,21 +504,17 @@ func TestBundle(t *testing.T) {
 		{
 			name: "moved def with id is bundled while iterating root defs",
 			schema: &Schema{
-				Defs: omap.Of(
-					omap.E("local", &Schema{Ref: "foo.json"}),
-				),
+				Defs: omap.Of(omap.E("local", &Schema{Ref: "foo.json"})),
 			},
 			loader: DummyLoader{
 				func(ctx context.Context, ref *url.URL) (*Schema, error) {
 					switch ref.String() {
 					case "foo.json":
 						return &Schema{
-							Defs: omap.Of(
-								omap.E("bar.json", &Schema{
-									ID:  "bar.json",
-									Ref: "baz.json",
-								}),
-							),
+							Defs: omap.Of(omap.E("bar.json", &Schema{
+								ID:  "bar.json",
+								Ref: "baz.json",
+							})),
 						}, nil
 					case "baz.json":
 						return &Schema{Type: "number"}, nil
@@ -530,15 +526,9 @@ func TestBundle(t *testing.T) {
 			want: &Schema{
 				Defs: omap.Of(
 					omap.E("local", &Schema{Ref: "foo.json"}),
-					omap.E("bar.json", &Schema{
-						ID:  "bar.json",
-						Ref: "baz.json",
-					}),
+					omap.E("bar.json", &Schema{ID: "bar.json", Ref: "baz.json"}),
 					omap.E("foo.json", &Schema{ID: "foo.json"}),
-					omap.E("baz.json", &Schema{
-						ID:   "baz.json",
-						Type: "number",
-					}),
+					omap.E("baz.json", &Schema{ID: "baz.json", Type: "number"}),
 				),
 			},
 		},
@@ -553,14 +543,8 @@ func TestBundle(t *testing.T) {
 					switch ref.String() {
 					case "foo.json":
 						return &Schema{
-							Properties: omap.Of(
-								omap.E("num", &Schema{Ref: "#/$defs/bar.json"}),
-							),
-							Defs: omap.Of(
-								omap.E("bar.json", &Schema{
-									Type: "number",
-								}),
-							),
+							Properties: omap.Of(omap.E("num", &Schema{Ref: "#/$defs/bar.json"})),
+							Defs:       omap.Of(omap.E("bar.json", &Schema{Type: "number"})),
 						}, nil
 					default:
 						return nil, fmt.Errorf("undefined test schema: %s", ref)
@@ -569,19 +553,11 @@ func TestBundle(t *testing.T) {
 			},
 			want: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: omap.Of(
-					omap.E("foo.json", &Schema{
-						ID: "foo.json",
-						Properties: omap.Of(
-							omap.E("num", &Schema{Ref: "#/$defs/bar.json"}),
-						),
-						Defs: omap.Of(
-							omap.E("bar.json", &Schema{
-								Type: "number",
-							}),
-						),
-					}),
-				),
+				Defs: omap.Of(omap.E("foo.json", &Schema{
+					ID:         "foo.json",
+					Properties: omap.Of(omap.E("num", &Schema{Ref: "#/$defs/bar.json"})),
+					Defs:       omap.Of(omap.E("bar.json", &Schema{Type: "number"})),
+				})),
 			},
 		},
 
@@ -663,6 +639,47 @@ func TestBundle_Errors(t *testing.T) {
 			},
 			loader:  DummyLoader{},
 			wantErr: `/properties/foo/$ref: parse "::": missing protocol scheme`,
+		},
+		{
+			name: "error in loaded schema",
+			schema: &Schema{
+				Properties: omap.Of(omap.E("foo", &Schema{Ref: "foo.json"})),
+			},
+			loader: DummyLoader{
+				func(ctx context.Context, ref *url.URL) (*Schema, error) {
+					switch ref.String() {
+					case "foo.json":
+						return &Schema{
+							Properties: omap.Of(omap.E("bar", &Schema{Ref: "bar.json"})),
+						}, nil
+					default:
+						return nil, fmt.Errorf("undefined test schema: %s", ref)
+					}
+				},
+			},
+			wantErr: `/properties/foo/properties/bar/$ref: undefined test schema: bar.json`,
+		},
+		{
+			name: "error in moved def",
+			schema: &Schema{
+				Properties: omap.Of(omap.E("foo", &Schema{Ref: "foo.json"})),
+			},
+			loader: DummyLoader{
+				func(ctx context.Context, ref *url.URL) (*Schema, error) {
+					switch ref.String() {
+					case "foo.json":
+						return &Schema{
+							Defs: omap.Of(omap.E("bar.json", &Schema{
+								ID:  "bar.json",
+								Ref: "baz.json",
+							})),
+						}, nil
+					default:
+						return nil, fmt.Errorf("undefined test schema: %s", ref)
+					}
+				},
+			},
+			wantErr: `/$defs/bar.json/$ref: undefined test schema: baz.json`,
 		},
 	}
 
