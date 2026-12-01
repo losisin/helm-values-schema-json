@@ -453,6 +453,9 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 }
 
 func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
+	// needs to be a declared method instead of func literal,
+	// otherwise the iterator implementation will escape to the heap,
+	// as it would be a way too big func literal body
 	return schema.subschemas
 }
 
