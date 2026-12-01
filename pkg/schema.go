@@ -470,32 +470,32 @@ func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
 			}
 		}
 		if schema.Not != nil {
-			if schema.Not.Kind() == SchemaKindObject && !yield(NewPtr("not"), schema.Not) {
+			if schema.Not.Kind() == SchemaKindObject && !yield(ptrNot, schema.Not) {
 				return
 			}
 		}
 		if schema.If != nil {
-			if schema.If.Kind() == SchemaKindObject && !yield(NewPtr("if"), schema.If) {
+			if schema.If.Kind() == SchemaKindObject && !yield(ptrIf, schema.If) {
 				return
 			}
 		}
 		if schema.Then != nil {
-			if schema.Then.Kind() == SchemaKindObject && !yield(NewPtr("then"), schema.Then) {
+			if schema.Then.Kind() == SchemaKindObject && !yield(ptrThen, schema.Then) {
 				return
 			}
 		}
 		if schema.Else != nil {
-			if schema.Else.Kind() == SchemaKindObject && !yield(NewPtr("else"), schema.Else) {
+			if schema.Else.Kind() == SchemaKindObject && !yield(ptrElse, schema.Else) {
 				return
 			}
 		}
 		if schema.ContentSchema != nil {
-			if schema.ContentSchema.Kind() == SchemaKindObject && !yield(NewPtr("contentSchema"), schema.ContentSchema) {
+			if schema.ContentSchema.Kind() == SchemaKindObject && !yield(ptrContentSchema, schema.ContentSchema) {
 				return
 			}
 		}
 		if schema.Contains != nil {
-			if schema.Contains.Kind() == SchemaKindObject && !yield(NewPtr("contains"), schema.Contains) {
+			if schema.Contains.Kind() == SchemaKindObject && !yield(ptrContains, schema.Contains) {
 				return
 			}
 		}
@@ -505,22 +505,22 @@ func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
 			}
 		}
 		if schema.Items != nil {
-			if schema.Items.Kind() == SchemaKindObject && !yield(NewPtr("items"), schema.Items) {
+			if schema.Items.Kind() == SchemaKindObject && !yield(ptrItems, schema.Items) {
 				return
 			}
 		}
 		if schema.AdditionalItems != nil {
-			if schema.AdditionalItems.Kind() == SchemaKindObject && !yield(NewPtr("additionalItems"), schema.AdditionalItems) {
+			if schema.AdditionalItems.Kind() == SchemaKindObject && !yield(ptrAdditionalItems, schema.AdditionalItems) {
 				return
 			}
 		}
 		if schema.UnevaluatedItems != nil {
-			if schema.UnevaluatedItems.Kind() == SchemaKindObject && !yield(NewPtr("unevaluatedItems"), schema.UnevaluatedItems) {
+			if schema.UnevaluatedItems.Kind() == SchemaKindObject && !yield(ptrUnevaluatedItems, schema.UnevaluatedItems) {
 				return
 			}
 		}
 		if schema.PropertyNames != nil {
-			if schema.PropertyNames.Kind() == SchemaKindObject && !yield(NewPtr("propertyNames"), schema.PropertyNames) {
+			if schema.PropertyNames.Kind() == SchemaKindObject && !yield(ptrPropertyNames, schema.PropertyNames) {
 				return
 			}
 		}
@@ -535,12 +535,12 @@ func (schema *Schema) Subschemas() iter.Seq2[Ptr, *Schema] {
 			}
 		}
 		if schema.AdditionalProperties != nil {
-			if schema.AdditionalProperties.Kind() == SchemaKindObject && !yield(NewPtr("additionalProperties"), schema.AdditionalProperties) {
+			if schema.AdditionalProperties.Kind() == SchemaKindObject && !yield(ptrAdditionalProperties, schema.AdditionalProperties) {
 				return
 			}
 		}
 		if schema.UnevaluatedProperties != nil {
-			if schema.UnevaluatedProperties.Kind() == SchemaKindObject && !yield(NewPtr("unevaluatedProperties"), schema.UnevaluatedProperties) {
+			if schema.UnevaluatedProperties.Kind() == SchemaKindObject && !yield(ptrUnevaluatedProperties, schema.UnevaluatedProperties) {
 				return
 			}
 		}

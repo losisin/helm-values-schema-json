@@ -15,6 +15,22 @@ import (
 // A nil value is equivalent to an empty path: "/"
 type Ptr []string
 
+// Common pointer values, useful for avoiding allocations
+var (
+	ptrNot                   = Ptr{"not"}
+	ptrIf                    = Ptr{"if"}
+	ptrThen                  = Ptr{"then"}
+	ptrElse                  = Ptr{"else"}
+	ptrContentSchema         = Ptr{"contentSchema"}
+	ptrContains              = Ptr{"contains"}
+	ptrItems                 = Ptr{"items"}
+	ptrAdditionalItems       = Ptr{"additionalItems"}
+	ptrUnevaluatedItems      = Ptr{"unevaluatedItems"}
+	ptrPropertyNames         = Ptr{"propertyNames"}
+	ptrAdditionalProperties  = Ptr{"additionalProperties"}
+	ptrUnevaluatedProperties = Ptr{"unevaluatedProperties"}
+)
+
 // NewPtr returns a new [Ptr] with optionally provided property names
 func NewPtr(name ...string) Ptr {
 	return (Ptr{}).Prop(name...)
