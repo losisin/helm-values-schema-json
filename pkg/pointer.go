@@ -133,7 +133,11 @@ type ResolvedSchema struct {
 //	Resolve(schema, NewPtr("/$defs/foo/items/type"))
 //	// => []*Schema{ "/$defs", "/$defs/foo", "/$defs/foo/items" }
 func (ptr Ptr) Resolve(schema *Schema) []ResolvedSchema {
-	var result []ResolvedSchema
+	if schema == nil {
+		return nil
+	}
+	// Each step consumes at least one segment, so this avoids growing the slice
+	result := make([]ResolvedSchema, 0, len(ptr)+1)
 	var offset int
 	for schema != nil {
 		result = append(result, ResolvedSchema{ptr[:offset], schema})

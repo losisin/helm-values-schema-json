@@ -262,10 +262,10 @@ func (m *Map[K, V]) Clone() *Map[K, V] {
 //
 // Returns a noop iterator if map is nil.
 func (m *Map[K, V]) All() iter.Seq2[K, V] {
-	if m == nil {
-		return func(yield func(K, V) bool) {}
-	}
 	return func(yield func(K, V) bool) {
+		if m == nil {
+			return
+		}
 		m.iters++
 		defer func() { m.iters-- }()
 		for i, k := range m.keys {
@@ -280,10 +280,10 @@ func (m *Map[K, V]) All() iter.Seq2[K, V] {
 //
 // Returns a noop iterator if map is nil.
 func (m *Map[K, V]) Keys() iter.Seq[K] {
-	if m == nil {
-		return func(yield func(K) bool) {}
-	}
 	return func(yield func(K) bool) {
+		if m == nil {
+			return
+		}
 		m.iters++
 		defer func() { m.iters-- }()
 		for i := range m.keys {
@@ -299,10 +299,10 @@ func (m *Map[K, V]) Keys() iter.Seq[K] {
 //
 // Returns a noop iterator if map is nil.
 func (m *Map[K, V]) Values() iter.Seq[V] {
-	if m == nil {
-		return func(yield func(V) bool) {}
-	}
 	return func(yield func(V) bool) {
+		if m == nil {
+			return
+		}
 		m.iters++
 		defer func() { m.iters-- }()
 		for i := range m.values {
