@@ -537,6 +537,14 @@ func TestPtr_Resolve(t *testing.T) {
 				}
 			},
 		},
+		{
+			name:   "nil schema",
+			schema: nil,
+			ptr:    NewPtr("foo"),
+			want: func(schema *Schema) []ResolvedSchema {
+				return nil
+			},
+		},
 	}
 
 	for _, tt := range tests {
