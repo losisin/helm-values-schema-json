@@ -86,7 +86,6 @@ func TestSchemaIsZero(t *testing.T) {
 		exampleString      = "foo"
 		exampleBool        = true
 		exampleSchema      = &Schema{ID: exampleString}
-		exampleMap         = map[string]*Schema{exampleString: exampleSchema}
 		exampleOMap        = omap.Of(omap.E(exampleString, exampleSchema))
 		exampleSchemaSlice = []*Schema{exampleSchema}
 		exampleAnySlice    = []any{exampleString}
@@ -159,14 +158,14 @@ func TestSchemaIsZero(t *testing.T) {
 		{name: "MinProperties", schema: &Schema{MinProperties: &exampleUint64}},
 		{name: "UnevaluatedItems", schema: &Schema{UnevaluatedItems: exampleSchema}},
 		{name: "Properties", schema: &Schema{Properties: exampleOMap}},
-		{name: "PatternProperties", schema: &Schema{PatternProperties: exampleMap}},
+		{name: "PatternProperties", schema: &Schema{PatternProperties: exampleOMap}},
 		{name: "AdditionalProperties", schema: &Schema{AdditionalProperties: exampleSchema}},
 		{name: "UnevaluatedProperties", schema: &Schema{UnevaluatedProperties: exampleSchema}},
-		{name: "DependentRequired", schema: &Schema{DependentRequired: map[string][]string{exampleString: {exampleString}}}},
+		{name: "DependentRequired", schema: &Schema{DependentRequired: omap.Of(omap.E(exampleString, []string{exampleString}))}},
 		{name: "Dependencies", schema: &Schema{Dependencies: exampleAnySlice}},
-		{name: "DependentSchemas", schema: &Schema{DependentSchemas: exampleMap}},
-		{name: "Defs", schema: &Schema{Defs: exampleMap}},
-		{name: "Definitions", schema: &Schema{Definitions: exampleMap}},
+		{name: "DependentSchemas", schema: &Schema{DependentSchemas: exampleOMap}},
+		{name: "Defs", schema: &Schema{Defs: exampleOMap}},
+		{name: "Definitions", schema: &Schema{Definitions: exampleOMap}},
 	}
 
 	for _, tt := range tests {
@@ -921,25 +920,40 @@ func TestSchemaSubschemas_order(t *testing.T) {
 		{
 			name: "dependentSchemas",
 			schema: &Schema{
-				DependentSchemas: map[string]*Schema{"a": {ID: "a"}, "b": {ID: "b"}, "c": {ID: "c"}},
+				DependentSchemas: omap.Of(omap.E("a", &Schema{ID: "a"}), omap.E("b", &Schema{ID: "b"}), omap.E("c", &Schema{ID: "c"})),
 			},
 		},
 		{
 			name: "patternProperties",
 			schema: &Schema{
-				PatternProperties: map[string]*Schema{"a": {ID: "a"}, "b": {ID: "b"}, "c": {ID: "c"}, "d": {ID: "d"}},
+				PatternProperties: omap.Of(
+					omap.E("a", &Schema{ID: "a"}),
+					omap.E("b", &Schema{ID: "b"}),
+					omap.E("c", &Schema{ID: "c"}),
+					omap.E("d", &Schema{ID: "d"}),
+				),
 			},
 		},
 		{
 			name: "defs",
 			schema: &Schema{
-				Defs: map[string]*Schema{"a": {ID: "a"}, "b": {ID: "b"}, "c": {ID: "c"}, "d": {ID: "d"}},
+				Defs: omap.Of(
+					omap.E("a", &Schema{ID: "a"}),
+					omap.E("b", &Schema{ID: "b"}),
+					omap.E("c", &Schema{ID: "c"}),
+					omap.E("d", &Schema{ID: "d"}),
+				),
 			},
 		},
 		{
 			name: "definitions",
 			schema: &Schema{
-				Definitions: map[string]*Schema{"a": {ID: "a"}, "b": {ID: "b"}, "c": {ID: "c"}, "d": {ID: "d"}},
+				Definitions: omap.Of(
+					omap.E("a", &Schema{ID: "a"}),
+					omap.E("b", &Schema{ID: "b"}),
+					omap.E("c", &Schema{ID: "c"}),
+					omap.E("d", &Schema{ID: "d"}),
+				),
 			},
 		},
 		{
@@ -1049,12 +1063,12 @@ func TestSchemaSubschemas_pointers(t *testing.T) {
 		UnevaluatedItems:      &Schema{ID: "unevaluatedItems"},
 		PropertyNames:         &Schema{ID: "propertyNames"},
 		Properties:            omap.Of(omap.E("propA", &Schema{ID: "properties-propA"}), omap.E("propB", &Schema{ID: "properties-propB"})),
-		PatternProperties:     map[string]*Schema{"^[a-z]+$": {ID: "patternProperties-key"}},
+		PatternProperties:     omap.Of(omap.E("^[a-z]+$", &Schema{ID: "patternProperties-key"})),
 		AdditionalProperties:  &Schema{ID: "additionalProperties"},
 		UnevaluatedProperties: &Schema{ID: "unevaluatedProperties"},
-		DependentSchemas:      map[string]*Schema{"depA": {ID: "dependentSchemas-depA"}},
-		Defs:                  map[string]*Schema{"defA": {ID: "$defs-defA"}},
-		Definitions:           map[string]*Schema{"defB": {ID: "definitions-defB"}},
+		DependentSchemas:      omap.Of(omap.E("depA", &Schema{ID: "dependentSchemas-depA"})),
+		Defs:                  omap.Of(omap.E("defA", &Schema{ID: "$defs-defA"})),
+		Definitions:           omap.Of(omap.E("defB", &Schema{ID: "definitions-defB"})),
 	}
 
 	want := map[string]string{

@@ -220,6 +220,92 @@ func TestDelete(t *testing.T) {
 	}
 }
 
+func TestDeleteFunc(t *testing.T) {
+	tests := []struct {
+		name      string
+		omap      *Map[string, int]
+		del       func(k string, v int) bool
+		want      *Map[string, int]
+		wantCount int
+	}{
+		{name: "nil", omap: nil, del: nil, want: nil, wantCount: 0},
+		{
+			name:      "empty",
+			omap:      &Map[string, int]{},
+			del:       func(k string, v int) bool { return true },
+			want:      &Map[string, int]{},
+			wantCount: 0,
+		},
+		{
+			name: "delete one",
+			omap: &Map[string, int]{
+				keys:   []string{"foo", "bar", "moo", "baz"},
+				values: []int{1, 2, 3, 4},
+			},
+			del: func(k string, v int) bool { return v == 3 },
+			want: &Map[string, int]{
+				keys:   []string{"foo", "bar", "baz"},
+				values: []int{1, 2, 4},
+			},
+			wantCount: 1,
+		},
+		{
+			name: "delete many",
+			omap: &Map[string, int]{
+				keys:   []string{"foo", "bar", "moo", "baz"},
+				values: []int{1, 2, 3, 4},
+			},
+			del: func(k string, v int) bool { return v != 3 },
+			want: &Map[string, int]{
+				keys:   []string{"moo"},
+				values: []int{3},
+			},
+			wantCount: 3,
+		},
+		{
+			name: "delete all",
+			omap: &Map[string, int]{
+				keys:   []string{"foo", "bar", "moo", "baz"},
+				values: []int{1, 2, 3, 4},
+			},
+			del: func(k string, v int) bool { return true },
+			want: &Map[string, int]{
+				keys:   []string{},
+				values: []int{},
+			},
+			wantCount: 4,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			origCap := test.omap.Cap()
+			test.omap.DeleteFunc(test.del)
+			testutil.Equal(t, test.want, test.omap)
+			assert.Equal(t, origCap, test.omap.Cap(), "capacity should not change")
+		})
+	}
+}
+
+func TestIndex(t *testing.T) {
+	tests := []struct {
+		name string
+		omap *Map[string, int]
+		key  string
+		want int
+	}{
+		{name: "nil", omap: nil, key: "foo", want: -1},
+		{name: "empty", omap: &Map[string, int]{}, key: "foo", want: -1},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, test.omap.Index(test.key), "Map.Index")
+			assert.Equal(t, test.want, test.omap.IndexFunc(func(k string, v int) bool { return k == test.key }), "Map.IndexFunc")
+		})
+	}
+}
+
 func TestClear(t *testing.T) {
 	tests := []struct {
 		name string
@@ -244,6 +330,31 @@ func TestClear(t *testing.T) {
 			assert.Equal(t, originalCap, test.omap.Cap(), "cap")
 		})
 	}
+}
+
+func TestClone(t *testing.T) {
+	t.Run("nil", func(t *testing.T) {
+		var omap *Map[string, int]
+		got := omap.Clone()
+		assert.Nil(t, got)
+	})
+	t.Run("with values", func(t *testing.T) {
+		omap := Map[string, int]{
+			keys:   []string{"foo"},
+			values: []int{123},
+		}
+
+		got := omap.Clone()
+
+		omap.keys[0] = "bar"
+		omap.values[0] = 2
+
+		want := &Map[string, int]{
+			keys:   []string{"foo"},
+			values: []int{123},
+		}
+		testutil.Equal(t, want, got)
+	})
 }
 
 func TestIter(t *testing.T) {
@@ -288,6 +399,12 @@ func TestIter(t *testing.T) {
 					testutil.Equal(t, test.wantKeys, keys)
 					testutil.Equal(t, test.wantValues, values)
 				})
+				t.Run("set", func(t *testing.T) {
+					clone := test.omap.Clone()
+					for range clone.All() {
+						assert.NotPanics(t, func() { clone.Set("x", 999) })
+					}
+				})
 			})
 
 			t.Run("keys", func(t *testing.T) {
@@ -298,6 +415,12 @@ func TestIter(t *testing.T) {
 				t.Run("full", func(t *testing.T) {
 					testutil.Equal(t, test.wantKeys, slices.Collect(test.omap.Keys()))
 				})
+				t.Run("set", func(t *testing.T) {
+					clone := test.omap.Clone()
+					for range clone.Keys() {
+						assert.NotPanics(t, func() { clone.Set("x", 999) })
+					}
+				})
 			})
 
 			t.Run("values", func(t *testing.T) {
@@ -307,6 +430,53 @@ func TestIter(t *testing.T) {
 				})
 				t.Run("full", func(t *testing.T) {
 					testutil.Equal(t, test.wantValues, slices.Collect(test.omap.Values()))
+				})
+				t.Run("set", func(t *testing.T) {
+					clone := test.omap.Clone()
+					for range clone.Values() {
+						assert.NotPanics(t, func() { clone.Set("x", 999) })
+					}
+				})
+			})
+		})
+	}
+}
+
+func TestIter_Panics(t *testing.T) {
+	tests := []struct {
+		name string
+		op   func(omap *Map[string, int])
+	}{
+		{name: "delete", op: func(omap *Map[string, int]) { omap.Delete("foo") }},
+		{name: "deletefunc", op: func(omap *Map[string, int]) { omap.DeleteFunc(func(k string, v int) bool { return true }) }},
+		{name: "clear", op: func(omap *Map[string, int]) { omap.Clear() }},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Run("all", func(t *testing.T) {
+				omap := Map[string, int]{keys: []string{"foo"}, values: []int{1}}
+				for range omap.All() {
+					assert.Panics(t, func() { test.op(&omap) })
+				}
+			})
+			t.Run("keys", func(t *testing.T) {
+				omap := Map[string, int]{keys: []string{"foo"}, values: []int{1}}
+				for range omap.Keys() {
+					assert.Panics(t, func() { test.op(&omap) })
+				}
+			})
+			t.Run("values", func(t *testing.T) {
+				omap := Map[string, int]{keys: []string{"foo"}, values: []int{1}}
+				for range omap.Values() {
+					assert.Panics(t, func() { test.op(&omap) })
+				}
+			})
+			t.Run("deletefunc", func(t *testing.T) {
+				omap := Map[string, int]{keys: []string{"foo"}, values: []int{1}}
+				omap.DeleteFunc(func(k string, v int) bool {
+					assert.Panics(t, func() { test.op(&omap) })
+					return true
 				})
 			})
 		})

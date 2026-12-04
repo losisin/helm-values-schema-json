@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -98,14 +97,14 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.MinProperties = cmp.Or(src.MinProperties, dest.MinProperties)
 	dest.PropertyNames = cmp.Or(src.PropertyNames, dest.PropertyNames)
 	dest.Properties = mergeSchemasOrderedMap(dest.Properties, src.Properties)
-	dest.PatternProperties = mergeSchemasMap(dest.PatternProperties, src.PatternProperties)
+	dest.PatternProperties = mergeSchemasOrderedMap(dest.PatternProperties, src.PatternProperties)
 	dest.AdditionalProperties = mergeSchemas(dest.AdditionalProperties, src.AdditionalProperties)
 	dest.UnevaluatedProperties = mergeSchemas(dest.UnevaluatedProperties, src.UnevaluatedProperties)
-	dest.DependentRequired = mergeMap(dest.DependentRequired, src.DependentRequired)
+	dest.DependentRequired = mergeOrderedMap(dest.DependentRequired, src.DependentRequired)
 	dest.Dependencies = cmp.Or(src.Dependencies, dest.Dependencies)
-	dest.DependentSchemas = mergeSchemasMap(dest.DependentSchemas, src.DependentSchemas)
-	dest.Defs = mergeSchemasMap(dest.Defs, src.Defs)
-	dest.Definitions = mergeSchemasMap(dest.Definitions, src.Definitions)
+	dest.DependentSchemas = mergeSchemasOrderedMap(dest.DependentSchemas, src.DependentSchemas)
+	dest.Defs = mergeSchemasOrderedMap(dest.Defs, src.Defs)
+	dest.Definitions = mergeSchemasOrderedMap(dest.Definitions, src.Definitions)
 
 	dest.RequiredByParent = dest.RequiredByParent || src.RequiredByParent
 	return dest
@@ -130,17 +129,6 @@ func enumContains(enums []any, elem any) bool {
 	return false
 }
 
-func mergeMap[K comparable, V any](dest, src map[K]V) map[K]V {
-	if src == nil {
-		return dest
-	}
-	if dest == nil {
-		dest = make(map[K]V, len(src))
-	}
-	maps.Copy(dest, src)
-	return dest
-}
-
 func mergeOrderedMap[K comparable, V any](dest, src *omap.Map[K, V]) *omap.Map[K, V] {
 	if src == nil {
 		return dest
@@ -149,22 +137,6 @@ func mergeOrderedMap[K comparable, V any](dest, src *omap.Map[K, V]) *omap.Map[K
 		dest = omap.New[K, V](src.Len())
 	}
 	omap.Copy(dest, src)
-	return dest
-}
-
-func mergeSchemasMap(dest, src map[string]*Schema) map[string]*Schema {
-	if src != nil {
-		if dest == nil {
-			dest = make(map[string]*Schema)
-		}
-		for defName, srcDefSchema := range src {
-			if destDefSchema, exists := dest[defName]; exists {
-				dest[defName] = mergeSchemas(destDefSchema, srcDefSchema)
-			} else {
-				dest[defName] = srcDefSchema
-			}
-		}
-	}
 	return dest
 }
 
@@ -339,7 +311,7 @@ func hasInPlaceApplicator(schema *Schema) bool {
 		len(schema.AllOf) > 0 ||
 		len(schema.AnyOf) > 0 ||
 		len(schema.OneOf) > 0 ||
-		len(schema.DependentSchemas) > 0 ||
+		!schema.DependentSchemas.IsZero() ||
 		schema.If != nil
 }
 

@@ -75,7 +75,7 @@ func TestBundleWithLoader_RelativeRefInCachedHTTPSchema(t *testing.T) {
 
 		ctx := ContextWithLogger(t.Context(), t)
 		require.NoError(t, bundleWithLoader(ctx, loader, schema, dir, false), run)
-		assert.Len(t, schema.Defs, 2, run)
+		assert.Equal(t, 2, schema.Defs.Len(), run)
 	}
 
 	// The second run must have used the cache
@@ -110,9 +110,9 @@ func TestRefRelativeToNearestID(t *testing.T) {
 			name: "invalid path",
 			ptr:  NewPtr("foo", "bar"),
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {ID: "hello"},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "hello"}),
+				),
 			},
 			want:   "",
 			wantOk: false,
@@ -121,9 +121,9 @@ func TestRefRelativeToNearestID(t *testing.T) {
 			name: "no schemas with id",
 			ptr:  NewPtr("$defs", "foo.json"),
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{}),
+				),
 			},
 			want:   "",
 			wantOk: false,
@@ -132,9 +132,9 @@ func TestRefRelativeToNearestID(t *testing.T) {
 			name: "match by id, but remaining no fragment",
 			ptr:  NewPtr("$defs", "foo.json"),
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {ID: "hello"},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "hello"}),
+				),
 			},
 			want:   "hello",
 			wantOk: true,
@@ -143,9 +143,9 @@ func TestRefRelativeToNearestID(t *testing.T) {
 			name: "match by id and keep fragment",
 			ptr:  NewPtr("$defs", "foo.json", "items"),
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {ID: "hello", Items: &Schema{}},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "hello", Items: &Schema{}}),
+				),
 			},
 			want:   "hello#/items",
 			wantOk: true,
@@ -287,39 +287,39 @@ func TestGenerateBundledName(t *testing.T) {
 	tests := []struct {
 		name string
 		id   string
-		defs map[string]*Schema
+		defs *omap.Map[string, *Schema]
 		want string
 	}{
 		{
 			name: "empty id",
 			id:   "",
-			defs: map[string]*Schema{},
+			defs: new(omap.Map[string, *Schema]),
 			want: "",
 		},
 		{
 			name: "new item",
 			id:   "foo.json",
-			defs: map[string]*Schema{},
+			defs: new(omap.Map[string, *Schema]),
 			want: "foo.json",
 		},
 		{
 			name: "colliding item",
 			id:   "some/path/foo.json",
-			defs: map[string]*Schema{
-				"foo.json": {
+			defs: omap.Of(
+				omap.E("foo.json", &Schema{
 					ID: "some/other/path/foo.json",
-				},
-			},
+				}),
+			),
 			want: "foo.json_2",
 		},
 		{
 			name: "existing item",
 			id:   "foo.json",
-			defs: map[string]*Schema{
-				"foo.json": {
+			defs: omap.Of(
+				omap.E("foo.json", &Schema{
 					ID: "foo.json",
-				},
-			},
+				}),
+			),
 			want: "foo.json",
 		},
 	}
@@ -363,9 +363,9 @@ func TestBundle(t *testing.T) {
 				Properties: omap.Of(
 					omap.E("foo", &Schema{Ref: "../some/file.json"}),
 				),
-				Defs: map[string]*Schema{
-					"file.json": {ID: "../some/file.json"},
-				},
+				Defs: omap.Of(
+					omap.E("file.json", &Schema{ID: "../some/file.json"}),
+				),
 			},
 		},
 
@@ -395,12 +395,12 @@ func TestBundle(t *testing.T) {
 						Ref: "../some/file.json",
 					}),
 				),
-				Defs: map[string]*Schema{
-					"file.json": {
+				Defs: omap.Of(
+					omap.E("file.json", &Schema{
 						ID:      "../some/file.json",
 						Comment: "Referred by: some-schema-id",
-					},
-				},
+					}),
+				),
 			},
 		},
 
@@ -424,23 +424,23 @@ func TestBundle(t *testing.T) {
 					omap.E("bar", &Schema{Ref: "../some/file.json"}),
 					omap.E("moo", &Schema{Ref: "../some/file.json"}),
 				),
-				Defs: map[string]*Schema{
-					"file.json": {ID: "../some/file.json"},
-				},
+				Defs: omap.Of(
+					omap.E("file.json", &Schema{ID: "../some/file.json"}),
+				),
 			},
 		},
 
 		{
 			name: "already bundled self",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"file.json": {
+				Defs: omap.Of(
+					omap.E("file.json", &Schema{
 						ID: "../some/file.json",
 						Properties: omap.Of(
 							omap.E("foo", &Schema{Ref: "../some/file.json"}),
 						),
-					},
-				},
+					}),
+				),
 			},
 			loader: DummyLoader{
 				LoadFunc: func(ctx context.Context, ref *url.URL) (*Schema, error) {
@@ -448,14 +448,14 @@ func TestBundle(t *testing.T) {
 				},
 			},
 			want: &Schema{
-				Defs: map[string]*Schema{
-					"file.json": {
+				Defs: omap.Of(
+					omap.E("file.json", &Schema{
 						ID: "../some/file.json",
 						Properties: omap.Of(
 							omap.E("foo", &Schema{Ref: "../some/file.json"}),
 						),
-					},
-				},
+					}),
+				),
 			},
 		},
 
@@ -472,12 +472,12 @@ func TestBundle(t *testing.T) {
 							Properties: omap.Of(
 								omap.E("num", &Schema{Ref: "bar.json"}),
 							),
-							Defs: map[string]*Schema{
-								"bar.json": {
+							Defs: omap.Of(
+								omap.E("bar.json", &Schema{
 									ID:   "bar.json",
 									Type: "number",
-								},
-							},
+								}),
+							),
 						}, nil
 					default:
 						return nil, fmt.Errorf("undefined test schema: %s", ref)
@@ -486,18 +486,50 @@ func TestBundle(t *testing.T) {
 			},
 			want: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("bar.json", &Schema{
+						ID:   "bar.json",
+						Type: "number",
+					}),
+					omap.E("foo.json", &Schema{
 						ID: "foo.json",
 						Properties: omap.Of(
 							omap.E("num", &Schema{Ref: "bar.json"}),
 						),
-					},
-					"bar.json": {
-						ID:   "bar.json",
-						Type: "number",
-					},
+					}),
+				),
+			},
+		},
+
+		{
+			name: "moved def with id is bundled while iterating root defs",
+			schema: &Schema{
+				Defs: omap.Of(omap.E("local", &Schema{Ref: "foo.json"})),
+			},
+			loader: DummyLoader{
+				func(ctx context.Context, ref *url.URL) (*Schema, error) {
+					switch ref.String() {
+					case "foo.json":
+						return &Schema{
+							Defs: omap.Of(omap.E("bar.json", &Schema{
+								ID:  "bar.json",
+								Ref: "baz.json",
+							})),
+						}, nil
+					case "baz.json":
+						return &Schema{Type: "number"}, nil
+					default:
+						return nil, fmt.Errorf("undefined test schema: %s", ref)
+					}
 				},
+			},
+			want: &Schema{
+				Defs: omap.Of(
+					omap.E("local", &Schema{Ref: "foo.json"}),
+					omap.E("bar.json", &Schema{ID: "bar.json", Ref: "baz.json"}),
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+					omap.E("baz.json", &Schema{ID: "baz.json", Type: "number"}),
+				),
 			},
 		},
 
@@ -511,14 +543,8 @@ func TestBundle(t *testing.T) {
 					switch ref.String() {
 					case "foo.json":
 						return &Schema{
-							Properties: omap.Of(
-								omap.E("num", &Schema{Ref: "#/$defs/bar.json"}),
-							),
-							Defs: map[string]*Schema{
-								"bar.json": {
-									Type: "number",
-								},
-							},
+							Properties: omap.Of(omap.E("num", &Schema{Ref: "#/$defs/bar.json"})),
+							Defs:       omap.Of(omap.E("bar.json", &Schema{Type: "number"})),
 						}, nil
 					default:
 						return nil, fmt.Errorf("undefined test schema: %s", ref)
@@ -527,19 +553,11 @@ func TestBundle(t *testing.T) {
 			},
 			want: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {
-						ID: "foo.json",
-						Properties: omap.Of(
-							omap.E("num", &Schema{Ref: "#/$defs/bar.json"}),
-						),
-						Defs: map[string]*Schema{
-							"bar.json": {
-								Type: "number",
-							},
-						},
-					},
-				},
+				Defs: omap.Of(omap.E("foo.json", &Schema{
+					ID:         "foo.json",
+					Properties: omap.Of(omap.E("num", &Schema{Ref: "#/$defs/bar.json"})),
+					Defs:       omap.Of(omap.E("bar.json", &Schema{Type: "number"})),
+				})),
 			},
 		},
 
@@ -561,12 +579,12 @@ func TestBundle(t *testing.T) {
 			},
 			want: &Schema{
 				AdditionalProperties: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						ID:   "foo.json",
 						Type: "string",
-					},
-				},
+					}),
+				),
 			},
 		},
 	}
@@ -622,6 +640,47 @@ func TestBundle_Errors(t *testing.T) {
 			loader:  DummyLoader{},
 			wantErr: `/properties/foo/$ref: parse "::": missing protocol scheme`,
 		},
+		{
+			name: "error in loaded schema",
+			schema: &Schema{
+				Properties: omap.Of(omap.E("foo", &Schema{Ref: "foo.json"})),
+			},
+			loader: DummyLoader{
+				func(ctx context.Context, ref *url.URL) (*Schema, error) {
+					switch ref.String() {
+					case "foo.json":
+						return &Schema{
+							Properties: omap.Of(omap.E("bar", &Schema{Ref: "bar.json"})),
+						}, nil
+					default:
+						return nil, fmt.Errorf("undefined test schema: %s", ref)
+					}
+				},
+			},
+			wantErr: `/properties/foo/properties/bar/$ref: undefined test schema: bar.json`,
+		},
+		{
+			name: "error in moved def",
+			schema: &Schema{
+				Properties: omap.Of(omap.E("foo", &Schema{Ref: "foo.json"})),
+			},
+			loader: DummyLoader{
+				func(ctx context.Context, ref *url.URL) (*Schema, error) {
+					switch ref.String() {
+					case "foo.json":
+						return &Schema{
+							Defs: omap.Of(omap.E("bar.json", &Schema{
+								ID:  "bar.json",
+								Ref: "baz.json",
+							})),
+						}, nil
+					default:
+						return nil, fmt.Errorf("undefined test schema: %s", ref)
+					}
+				},
+			},
+			wantErr: `/$defs/bar.json/$ref: undefined test schema: baz.json`,
+		},
 	}
 
 	for _, tt := range tests {
@@ -650,63 +709,63 @@ func TestBundleRemoveIDs(t *testing.T) {
 		{
 			name: "single subschema has inline ref",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo": {
+				Defs: omap.Of(
+					omap.E("foo", &Schema{
 						ID:    "foo.json",
 						Items: &Schema{Ref: "#/$defs/items"},
-						Defs: map[string]*Schema{
-							"items": {Type: "number"},
-						},
-					},
-				},
+						Defs: omap.Of(
+							omap.E("items", &Schema{Type: "number"}),
+						),
+					}),
+				),
 			},
 			want: &Schema{
-				Defs: map[string]*Schema{
-					"foo": {
+				Defs: omap.Of(
+					omap.E("foo", &Schema{
 						Items: &Schema{Ref: "#/$defs/foo/$defs/items"},
-						Defs: map[string]*Schema{
-							"items": {Type: "number"},
-						},
-					},
-				},
+						Defs: omap.Of(
+							omap.E("items", &Schema{Type: "number"}),
+						),
+					}),
+				),
 			},
 		},
 
 		{
 			name: "sub-subschema has inline ref",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo": {
+				Defs: omap.Of(
+					omap.E("foo", &Schema{
 						ID:    "foo.json",
 						Items: &Schema{Ref: "#/$defs/items"},
-						Defs: map[string]*Schema{
-							"items": {Ref: "bar.json"},
-						},
-					},
-					"bar": {
+						Defs: omap.Of(
+							omap.E("items", &Schema{Ref: "bar.json"}),
+						),
+					}),
+					omap.E("bar", &Schema{
 						ID:    "bar.json",
 						Items: &Schema{Ref: "#/$defs/items"},
-						Defs: map[string]*Schema{
-							"items": {Type: "number"},
-						},
-					},
-				},
+						Defs: omap.Of(
+							omap.E("items", &Schema{Type: "number"}),
+						),
+					}),
+				),
 			},
 			want: &Schema{
-				Defs: map[string]*Schema{
-					"foo": {
+				Defs: omap.Of(
+					omap.E("foo", &Schema{
 						Items: &Schema{Ref: "#/$defs/foo/$defs/items"},
-						Defs: map[string]*Schema{
-							"items": {Ref: "#/$defs/bar"},
-						},
-					},
-					"bar": {
+						Defs: omap.Of(
+							omap.E("items", &Schema{Ref: "#/$defs/bar"}),
+						),
+					}),
+					omap.E("bar", &Schema{
 						Items: &Schema{Ref: "#/$defs/bar/$defs/items"},
-						Defs: map[string]*Schema{
-							"items": {Type: "number"},
-						},
-					},
-				},
+						Defs: omap.Of(
+							omap.E("items", &Schema{Type: "number"}),
+						),
+					}),
+				),
 			},
 		},
 	}
@@ -790,9 +849,9 @@ func TestRemoveUnusedDefs(t *testing.T) {
 		{
 			name: "remove single def",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {ID: "foo.json"},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+				),
 			},
 			want: &Schema{},
 		},
@@ -801,15 +860,15 @@ func TestRemoveUnusedDefs(t *testing.T) {
 			name: "keep single def",
 			schema: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {ID: "foo.json"},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+				),
 			},
 			want: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {ID: "foo.json"},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+				),
 			},
 		},
 
@@ -817,30 +876,30 @@ func TestRemoveUnusedDefs(t *testing.T) {
 			name: "keep some remove some",
 			schema: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {ID: "foo.json"},
-					"bar.json": {ID: "bar.json"},
-					"moo.json": {ID: "moo.json"},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+					omap.E("bar.json", &Schema{ID: "bar.json"}),
+					omap.E("moo.json", &Schema{ID: "moo.json"}),
+				),
 			},
 			want: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {ID: "foo.json"},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+				),
 			},
 		},
 
 		{
 			name: "remove double-referenced",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						ID:    "foo.json",
 						Items: &Schema{Ref: "bar.json"},
-					},
-					"bar.json": {ID: "bar.json"},
-				},
+					}),
+					omap.E("bar.json", &Schema{ID: "bar.json"}),
+				),
 			},
 			want: &Schema{},
 		},
@@ -849,23 +908,23 @@ func TestRemoveUnusedDefs(t *testing.T) {
 			name: "keep double referenced",
 			schema: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						ID:    "foo.json",
 						Items: &Schema{Ref: "bar.json"},
-					},
-					"bar.json": {ID: "bar.json"},
-				},
+					}),
+					omap.E("bar.json", &Schema{ID: "bar.json"}),
+				),
 			},
 			want: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						ID:    "foo.json",
 						Items: &Schema{Ref: "bar.json"},
-					},
-					"bar.json": {ID: "bar.json"},
-				},
+					}),
+					omap.E("bar.json", &Schema{ID: "bar.json"}),
+				),
 			},
 		},
 
@@ -873,29 +932,29 @@ func TestRemoveUnusedDefs(t *testing.T) {
 			name: "remove some nested inline reference",
 			schema: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						ID:    "foo.json",
 						Items: &Schema{Ref: "#/$defs/foo.json/definitions/bar.json"},
-						Definitions: map[string]*Schema{
-							"bar.json": {Type: "string"},
-							"moo.json": {Type: "string"},
-							"doo.json": {Type: "string"},
-						},
-					},
-				},
+						Definitions: omap.Of(
+							omap.E("bar.json", &Schema{Type: "string"}),
+							omap.E("moo.json", &Schema{Type: "string"}),
+							omap.E("doo.json", &Schema{Type: "string"}),
+						),
+					}),
+				),
 			},
 			want: &Schema{
 				Items: &Schema{Ref: "foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						ID:    "foo.json",
 						Items: &Schema{Ref: "#/$defs/foo.json/definitions/bar.json"},
-						Definitions: map[string]*Schema{
-							"bar.json": {Type: "string"},
-						},
-					},
-				},
+						Definitions: omap.Of(
+							omap.E("bar.json", &Schema{Type: "string"}),
+						),
+					}),
+				),
 			},
 		},
 
@@ -922,36 +981,36 @@ func TestRemoveUnusedDefs(t *testing.T) {
 			name: "reference field in def",
 			schema: &Schema{
 				Items: &Schema{Ref: "#/$defs/foo.json/properties/moo"},
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						Properties: omap.Of(
 							omap.E("moo", &Schema{Type: "string"}),
 						),
-					},
-				},
+					}),
+				),
 			},
 			want: &Schema{
 				Items: &Schema{Ref: "#/$defs/foo.json/properties/moo"},
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						Properties: omap.Of(
 							omap.E("moo", &Schema{Type: "string"}),
 						),
-					},
-				},
+					}),
+				),
 			},
 		},
 
 		{
 			name: "remove self-referential",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						Properties: omap.Of(
 							omap.E("moo", &Schema{Ref: "#/$defs/foo.json"}),
 						),
-					},
-				},
+					}),
+				),
 			},
 			want: &Schema{},
 		},
@@ -959,14 +1018,14 @@ func TestRemoveUnusedDefs(t *testing.T) {
 		{
 			name: "remove referenced only from within itself",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						Properties: omap.Of(
 							omap.E("moo", &Schema{Ref: "#/$defs/foo.json/properties/doo"}),
 							omap.E("doo", &Schema{Type: "string"}),
 						),
-					},
-				},
+					}),
+				),
 			},
 			want: &Schema{},
 		},
@@ -974,10 +1033,10 @@ func TestRemoveUnusedDefs(t *testing.T) {
 		{
 			name: "remove unreferenced cycle",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {Items: &Schema{Ref: "#/$defs/bar.json"}},
-					"bar.json": {Items: &Schema{Ref: "#/$defs/foo.json"}},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{Items: &Schema{Ref: "#/$defs/bar.json"}}),
+					omap.E("bar.json", &Schema{Items: &Schema{Ref: "#/$defs/foo.json"}}),
+				),
 			},
 			want: &Schema{},
 		},
@@ -986,18 +1045,18 @@ func TestRemoveUnusedDefs(t *testing.T) {
 			name: "keep referenced cycle",
 			schema: &Schema{
 				Items: &Schema{Ref: "#/$defs/foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {Items: &Schema{Ref: "#/$defs/bar.json"}},
-					"bar.json": {Items: &Schema{Ref: "#/$defs/foo.json"}},
-					"moo.json": {Type: "string"},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{Items: &Schema{Ref: "#/$defs/bar.json"}}),
+					omap.E("bar.json", &Schema{Items: &Schema{Ref: "#/$defs/foo.json"}}),
+					omap.E("moo.json", &Schema{Type: "string"}),
+				),
 			},
 			want: &Schema{
 				Items: &Schema{Ref: "#/$defs/foo.json"},
-				Defs: map[string]*Schema{
-					"foo.json": {Items: &Schema{Ref: "#/$defs/bar.json"}},
-					"bar.json": {Items: &Schema{Ref: "#/$defs/foo.json"}},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{Items: &Schema{Ref: "#/$defs/bar.json"}}),
+					omap.E("bar.json", &Schema{Items: &Schema{Ref: "#/$defs/foo.json"}}),
+				),
 			},
 		},
 	}

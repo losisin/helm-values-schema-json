@@ -45,15 +45,15 @@ func TestMergeSchemas(t *testing.T) {
 			dest: &Schema{Type: "object", Properties: omap.Of(
 				omap.E("foo", &Schema{Type: "integer"}),
 			)},
-			src: &Schema{Type: "object", PatternProperties: map[string]*Schema{
-				"^[a-z]$": {Type: "integer"},
-			}},
+			src: &Schema{Type: "object", PatternProperties: omap.Of(
+				omap.E("^[a-z]$", &Schema{Type: "integer"}),
+			)},
 			want: &Schema{
 				Type: "object", Properties: omap.Of(
 					omap.E("foo", &Schema{Type: "integer"}),
-				), PatternProperties: map[string]*Schema{
-					"^[a-z]$": {Type: "integer"},
-				},
+				), PatternProperties: omap.Of(
+					omap.E("^[a-z]$", &Schema{Type: "integer"}),
+				),
 			},
 		},
 		{
@@ -87,43 +87,43 @@ func TestMergeSchemas(t *testing.T) {
 			name: "merge multiple defs",
 			dest: &Schema{
 				Type: "object",
-				Defs: map[string]*Schema{
-					"file:a.json": {Type: "object"},
-				},
+				Defs: omap.Of(
+					omap.E("file:a.json", &Schema{Type: "object"}),
+				),
 			},
 			src: &Schema{
 				Type: "object",
-				Defs: map[string]*Schema{
-					"file:b.json": {Type: "integer"},
-				},
+				Defs: omap.Of(
+					omap.E("file:b.json", &Schema{Type: "integer"}),
+				),
 			},
 			want: &Schema{
 				Type: "object",
-				Defs: map[string]*Schema{
-					"file:a.json": {Type: "object"},
-					"file:b.json": {Type: "integer"},
-				},
+				Defs: omap.Of(
+					omap.E("file:a.json", &Schema{Type: "object"}),
+					omap.E("file:b.json", &Schema{Type: "integer"}),
+				),
 			},
 		},
 		{
 			name: "merge existing defs",
 			dest: &Schema{
 				Type: "object",
-				Defs: map[string]*Schema{
-					"shared": {Type: "integer"},
-				},
+				Defs: omap.Of(
+					omap.E("shared", &Schema{Type: "integer"}),
+				),
 			},
 			src: &Schema{
 				Type: "object",
-				Defs: map[string]*Schema{
-					"shared": {Type: "string", MinLength: new(uint64(1))},
-				},
+				Defs: omap.Of(
+					omap.E("shared", &Schema{Type: "string", MinLength: new(uint64(1))}),
+				),
 			},
 			want: &Schema{
 				Type: "object",
-				Defs: map[string]*Schema{
-					"shared": {Type: "string", MinLength: new(uint64(1))},
-				},
+				Defs: omap.Of(
+					omap.E("shared", &Schema{Type: "string", MinLength: new(uint64(1))}),
+				),
 			},
 		},
 		{
@@ -146,9 +146,9 @@ func TestMergeSchemas(t *testing.T) {
 		},
 		{
 			name: "object properties",
-			dest: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
-			src:  &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
-			want: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: map[string]*Schema{"^.$": {Type: "string"}}, AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			dest: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: "string"})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			src:  &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: "string"})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			want: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: "string"})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
 		},
 		{
 			name: "meta-data properties",
@@ -288,14 +288,6 @@ func TestMergeSchemas(t *testing.T) {
 			testutil.Equal(t, tt.want, got)
 		})
 	}
-}
-
-func TestMergeHelpers(t *testing.T) {
-	got := mergeMap(map[string]int{"foo": 1}, map[string]int{"bar": 2})
-	testutil.Equal(t, map[string]int{"foo": 1, "bar": 2}, got)
-
-	got = mergeMap(nil, map[string]int{"bar": 2})
-	testutil.Equal(t, map[string]int{"bar": 2}, got)
 }
 
 func TestEnsureCompliant(t *testing.T) {
@@ -484,18 +476,18 @@ func TestEnsureCompliant(t *testing.T) {
 			schema: &Schema{
 				Type: "object",
 				Ref:  "#/$defs/x",
-				Defs: map[string]*Schema{
-					"x": {Type: "object", Properties: omap.Of(omap.E("fromRef", &Schema{Type: "string"}))},
-				},
+				Defs: omap.Of(
+					omap.E("x", &Schema{Type: "object", Properties: omap.Of(omap.E("fromRef", &Schema{Type: "string"}))}),
+				),
 			},
 			noAdditionalProperties: true,
 			draft:                  2020,
 			want: &Schema{
 				Type: "object",
 				Ref:  "#/$defs/x",
-				Defs: map[string]*Schema{
-					"x": {Type: "object", Properties: omap.Of(omap.E("fromRef", &Schema{Type: "string"}))},
-				},
+				Defs: omap.Of(
+					omap.E("x", &Schema{Type: "object", Properties: omap.Of(omap.E("fromRef", &Schema{Type: "string"}))}),
+				),
 				UnevaluatedProperties: SchemaFalse(),
 				Properties:            omap.Of(omap.E("global", defaultGlobal())),
 			},
@@ -536,17 +528,17 @@ func TestEnsureCompliant(t *testing.T) {
 			name: "dependentSchemas uses unevaluatedProperties when draft 2020",
 			schema: &Schema{
 				Type: "object",
-				DependentSchemas: map[string]*Schema{
-					"a": {Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))},
-				},
+				DependentSchemas: omap.Of(
+					omap.E("a", &Schema{Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))}),
+				),
 			},
 			noAdditionalProperties: true,
 			draft:                  2020,
 			want: &Schema{
 				Type: "object",
-				DependentSchemas: map[string]*Schema{
-					"a": {Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))},
-				},
+				DependentSchemas: omap.Of(
+					omap.E("a", &Schema{Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))}),
+				),
 				UnevaluatedProperties: SchemaFalse(),
 				Properties:            omap.Of(omap.E("global", defaultGlobal())),
 			},
@@ -582,10 +574,10 @@ func TestEnsureCompliant(t *testing.T) {
 			schema: &Schema{
 				Ref:  "#",
 				Type: "object",
-				Defs: map[string]*Schema{
-					"foo": {Type: "string"},
-					"bar": {Type: "integer"},
-				},
+				Defs: omap.Of(
+					omap.E("foo", &Schema{Type: "string"}),
+					omap.E("bar", &Schema{Type: "integer"}),
+				),
 			},
 			draft: 7,
 			want: &Schema{
@@ -593,10 +585,10 @@ func TestEnsureCompliant(t *testing.T) {
 					{Type: "object"},
 					{Ref: "#"},
 				},
-				Defs: map[string]*Schema{
-					"foo": {Type: "string"},
-					"bar": {Type: "integer"},
-				},
+				Defs: omap.Of(
+					omap.E("foo", &Schema{Type: "string"}),
+					omap.E("bar", &Schema{Type: "integer"}),
+				),
 			},
 		},
 		{
@@ -604,9 +596,9 @@ func TestEnsureCompliant(t *testing.T) {
 			schema: &Schema{
 				Ref:  "foo.json",
 				Type: "object",
-				Definitions: map[string]*Schema{
-					"myDef": {Type: "boolean"},
-				},
+				Definitions: omap.Of(
+					omap.E("myDef", &Schema{Type: "boolean"}),
+				),
 			},
 			draft: 7,
 			want: &Schema{
@@ -614,9 +606,9 @@ func TestEnsureCompliant(t *testing.T) {
 					{Type: "object"},
 					{Ref: "foo.json"},
 				},
-				Definitions: map[string]*Schema{
-					"myDef": {Type: "boolean"},
-				},
+				Definitions: omap.Of(
+					omap.E("myDef", &Schema{Type: "boolean"}),
+				),
 			},
 		},
 		{
@@ -627,12 +619,12 @@ func TestEnsureCompliant(t *testing.T) {
 				Properties: omap.Of(
 					omap.E("name", &Schema{Type: "string"}),
 				),
-				Defs: map[string]*Schema{
-					"foo": {Type: "string"},
-				},
-				Definitions: map[string]*Schema{
-					"myDef": {Type: "boolean"},
-				},
+				Defs: omap.Of(
+					omap.E("foo", &Schema{Type: "string"}),
+				),
+				Definitions: omap.Of(
+					omap.E("myDef", &Schema{Type: "boolean"}),
+				),
 			},
 			draft: 7,
 			want: &Schema{
@@ -645,12 +637,12 @@ func TestEnsureCompliant(t *testing.T) {
 					},
 					{Ref: "bar.json"},
 				},
-				Defs: map[string]*Schema{
-					"foo": {Type: "string"},
-				},
-				Definitions: map[string]*Schema{
-					"myDef": {Type: "boolean"},
-				},
+				Defs: omap.Of(
+					omap.E("foo", &Schema{Type: "string"}),
+				),
+				Definitions: omap.Of(
+					omap.E("myDef", &Schema{Type: "boolean"}),
+				),
 			},
 		},
 		{
@@ -723,9 +715,9 @@ func TestEnsureCompliant(t *testing.T) {
 				Properties: omap.Of(
 					omap.E("foo", &Schema{Ref: "#/$defs/myDef"}),
 				),
-				Defs: map[string]*Schema{
-					"myDef": {Type: "string"},
-				},
+				Defs: omap.Of(
+					omap.E("myDef", &Schema{Type: "string"}),
+				),
 			},
 			draft: 7,
 			want: &Schema{
@@ -738,9 +730,9 @@ func TestEnsureCompliant(t *testing.T) {
 					},
 					{Ref: "external.json"},
 				},
-				Defs: map[string]*Schema{
-					"myDef": {Type: "string"},
-				},
+				Defs: omap.Of(
+					omap.E("myDef", &Schema{Type: "string"}),
+				),
 			},
 		},
 	}
@@ -781,15 +773,15 @@ func TestEnsureCompliant_recursive(t *testing.T) {
 		},
 		{
 			name:   "recursive patternProperties",
-			schema: &Schema{PatternProperties: map[string]*Schema{"circular": recursiveSchema}},
+			schema: &Schema{PatternProperties: omap.Of(omap.E("circular", recursiveSchema))},
 		},
 		{
 			name:   "recursive defs",
-			schema: &Schema{Defs: map[string]*Schema{"circular": recursiveSchema}},
+			schema: &Schema{Defs: omap.Of(omap.E("circular", recursiveSchema))},
 		},
 		{
 			name:   "recursive definitions",
-			schema: &Schema{Definitions: map[string]*Schema{"circular": recursiveSchema}},
+			schema: &Schema{Definitions: omap.Of(omap.E("circular", recursiveSchema))},
 		},
 		{
 			name:   "recursive allOf",

@@ -1,10 +1,7 @@
 package pkg
 
 import (
-	"cmp"
 	"io"
-	"iter"
-	"maps"
 	"net/url"
 	"slices"
 )
@@ -31,16 +28,6 @@ func closeIgnoreError(closer io.Closer) {
 func hasKey[K comparable, V any](m map[K]V, k K) bool {
 	_, ok := m[k]
 	return ok
-}
-
-func iterMapOrdered[K cmp.Ordered, V any](m map[K]V) iter.Seq2[K, V] {
-	return func(yield func(K, V) bool) {
-		for _, k := range slices.Sorted(maps.Keys(m)) {
-			if !yield(k, m[k]) {
-				return
-			}
-		}
-	}
 }
 
 // LimitReaderWithError returns a wrapper around [io.LimitedReader] that

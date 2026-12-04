@@ -326,43 +326,43 @@ func TestPtr_Resolve(t *testing.T) {
 		{
 			name: "find in defs",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {ID: "foo.json"},
-				},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+				),
 			},
 			ptr: NewPtr("$defs", "foo.json"),
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
 					{NewPtr(), schema},
-					{NewPtr("$defs", "foo.json"), schema.Defs["foo.json"]},
+					{NewPtr("$defs", "foo.json"), schema.Defs.Get("foo.json")},
 				}
 			},
 		},
 		{
 			name: "find in definitions",
 			schema: &Schema{
-				Definitions: map[string]*Schema{
-					"foo.json": {ID: "foo.json"},
-				},
+				Definitions: omap.Of(
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+				),
 			},
 			ptr: NewPtr("definitions", "foo.json"),
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
 					{NewPtr(), schema},
-					{NewPtr("definitions", "foo.json"), schema.Definitions["foo.json"]},
+					{NewPtr("definitions", "foo.json"), schema.Definitions.Get("foo.json")},
 				}
 			},
 		},
 		{
 			name: "find in patternProperties",
-			schema: &Schema{PatternProperties: map[string]*Schema{
-				"foo": {ID: "foo"},
-			}},
+			schema: &Schema{PatternProperties: omap.Of(
+				omap.E("foo", &Schema{ID: "foo"}),
+			)},
 			ptr: NewPtr("patternProperties", "foo"),
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
 					{NewPtr(), schema},
-					{NewPtr("patternProperties", "foo"), schema.PatternProperties["foo"]},
+					{NewPtr("patternProperties", "foo"), schema.PatternProperties.Get("foo")},
 				}
 			},
 		},
@@ -417,21 +417,21 @@ func TestPtr_Resolve(t *testing.T) {
 		{
 			name: "find nested",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						ID: "foo.json",
-						Definitions: map[string]*Schema{
-							"bar.json": {ID: "bar.json"},
-						},
-					},
-				},
+						Definitions: omap.Of(
+							omap.E("bar.json", &Schema{ID: "bar.json"}),
+						),
+					}),
+				),
 			},
 			ptr: NewPtr("$defs", "foo.json", "definitions", "bar.json"),
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
 					{NewPtr(), schema},
-					{NewPtr("$defs", "foo.json"), schema.Defs["foo.json"]},
-					{NewPtr("$defs", "foo.json", "definitions", "bar.json"), schema.Defs["foo.json"].Definitions["bar.json"]},
+					{NewPtr("$defs", "foo.json"), schema.Defs.Get("foo.json")},
+					{NewPtr("$defs", "foo.json", "definitions", "bar.json"), schema.Defs.Get("foo.json").Definitions.Get("bar.json")},
 				}
 			},
 		},
@@ -472,16 +472,16 @@ func TestPtr_Resolve(t *testing.T) {
 		{
 			name: "find nested items",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo": {Items: &Schema{ID: "items"}},
-				},
+				Defs: omap.Of(
+					omap.E("foo", &Schema{Items: &Schema{ID: "items"}}),
+				),
 			},
 			ptr: NewPtr("$defs", "foo", "items"),
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
 					{NewPtr(), schema},
-					{NewPtr("$defs", "foo"), schema.Defs["foo"]},
-					{NewPtr("$defs", "foo", "items"), schema.Defs["foo"].Items},
+					{NewPtr("$defs", "foo"), schema.Defs.Get("foo")},
+					{NewPtr("$defs", "foo", "items"), schema.Defs.Get("foo").Items},
 				}
 			},
 		},
@@ -500,7 +500,7 @@ func TestPtr_Resolve(t *testing.T) {
 		{
 			name: "unknown property",
 			schema: &Schema{
-				Defs: map[string]*Schema{"foo.json": {ID: "foo.json"}},
+				Defs: omap.Of(omap.E("foo.json", &Schema{ID: "foo.json"})),
 			},
 			ptr: NewPtr("foobar", "moodoo"),
 			want: func(schema *Schema) []ResolvedSchema {
@@ -510,7 +510,7 @@ func TestPtr_Resolve(t *testing.T) {
 		{
 			name: "unknown array",
 			schema: &Schema{
-				Defs: map[string]*Schema{"foo.json": {ID: "foo.json"}},
+				Defs: omap.Of(omap.E("foo.json", &Schema{ID: "foo.json"})),
 			},
 			ptr: NewPtr("foobar", "0"),
 			want: func(schema *Schema) []ResolvedSchema {
@@ -520,20 +520,20 @@ func TestPtr_Resolve(t *testing.T) {
 		{
 			name: "unknown nested",
 			schema: &Schema{
-				Defs: map[string]*Schema{
-					"foo.json": {
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
 						ID: "foo.json",
-						Definitions: map[string]*Schema{
-							"bar.json": {ID: "bar.json"},
-						},
-					},
-				},
+						Definitions: omap.Of(
+							omap.E("bar.json", &Schema{ID: "bar.json"}),
+						),
+					}),
+				),
 			},
 			ptr: NewPtr("$defs", "foo.json", "definitions", "moo.json"),
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
 					{NewPtr(), schema},
-					{NewPtr("$defs", "foo.json"), schema.Defs["foo.json"]},
+					{NewPtr("$defs", "foo.json"), schema.Defs.Get("foo.json")},
 				}
 			},
 		},

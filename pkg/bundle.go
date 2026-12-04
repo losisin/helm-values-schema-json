@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 )
 
 // Bundle will use default loader settings to bundle all $ref into $defs
@@ -110,7 +112,7 @@ func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *
 		// Nothing to bundle
 		return nil
 	}
-	for _, def := range root.Defs {
+	for def := range root.Defs.Values() {
 		if def.ID == trimFragment(schema.Ref) {
 			// Already bundled
 			return nil
@@ -138,7 +140,7 @@ func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *
 		return nil
 	}
 	if root.Defs == nil {
-		root.Defs = map[string]*Schema{}
+		root.Defs = omap.New[string, *Schema](loaded.Defs.Len() + loaded.Definitions.Len())
 	}
 
 	if newRef, ok := refRelativeToNearestID(ParsePtr(ref.Fragment), loaded); ok {
@@ -146,13 +148,24 @@ func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *
 	}
 
 	// Copy over $defs
-	moveDefToRoot(root, &loaded.Defs)
-	moveDefToRoot(root, &loaded.Definitions)
+	moved := moveDefToRoot(root, &loaded.Defs, nil)
+	moved = moveDefToRoot(root, &loaded.Definitions, moved)
 
 	// Add the value itself
-	root.Defs[generateBundledName(loaded.ID, root.Defs)] = loaded
+	root.Defs.Set(generateBundledName(loaded.ID, root.Defs), loaded)
 
-	return bundleSchemaRec(ctx, ptr, loader, root, loaded, basePathForIDs)
+	if err := bundleSchemaRec(ctx, ptr, loader, root, loaded, basePathForIDs); err != nil {
+		return err
+	}
+
+	// The moved defs are no longer reachable from the loaded schema, and
+	// may not be reached by any ongoing iteration of the root $defs either.
+	for _, name := range moved {
+		if err := bundleSchemaRec(ctx, NewPtr("$defs", name), loader, root, root.Defs.Get(name), basePathForIDs); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // refRelativeToNearestID takes in a [Ptr], tries to resolve it on the target schema,
@@ -204,25 +217,30 @@ func refRelativeToBasePath(ref *url.URL, basePathForIDs string) *url.URL {
 	}
 }
 
-func moveDefToRoot(root *Schema, defs *map[string]*Schema) {
-	for key, def := range *defs {
+// moveDefToRoot moves all defs that have an $id into the root $defs,
+// and appends the names they got in the root $defs to the moved slice.
+func moveDefToRoot(root *Schema, defs **omap.Map[string, *Schema], moved []string) []string {
+	(*defs).DeleteFunc(func(key string, def *Schema) bool {
 		if def.ID == "" {
 			// Only move items that are referenced by $id.
-			continue
+			return false
 		}
-		root.Defs[generateBundledName(def.ID, root.Defs)] = def
-		delete(*defs, key)
-	}
-	if len(*defs) == 0 {
+		name := generateBundledName(def.ID, root.Defs)
+		root.Defs.Set(name, def)
+		moved = append(moved, name)
+		return true
+	})
+	if (*defs).Len() == 0 {
 		*defs = nil
 	}
+	return moved
 }
 
-func generateBundledName(id string, defs map[string]*Schema) string {
+func generateBundledName(id string, defs *omap.Map[string, *Schema]) string {
 	if id == "" {
 		return ""
 	}
-	for name, def := range defs {
+	for name, def := range defs.All() {
 		if def.ID == id {
 			return name
 		}
@@ -230,7 +248,7 @@ func generateBundledName(id string, defs map[string]*Schema) string {
 	baseName := path.Base(id)
 	name := baseName
 	i := 1
-	for defs[name] != nil {
+	for defs.Has(name) {
 		i++
 		name = fmt.Sprintf("%s_%d", baseName, i)
 	}
@@ -282,7 +300,7 @@ func BundleRemoveIDs(schema *Schema) error {
 	if err := bundleChangeRefsRec(nil, nil, schema, schema); err != nil {
 		return err
 	}
-	for _, def := range schema.Defs {
+	for def := range schema.Defs.Values() {
 		def.ID = ""
 	}
 	return nil
@@ -327,8 +345,8 @@ func bundleChangeRefsRec(parentDefPtr, ptr Ptr, root, schema *Schema) error {
 	return nil
 }
 
-func findDefNameByRef(defs map[string]*Schema, ref *url.URL) (string, bool) {
-	for name, def := range defs {
+func findDefNameByRef(defs *omap.Map[string, *Schema], ref *url.URL) (string, bool) {
+	for name, def := range defs.All() {
 		if def.ID == trimFragmentURL(ref) {
 			return name, true
 		}
@@ -352,13 +370,12 @@ func RemoveUnusedDefs(schema *Schema) {
 	}
 }
 
-func removeUnusedDefs(defs map[string]*Schema, used map[*Schema]struct{}) map[string]*Schema {
-	for name, def := range defs {
-		if _, ok := used[def]; !ok {
-			delete(defs, name)
-		}
-	}
-	if len(defs) == 0 {
+func removeUnusedDefs(defs *omap.Map[string, *Schema], used map[*Schema]struct{}) *omap.Map[string, *Schema] {
+	defs.DeleteFunc(func(name string, def *Schema) bool {
+		_, isUsed := used[def]
+		return !isUsed
+	})
+	if defs.Len() == 0 {
 		return nil
 	}
 	return defs
@@ -404,7 +421,7 @@ func (u *defUsage) walk(schema *Schema) {
 	}
 
 	if name, ok := findDefNameByRef(u.root.Defs, ref); ok {
-		u.markUsed(u.root.Defs[name])
+		u.markUsed(u.root.Defs.Get(name))
 	}
 }
 

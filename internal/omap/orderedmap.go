@@ -35,9 +35,12 @@ func Of[K comparable, V any](entries ...Entry[K, V]) *Map[K, V] {
 // Map is an ordered map implementation.
 //
 // Iterating over keys will return same order as they were inserted in.
+//
+// Map is not multithread safe.
 type Map[K comparable, V any] struct {
 	keys   []K
 	values []V
+	iters  int
 }
 
 var (
@@ -152,10 +155,13 @@ func (m *Map[K, V]) Has(key K) bool {
 
 // Delete removes a key-value pair from the map.
 //
-// Panics if map is nil.
+// Panics if map is nil, or if called during an iterator ([Map.All], [Map.Keys], [Map.Values]).
 func (m *Map[K, V]) Delete(key K) bool {
 	if m == nil {
 		panic("deletion of entry in nil ordered map")
+	}
+	if m.iters != 0 {
+		panic("must not delete from map while it is being iterated")
 	}
 	index := slices.Index(m.keys, key)
 	if index == -1 {
@@ -166,17 +172,90 @@ func (m *Map[K, V]) Delete(key K) bool {
 	return true
 }
 
+// DeleteFunc deletes any key/value pairs from the map for which del returns true.
+//
+// Does nothing if the map is nil.
+//
+// Panics if called during an iterator ([Map.All], [Map.Keys], [Map.Values]).
+func (m *Map[K, V]) DeleteFunc(del func(k K, v V) bool) int {
+	if m == nil {
+		return 0
+	}
+	if m.iters != 0 {
+		panic("must not delete from map while it is being iterated")
+	}
+	m.iters++
+	defer func() { m.iters-- }()
+	// Implementation is very much based off of Go's slices.DeleteFunc
+	i := m.IndexFunc(del)
+	if i == -1 {
+		return 0
+	}
+	// Don't start copying elements until we find one to delete.
+	for j := i + 1; j < len(m.keys); j++ {
+		if k, v := m.keys[j], m.values[j]; !del(k, v) {
+			m.keys[i] = k
+			m.values[i] = v
+			i++
+		}
+	}
+	deletedCount := len(m.keys) - i
+	// zero/nil out the obsolete elements, for GC
+	clear(m.keys[i:])
+	clear(m.values[i:])
+	m.keys = m.keys[:i]
+	m.values = m.values[:i]
+	return deletedCount
+}
+
+// IndexFunc returns the first occurrence of key in m, or -1 if not present.
+func (m *Map[K, V]) Index(key K) int {
+	if m == nil {
+		return -1
+	}
+	return slices.Index(m.keys, key)
+}
+
+// IndexFunc returns the first index i satisfying f(keys[i], values[i]), or -1 if none do.
+func (m *Map[K, V]) IndexFunc(f func(k K, v V) bool) int {
+	if m == nil {
+		return -1
+	}
+	for i := range m.keys {
+		if f(m.keys[i], m.values[i]) {
+			return i
+		}
+	}
+	return -1
+}
+
 // Clear deletes all entries in the map.
 //
 // Does nothing if map is nil.
+//
+// Panics if called during an iterator ([Map.All], [Map.Keys], [Map.Values]).
 func (m *Map[K, V]) Clear() {
 	if m == nil {
 		return
+	}
+	if m.iters != 0 {
+		panic("must not clear ordered map while it is being iterated")
 	}
 	clear(m.keys)
 	clear(m.values)
 	m.keys = m.keys[:0]
 	m.values = m.values[:0]
+}
+
+// Clone returns a shallow copy of the map.
+func (m *Map[K, V]) Clone() *Map[K, V] {
+	if m == nil {
+		return nil
+	}
+	return &Map[K, V]{
+		keys:   slices.Clone(m.keys),
+		values: slices.Clone(m.values),
+	}
 }
 
 // All iterates over all key-value pairs.
@@ -187,6 +266,8 @@ func (m *Map[K, V]) All() iter.Seq2[K, V] {
 		if m == nil {
 			return
 		}
+		m.iters++
+		defer func() { m.iters-- }()
 		for i, k := range m.keys {
 			if !yield(k, m.values[i]) {
 				return
@@ -203,8 +284,11 @@ func (m *Map[K, V]) Keys() iter.Seq[K] {
 		if m == nil {
 			return
 		}
-		for _, k := range m.keys {
-			if !yield(k) {
+		m.iters++
+		defer func() { m.iters-- }()
+		for i := range m.keys {
+			// always reference by index, in case slice was replaced by Map.Set
+			if !yield(m.keys[i]) {
 				return
 			}
 		}
@@ -219,8 +303,11 @@ func (m *Map[K, V]) Values() iter.Seq[V] {
 		if m == nil {
 			return
 		}
-		for _, v := range m.values {
-			if !yield(v) {
+		m.iters++
+		defer func() { m.iters-- }()
+		for i := range m.values {
+			// always reference by index, in case slice was replaced by Map.Set
+			if !yield(m.values[i]) {
 				return
 			}
 		}
