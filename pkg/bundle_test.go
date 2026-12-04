@@ -955,6 +955,51 @@ func TestRemoveUnusedDefs(t *testing.T) {
 			},
 			want: &Schema{},
 		},
+
+		{
+			name: "remove referenced only from within itself",
+			schema: &Schema{
+				Defs: map[string]*Schema{
+					"foo.json": {
+						Properties: omap.Of(
+							omap.E("moo", &Schema{Ref: "#/$defs/foo.json/properties/doo"}),
+							omap.E("doo", &Schema{Type: "string"}),
+						),
+					},
+				},
+			},
+			want: &Schema{},
+		},
+
+		{
+			name: "remove unreferenced cycle",
+			schema: &Schema{
+				Defs: map[string]*Schema{
+					"foo.json": {Items: &Schema{Ref: "#/$defs/bar.json"}},
+					"bar.json": {Items: &Schema{Ref: "#/$defs/foo.json"}},
+				},
+			},
+			want: &Schema{},
+		},
+
+		{
+			name: "keep referenced cycle",
+			schema: &Schema{
+				Items: &Schema{Ref: "#/$defs/foo.json"},
+				Defs: map[string]*Schema{
+					"foo.json": {Items: &Schema{Ref: "#/$defs/bar.json"}},
+					"bar.json": {Items: &Schema{Ref: "#/$defs/foo.json"}},
+					"moo.json": {Type: "string"},
+				},
+			},
+			want: &Schema{
+				Items: &Schema{Ref: "#/$defs/foo.json"},
+				Defs: map[string]*Schema{
+					"foo.json": {Items: &Schema{Ref: "#/$defs/bar.json"}},
+					"bar.json": {Items: &Schema{Ref: "#/$defs/foo.json"}},
+				},
+			},
+		},
 	}
 
 	for _, tt := range tests {

@@ -338,50 +338,47 @@ func findDefNameByRef(defs map[string]*Schema, ref *url.URL) (string, bool) {
 
 // RemoveUnusedDefs will try clean up all unused $defs to reduce the size of the
 // final bundled schema.
+//
+// A definition is used if it is referenced from outside of any definitions,
+// or from within another used definition.
 func RemoveUnusedDefs(schema *Schema) {
-	refCounts := map[*Schema]int{}
-	for {
-		clear(refCounts)
-		findUnusedDefs(nil, schema, schema, refCounts)
-		deletedCount := removeUnusedDefs(schema, refCounts)
-		if deletedCount == 0 {
-			break
-		}
+	u := defUsage{root: schema, used: map[*Schema]struct{}{}}
+	u.walk(schema)
+	// Schemas never walked are inside unused definitions, which are removed
+	// entirely, so only the walked def holders need to be cleaned up.
+	for _, s := range u.schemasWithDefs {
+		s.Defs = removeUnusedDefs(s.Defs, u.used)
+		s.Definitions = removeUnusedDefs(s.Definitions, u.used)
 	}
 }
 
-func removeUnusedDefs(schema *Schema, refCounts map[*Schema]int) int {
-	deletedCount := 0
-
-	for _, def := range schema.Subschemas() {
-		deletedCount += removeUnusedDefs(def, refCounts)
-	}
-
-	for name, def := range schema.Defs {
-		if refCounts[def] == 0 {
-			delete(schema.Defs, name)
-			deletedCount++
+func removeUnusedDefs(defs map[string]*Schema, used map[*Schema]struct{}) map[string]*Schema {
+	for name, def := range defs {
+		if _, ok := used[def]; !ok {
+			delete(defs, name)
 		}
 	}
-	if len(schema.Defs) == 0 {
-		schema.Defs = nil
+	if len(defs) == 0 {
+		return nil
 	}
-
-	for name, def := range schema.Definitions {
-		if refCounts[def] == 0 {
-			delete(schema.Definitions, name)
-			deletedCount++
-		}
-	}
-	if len(schema.Definitions) == 0 {
-		schema.Definitions = nil
-	}
-	return deletedCount
+	return defs
 }
 
-func findUnusedDefs(ptr Ptr, root, schema *Schema, refCounts map[*Schema]int) {
-	for path, def := range schema.Subschemas() {
-		findUnusedDefs(ptr.AddSmall(path), root, def, refCounts)
+type defUsage struct {
+	root            *Schema
+	used            map[*Schema]struct{}
+	schemasWithDefs []*Schema
+}
+
+func (u *defUsage) walk(schema *Schema) {
+	if schema.Defs != nil || schema.Definitions != nil {
+		u.schemasWithDefs = append(u.schemasWithDefs, schema)
+	}
+
+	for path, sub := range schema.Subschemas() {
+		if !isDefSmallPtr(path) {
+			u.walk(sub)
+		}
 	}
 
 	if schema.Ref == "" {
@@ -389,14 +386,14 @@ func findUnusedDefs(ptr Ptr, root, schema *Schema, refCounts map[*Schema]int) {
 	}
 
 	if strings.HasPrefix(schema.Ref, "#/") {
-		refPtr := ParsePtr(schema.Ref)
-		if len(refPtr) > 0 && ptr.HasPrefix(refPtr) {
-			// Ignore self-referential
-			// E.g "#/$defs/foo.json/properties/moo" has $ref to "#/$defs/foo.json"
-			return
-		}
-		for _, match := range refPtr.Resolve(root) {
-			refCounts[match.Schema]++
+		matches := ParsePtr(schema.Ref).Resolve(u.root)
+		for i := 1; i < len(matches); i++ {
+			// Mark all definitions along the path,
+			// e.g "#/$defs/foo.json/definitions/bar" marks both foo.json and bar
+			step := matches[i].Ptr[len(matches[i-1].Ptr):]
+			if isDefPtr(step) {
+				u.markUsed(matches[i].Schema)
+			}
 		}
 		return
 	}
@@ -406,9 +403,32 @@ func findUnusedDefs(ptr Ptr, root, schema *Schema, refCounts map[*Schema]int) {
 		return
 	}
 
-	if name, ok := findDefNameByRef(root.Defs, ref); ok {
-		refCounts[root.Defs[name]]++
+	if name, ok := findDefNameByRef(u.root.Defs, ref); ok {
+		u.markUsed(u.root.Defs[name])
 	}
+}
+
+// markUsed marks the definition as used, and then walks it to mark the
+// definitions it references. Definitions already marked are skipped, which
+// also stops cyclic references.
+func (u *defUsage) markUsed(def *Schema) {
+	if _, ok := u.used[def]; ok {
+		return
+	}
+	u.used[def] = struct{}{}
+	u.walk(def)
+}
+
+// isDefPtr reports whether the pointer is exactly a single
+// "$defs" or "definitions" entry, e.g "/$defs/foo.json"
+func isDefPtr(ptr Ptr) bool {
+	return len(ptr) == 2 && (ptr[0] == "$defs" || ptr[0] == "definitions")
+}
+
+// isDefPtr reports whether the pointer is exactly a single
+// "$defs" or "definitions" entry, e.g "/$defs/foo.json"
+func isDefSmallPtr(ptr SmallPtr) bool {
+	return ptr.kind != smallPtrKeyword && (ptr.keyword == "$defs" || ptr.keyword == "definitions")
 }
 
 func trimFragment(ref string) string {
