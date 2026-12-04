@@ -41,7 +41,8 @@
             ]
         },
         "image": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[a-z]+$"
         },
         "replicas": {
             "type": "integer",

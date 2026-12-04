@@ -693,7 +693,7 @@ func TestParseNode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			schema, err := parseNode(NewPtr(), tt.keyNode, tt.valNode, false)
+			schema, err := parseNode(NewPtr(), tt.keyNode, tt.valNode, false, nil)
 			require.NoError(t, err)
 			testutil.Equal(t, tt.expectedType, schema.Type, "Schema.Type")
 			testutil.Equal(t, tt.expectedProps, schema.Properties, "Schema.Properties")
@@ -749,7 +749,7 @@ func TestParseNode_Error(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := parseNode(NewPtr(), tt.keyNode, tt.valNode, tt.useHelmDocs)
+			_, err := parseNode(NewPtr(), tt.keyNode, tt.valNode, tt.useHelmDocs, nil)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
@@ -817,6 +817,38 @@ app:
 					"name":     {Type: "integer"},
 					"port":     {Type: "integer"},
 				}},
+			},
+		},
+		{
+			name: "merge key written after the key that overrides it",
+			yaml: `
+defaults: &defaults
+  name: foo # @schema minLength: 1
+app:
+  name: 123
+  <<: *defaults
+`,
+			expectedProps: map[string]*Schema{
+				"defaults": {Type: "object", Properties: map[string]*Schema{
+					"name": {Type: "string", MinLength: uint64Ptr(1)},
+				}},
+				"app": {Type: "object", Properties: map[string]*Schema{
+					"name": {Type: "integer", MinLength: uint64Ptr(1)},
+				}},
+			},
+		},
+		{
+			name: "merge key with mapping that merges itself",
+			yaml: `
+a: &a
+  <<: *a
+  x: 1
+app:
+  <<: [*a, *a]
+`,
+			expectedProps: map[string]*Schema{
+				"a":   {Type: "object", Properties: map[string]*Schema{"x": {Type: "integer"}}},
+				"app": {Type: "object", Properties: map[string]*Schema{"x": {Type: "integer"}}},
 			},
 		},
 		{
@@ -948,9 +980,87 @@ app:
 		t.Run(tt.name, func(t *testing.T) {
 			var doc yaml.Node
 			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
-			schema, err := parseNode(NewPtr(), nil, doc.Content[0], false)
+			schema, err := parseNode(NewPtr(), nil, doc.Content[0], false, nil)
 			require.NoError(t, err)
 			testutil.Equal(t, tt.expectedProps, schema.Properties, "Schema.Properties")
+		})
+	}
+}
+
+func TestMappingScanner(t *testing.T) {
+	tests := []struct {
+		name    string
+		yaml    string
+		want    []string
+		wantErr string
+	}{
+		{
+			name: "no merge keys",
+			yaml: `{a: 1, b: 2}`,
+			want: []string{"a=1", "b=2"},
+		},
+		{
+			name: "empty mapping",
+			yaml: `{}`,
+		},
+		{
+			name: "merged pairs come before the direct ones",
+			yaml: `
+port: 80
+<<: {replicas: 1, image: nginx}
+replicas: 2
+`,
+			want: []string{"replicas=1", "image=nginx", "port=80", "replicas=2"},
+		},
+		{
+			name: "sequence is scanned from lowest to highest precedence",
+			yaml: `
+<<: [{x: a}, {x: b, y: b}]
+`,
+			want: []string{"x=b", "y=b", "x=a"},
+		},
+		{
+			name: "nested merge keys",
+			yaml: `
+<<:
+  <<: {x: inner, y: inner}
+  x: outer
+z: direct
+`,
+			want: []string{"x=inner", "y=inner", "x=outer", "z=direct"},
+		},
+		{
+			name:    "merge key with scalar",
+			yaml:    `{a: 1, <<: foo}`,
+			wantErr: `merge key "<<" must be a mapping or a sequence of mappings`,
+		},
+		{
+			name: "nested merge key with scalar",
+			yaml: `
+<<: [{a: 1}, {<<: [foo]}]
+`,
+			wantErr: `merge key "<<" must be a mapping or a sequence of mappings`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var doc yaml.Node
+			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
+
+			var got []string
+			scanner := newMappingScanner(doc.Content[0], nil)
+			for scanner.Scan() {
+				got = append(got, scanner.Key().Value+"="+scanner.Value().Value)
+			}
+
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, scanner.Err(), tt.wantErr)
+				assert.False(t, scanner.Scan(), "Scan after error")
+				return
+			}
+			require.NoError(t, scanner.Err())
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -994,7 +1104,7 @@ a:
 		t.Run(tt.name, func(t *testing.T) {
 			var doc yaml.Node
 			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
-			_, err := parseNode(NewPtr(), nil, doc.Content[0], false)
+			_, err := parseNode(NewPtr(), nil, doc.Content[0], false, nil)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}

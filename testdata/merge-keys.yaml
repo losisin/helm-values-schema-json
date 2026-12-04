@@ -3,6 +3,7 @@ _base: &base
   image: nginx
 
 <<: *base
+image: redis # @schema pattern: ^[a-z]+$
 
 app:
   <<: *base

@@ -79,23 +79,41 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 		properties := make(map[string]*Schema)
 		required := []string{}
 
-		entries, err := mappingEntries(NewPtr(), rootNode, map[*yaml.Node]struct{}{rootNode: {}})
-		if err != nil {
-			return nil, fmt.Errorf("parse schema: %w", err)
-		}
-
-		for _, entry := range entries {
-			keyNode := entry.key
-			schema, err := parseEntry(NewPtr(keyNode.Value), entry, config.UseHelmDocs, map[*yaml.Node]struct{}{})
+		keys := make([]string, 0, len(rootNode.Content)/2)
+		schemas := make(map[string]*Schema, len(rootNode.Content)/2)
+		mappingScanner := newMappingScanner(rootNode, nil)
+		for mappingScanner.Scan() {
+			keyNode := mappingScanner.Key()
+			valNode := mappingScanner.Value()
+			schema, err := parseNode(NewPtr(keyNode.Value), keyNode, valNode, config.UseHelmDocs, nil)
 			if err != nil {
 				return nil, fmt.Errorf("parse schema: %w", err)
 			}
 
+			// With merge keys the same key can be scanned more than once.
+			// Keep the "@schema" annotations of the earlier ones, while the
+			// last one wins on conflicts and decides if the key is hidden.
+			if previous, ok := schemas[keyNode.Value]; ok {
+				hidden := schema.Hidden
+				schema = mergeSchemas(previous, schema)
+				schema.Hidden = hidden
+			} else {
+				keys = append(keys, keyNode.Value)
+			}
+			schemas[keyNode.Value] = schema
+		}
+		if err := mappingScanner.Err(); err != nil {
+			return nil, fmt.Errorf("parse schema: %s: %w", NewPtr(), err)
+		}
+
+		for _, key := range keys {
+			schema := schemas[key]
+
 			// Exclude hidden nodes
-			if schema != nil && !schema.Hidden {
-				properties[keyNode.Value] = schema
+			if !schema.Hidden {
+				properties[key] = schema
 				if schema.RequiredByParent {
-					required = append(required, keyNode.Value)
+					required = append(required, key)
 				}
 			}
 		}

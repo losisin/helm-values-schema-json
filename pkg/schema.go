@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -356,14 +357,10 @@ func getSchemaURL(draft int) (string, error) {
 	}
 }
 
-func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema, error) {
-	return parseNodeRec(ptr, keyNode, valNode, useHelmDocs, map[*yaml.Node]struct{}{})
-}
-
-// parseNodeRec is the recursive part of [parseNode]. The parents set holds the
-// mapping and sequence nodes currently being parsed, used to detect YAML aliases
-// that refer to one of their own parents.
-func parseNodeRec(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool, parents map[*yaml.Node]struct{}) (*Schema, error) {
+// parseNode generates the schema of a YAML node. The parents stack holds the
+// mapping and sequence nodes currently being parsed, used to detect YAML
+// aliases that refer to one of their own parents.
+func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool, parents []*yaml.Node) (*Schema, error) {
 	schema := &Schema{}
 
 	// Comments are read from the node as written, so "*alias # @schema ..." works,
@@ -371,42 +368,60 @@ func parseNodeRec(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool, parent
 	commentNode := valNode
 	valNode = resolveAlias(valNode, parents)
 
-	// Mark this node as a parent while its children are parsed, so an alias
-	// inside it that points back to it (e.g "a: &a {self: *a}") is left
-	// unresolved instead of recursing forever. It is removed on return, so that
-	// siblings reusing the same anchor (e.g "a: *x" and "b: *x") still expand.
+	// Push this node to the parents of its children, so an alias inside it
+	// that points back to it (e.g "a: &a {self: *a}") is left unresolved
+	// instead of recursing forever. Siblings do not see each other, so the
+	// ones reusing the same anchor (e.g "a: *x" and "b: *x") still expand.
 	if valNode.Kind == yaml.MappingNode || valNode.Kind == yaml.SequenceNode {
-		parents[valNode] = struct{}{}
-		defer delete(parents, valNode)
+		parents = append(parents, valNode)
 	}
 
 	var orderedMapProperties []*Schema
 
 	switch valNode.Kind {
 	case yaml.MappingNode:
-		entries, err := mappingEntries(ptr, valNode, parents)
-		if err != nil {
-			return nil, err
-		}
-		orderedMapProperties = make([]*Schema, 0, len(entries))
-		properties := make(map[string]*Schema, len(entries))
-		required := []string{}
-		for _, entry := range entries {
-			childKeyNode := entry.key
-			childSchema, err := parseEntry(ptr.Prop(childKeyNode.Value), entry, useHelmDocs, parents)
+		keys := make([]string, 0, len(valNode.Content)/2)
+		children := make(map[string]*Schema, len(valNode.Content)/2)
+		mappingScanner := newMappingScanner(valNode, parents)
+		for mappingScanner.Scan() {
+			childKeyNode := mappingScanner.Key()
+			childValNode := mappingScanner.Value()
+			childSchema, err := parseNode(ptr.Prop(childKeyNode.Value), childKeyNode, childValNode, useHelmDocs, parents)
 			if err != nil {
 				return nil, err
 			}
 
+			// With merge keys the same key can be scanned more than once.
+			// Keep the "@schema" annotations of the earlier ones, while the
+			// last one wins on conflicts and decides if the key is hidden.
+			if previous, ok := children[childKeyNode.Value]; ok {
+				hidden := childSchema.Hidden
+				childSchema = mergeSchemas(previous, childSchema)
+				childSchema.Hidden = hidden
+			} else {
+				keys = append(keys, childKeyNode.Value)
+			}
+			children[childKeyNode.Value] = childSchema
+		}
+		if err := mappingScanner.Err(); err != nil {
+			return nil, fmt.Errorf("%s: %w", ptr, err)
+		}
+
+		orderedMapProperties = make([]*Schema, 0, len(keys))
+		properties := make(map[string]*Schema, len(keys))
+		required := []string{}
+		for _, key := range keys {
+			childSchema := children[key]
+
 			// Exclude hidden child schemas
-			if childSchema != nil && !childSchema.Hidden {
+			if !childSchema.Hidden {
 				if childSchema.SkipProperties && childSchema.IsType("object") {
 					childSchema.Properties = nil
 				}
 				orderedMapProperties = append(orderedMapProperties, childSchema)
-				properties[childKeyNode.Value] = childSchema
+				properties[key] = childSchema
 				if childSchema.RequiredByParent {
-					required = append(required, childKeyNode.Value)
+					required = append(required, key)
 				}
 			}
 		}
@@ -425,7 +440,7 @@ func parseNodeRec(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool, parent
 		hasItems := false
 
 		for i, itemNode := range valNode.Content {
-			itemSchema, err := parseNodeRec(ptr.Item(i), nil, itemNode, useHelmDocs, parents)
+			itemSchema, err := parseNode(ptr.Item(i), nil, itemNode, useHelmDocs, parents)
 			if err != nil {
 				return nil, err
 			}
@@ -479,98 +494,132 @@ func parseNodeRec(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool, parent
 // An alias that refers to one of its own parents cannot be expanded, so it is
 // returned unresolved and parsed as a value of unknown type, which can still be
 // typed with a "# @schema type:..." comment.
-func resolveAlias(node *yaml.Node, parents map[*yaml.Node]struct{}) *yaml.Node {
+func resolveAlias(node *yaml.Node, parents []*yaml.Node) *yaml.Node {
 	resolved := node
 	for resolved.Kind == yaml.AliasNode && resolved.Alias != nil {
 		resolved = resolved.Alias
 	}
-	if resolved.Kind == yaml.AliasNode || hasKey(parents, resolved) {
+	if resolved.Kind == yaml.AliasNode || slices.Contains(parents, resolved) {
 		return node
 	}
 	return resolved
 }
 
-type mappingEntry struct {
-	key, value *yaml.Node
-	// overridden holds the merged entries with the same key that this entry
-	// takes precedence over, from highest to lowest precedence.
-	overridden []mappingEntry
+// mappingScanner iterates over the key/value pairs of a YAML mapping node,
+// similar to how [bufio.Scanner] is used:
+//
+//	scanner := newMappingScanner(node, parents)
+//	for scanner.Scan() {
+//		key, value := scanner.Key(), scanner.Value()
+//	}
+//	if err := scanner.Err(); err != nil {
+//
+// Merge keys (e.g "<<: *defaults") are not returned. The pairs of the merged
+// mappings are returned in their place, before the pairs set directly in the
+// mapping. A key can therefore be returned more than once, always from lowest
+// to highest precedence: the last pair returned for a key is the one a YAML
+// decoder keeps, no matter where in the mapping the merge key is written.
+type mappingScanner struct {
+	parents []*yaml.Node
+	// stack holds the mappings left to scan. The top one is scanned first.
+	stack []mappingScannerFrame
+	key   *yaml.Node
+	value *yaml.Node
+	err   error
 }
 
-// parseEntry parses a mapping entry. When the entry overrides keys from merge
-// keys, their schemas are merged in too, so "@schema" annotations set on a
-// merged key still apply, and the ones set on the overriding key win.
-func parseEntry(ptr Ptr, entry mappingEntry, useHelmDocs bool, parents map[*yaml.Node]struct{}) (*Schema, error) {
-	schema, err := parseNodeRec(ptr, entry.key, entry.value, useHelmDocs, parents)
-	if err != nil || len(entry.overridden) == 0 {
-		return schema, err
-	}
-
-	var result *Schema
-	for i := len(entry.overridden) - 1; i >= 0; i-- {
-		overridden, err := parseEntry(ptr, entry.overridden[i], useHelmDocs, parents)
-		if err != nil {
-			return nil, err
-		}
-		result = mergeSchemas(result, overridden)
-	}
-	result = mergeSchemas(result, schema)
-	result.Hidden = schema.Hidden
-	return result, nil
+type mappingScannerFrame struct {
+	node *yaml.Node
+	// expanded is set once the mappings merged into node were pushed to the stack.
+	expanded bool
+	// next is the index in node.Content of the next key to return.
+	next int
 }
 
-// mappingEntries returns the key/value pairs of a YAML mapping node, with any
-// merge keys (e.g "<<: *defaults") expanded the same way a YAML decoder does:
-// keys set directly in the mapping take precedence over merged ones, and when
-// merging a sequence of mappings the earlier ones take precedence.
-func mappingEntries(ptr Ptr, node *yaml.Node, parents map[*yaml.Node]struct{}) ([]mappingEntry, error) {
-	entries := make([]mappingEntry, 0, len(node.Content)/2)
-	var merged []mappingEntry
-	seen := map[string]int{}
+func newMappingScanner(node *yaml.Node, parents []*yaml.Node) *mappingScanner {
+	return &mappingScanner{
+		parents: parents,
+		stack:   []mappingScannerFrame{{node: node}},
+	}
+}
 
-	for i := 0; i < len(node.Content); i += 2 {
-		keyNode := node.Content[i]
-		valNode := node.Content[i+1]
-		if !isMergeKey(keyNode) {
-			seen[keyNode.Value] = len(entries)
-			entries = append(entries, mappingEntry{key: keyNode, value: valNode})
+// Scan advances to the next key/value pair, which is then available through
+// [mappingScanner.Key] and [mappingScanner.Value]. It returns false when there
+// are no more pairs or on error, see [mappingScanner.Err].
+func (s *mappingScanner) Scan() bool {
+	for len(s.stack) > 0 {
+		frame := &s.stack[len(s.stack)-1]
+
+		// Merged mappings have lower precedence, so they are scanned first.
+		if !frame.expanded {
+			frame.expanded = true
+			if s.err = s.pushMerged(frame.node); s.err != nil {
+				s.stack = nil
+				return false
+			}
 			continue
 		}
 
-		mergeNode := resolveAlias(valNode, parents)
+		for frame.next < len(frame.node.Content) {
+			key, value := frame.node.Content[frame.next], frame.node.Content[frame.next+1]
+			frame.next += 2
+			if !isMergeKey(key) {
+				s.key, s.value = key, value
+				return true
+			}
+		}
+		s.stack = s.stack[:len(s.stack)-1]
+	}
+	return false
+}
+
+// pushMerged pushes the mappings referred to by the merge keys of node to the
+// stack. When merging a sequence of mappings the earlier ones take precedence,
+// so they are pushed first to be scanned last.
+func (s *mappingScanner) pushMerged(node *yaml.Node) error {
+	for i := 0; i < len(node.Content); i += 2 {
+		keyNode := node.Content[i]
+		if !isMergeKey(keyNode) {
+			continue
+		}
+
+		mergeNode := resolveAlias(node.Content[i+1], s.parents)
 		sources := []*yaml.Node{mergeNode}
 		if mergeNode.Kind == yaml.SequenceNode {
 			sources = mergeNode.Content
 		}
 		for _, source := range sources {
-			source := resolveAlias(source, parents)
-			if source.Kind == yaml.AliasNode {
+			source = resolveAlias(source, s.parents)
+			if source.Kind == yaml.AliasNode || s.isMerging(source) {
 				// alias to one of its own parents, nothing to merge
 				continue
 			}
 			if source.Kind != yaml.MappingNode {
-				return nil, fmt.Errorf("%s: merge key %q must be a mapping or a sequence of mappings", ptr, keyNode.Value)
+				return fmt.Errorf("merge key %q must be a mapping or a sequence of mappings", keyNode.Value)
 			}
-			parents[source] = struct{}{}
-			sourceEntries, err := mappingEntries(ptr, source, parents)
-			delete(parents, source)
-			if err != nil {
-				return nil, err
-			}
-			merged = append(merged, sourceEntries...)
+			s.stack = append(s.stack, mappingScannerFrame{node: source})
 		}
 	}
-
-	for _, entry := range merged {
-		if index, ok := seen[entry.key.Value]; ok {
-			entries[index].overridden = append(entries[index].overridden, entry)
-			continue
-		}
-		seen[entry.key.Value] = len(entries)
-		entries = append(entries, entry)
-	}
-	return entries, nil
+	return nil
 }
+
+// isMerging returns true when node is the mapping being scanned or one that
+// is merged into it and still has its own merge keys being scanned.
+func (s *mappingScanner) isMerging(node *yaml.Node) bool {
+	return slices.ContainsFunc(s.stack, func(frame mappingScannerFrame) bool {
+		return frame.expanded && frame.node == node
+	})
+}
+
+// Key returns the key node of the pair found by the last call to Scan.
+func (s *mappingScanner) Key() *yaml.Node { return s.key }
+
+// Value returns the value node of the pair found by the last call to Scan.
+func (s *mappingScanner) Value() *yaml.Node { return s.value }
+
+// Err returns the first error found while scanning, such as a merge key with
+// a value that is not a mapping.
+func (s *mappingScanner) Err() error { return s.err }
 
 func isMergeKey(node *yaml.Node) bool {
 	return node.Kind == yaml.ScalarNode && node.Value == "<<" && node.ShortTag() == "!!merge"
