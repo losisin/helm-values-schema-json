@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
@@ -61,7 +62,7 @@ func TestBundleWithLoader_RelativeRefInCachedHTTPSchema(t *testing.T) {
 	t.Cleanup(func() { assert.NoError(t, root.Close()) })
 
 	// Shared between runs, same as the file cache is shared between CLI invocations
-	httpCache := NewHTTPMemoryCache()
+	httpCache := NewHTTPMemoryCache(NopHTTPCache(time.Now()))
 
 	for _, run := range []string{"first run", "second run, using cache"} {
 		httpLoader := NewHTTPLoader(server.Client(), httpCache)

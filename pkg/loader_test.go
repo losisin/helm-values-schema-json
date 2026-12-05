@@ -446,8 +446,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		}))
 		t.Cleanup(server.Close)
 
-		cache := NewHTTPMemoryCache()
-		cache.Now = func() time.Time { return now }
+		cache := NewHTTPMemoryCache(NopHTTPCache(now))
 		loader := NewHTTPLoader(server.Client(), cache)
 		loader.Version = "v1.2.3"
 
@@ -463,7 +462,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
-		assert.Empty(t, cache.Map)
+		assert.Empty(t, cache.m)
 	})
 
 	t.Run("save cache", func(t *testing.T) {
@@ -475,8 +474,8 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
-		require.Len(t, cache.Map, 1)
-		cached := cache.Map[server.URL]
+		require.Len(t, cache.m, 1)
+		cached := cache.m[server.URL]
 		want := CachedResponse{
 			MaxAge:    100 * time.Second,
 			CachedAt:  now,
@@ -497,8 +496,8 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
-		require.Len(t, cache.Map, 1)
-		cached := cache.Map[server.URL]
+		require.Len(t, cache.m, 1)
+		cached := cache.m[server.URL]
 		want := CachedResponse{
 			MaxAge:    100 * time.Second,
 			CachedAt:  now,
@@ -513,7 +512,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			t.Error("should not send request, as it's cached")
 			return nil
 		})
-		cache.Map[server.URL] = CachedResponse{
+		cache.m[server.URL] = CachedResponse{
 			MaxAge:    200 * time.Second,
 			CachedAt:  time.Now(),
 			JSON:      []byte(`{"$comment": "Already cached"}`),
@@ -522,6 +521,25 @@ func TestHTTPLoader_Cache(t *testing.T) {
 
 		ctx := ContextWithLogger(t.Context(), t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		testutil.Equal(t, "Already cached", schema.Comment)
+	})
+
+	t.Run("load cache ignores fragment", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			t.Error("should not send request, as it's cached")
+			return nil
+		})
+		cache.m[server.URL+"/schema.json"] = CachedResponse{
+			MaxAge:   200 * time.Second,
+			CachedAt: time.Now(),
+			JSON:     []byte(`{"$comment": "Already cached"}`),
+			Verbatim: true,
+		}
+
+		ctx := ContextWithLogger(t.Context(), t)
+		schema, err := loader.Load(ctx, mustParseURL(server.URL+"/schema.json#/properties/foo"))
 		require.NoError(t, err)
 
 		testutil.Equal(t, "Already cached", schema.Comment)
@@ -548,7 +566,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			WrittenBy: "v0.0.1",
 		}
 		require.False(t, otherVersionCached.Expired()) // sanity check
-		cache.Map[server.URL] = otherVersionCached
+		cache.m[server.URL] = otherVersionCached
 
 		ctx := ContextWithLogger(t.Context(), t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
@@ -562,7 +580,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			CachedAt:  now,
 			JSON:      []byte(`{"$comment":"from server"}`),
 			WrittenBy: "v1.2.3",
-		}, cache.Map[server.URL], "replaced cache")
+		}, cache.m[server.URL], "replaced cache")
 	})
 
 	t.Run("load verbatim cache written by other version", func(t *testing.T) {
@@ -570,7 +588,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			t.Error("should not send request, as it's cached")
 			return nil
 		})
-		cache.Map[server.URL] = CachedResponse{
+		cache.m[server.URL] = CachedResponse{
 			MaxAge:    200 * time.Second,
 			CachedAt:  time.Now(),
 			JSON:      []byte(`{"$comment": "Already cached"}`),
@@ -596,15 +614,15 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			JSON:     []byte(`{"$comment": "Already cached"}`),
 			Verbatim: true,
 		}
-		cache.Map[server.URL] = alreadyCached
+		cache.m[server.URL] = alreadyCached
 
 		ctx := ContextWithLogger(t.Context(), t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
 		testutil.Equal(t, "Already cached", schema.Comment)
-		require.Len(t, cache.Map, 1)
-		cached := cache.Map[server.URL]
+		require.Len(t, cache.m, 1)
+		cached := cache.m[server.URL]
 		testutil.Equal(t, alreadyCached, cached)
 	})
 
@@ -613,7 +631,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			t.Error("should not send request, as it's cached")
 			return nil
 		})
-		cache.Map[server.URL+"/schemas/a.json"] = CachedResponse{
+		cache.m[server.URL+"/schemas/a.json"] = CachedResponse{
 			MaxAge:   200 * time.Second,
 			CachedAt: time.Now(),
 			JSON:     []byte(`{"$ref": "b.json"}`),
@@ -633,7 +651,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			w.WriteHeader(http.StatusNotModified)
 			return nil
 		})
-		cache.Map[server.URL+"/schemas/a.json"] = CachedResponse{
+		cache.m[server.URL+"/schemas/a.json"] = CachedResponse{
 			MaxAge:   10 * time.Second,
 			CachedAt: time.Now().Add(-1 * time.Hour), // expired
 			JSON:     []byte(`{"$ref": "b.json"}`),
@@ -660,7 +678,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			Verbatim: true,
 		}
 		require.False(t, alreadyCached.Expired()) // sanity check
-		cache.Map[server.URL] = alreadyCached
+		cache.m[server.URL] = alreadyCached
 
 		ctx := ContextWithLogger(t.Context(), t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
@@ -689,7 +707,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			JSON:     nil, // old format
 		}
 		require.True(t, oldCached.Expired()) // sanity check
-		cache.Map[server.URL] = oldCached
+		cache.m[server.URL] = oldCached
 
 		ctx := ContextWithLogger(t.Context(), t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
@@ -704,7 +722,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			JSON:      []byte(`{"$comment":"from server"}`),
 			Verbatim:  true,
 			WrittenBy: "v1.2.3",
-		}, cache.Map[server.URL], "replaced cache")
+		}, cache.m[server.URL], "replaced cache")
 	})
 
 	t.Run("cache errors", func(t *testing.T) {
@@ -744,7 +762,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			Verbatim:  true,
 			WrittenBy: "v0.0.1",
 		}
-		cache.Map[server.URL] = alreadyCached
+		cache.m[server.URL] = alreadyCached
 		require.True(t, alreadyCached.Expired()) // sanity check
 
 		ctx := ContextWithLogger(t.Context(), t)
@@ -760,7 +778,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			ETag:      "myETag",
 			Verbatim:  true,
 			WrittenBy: "v1.2.3",
-		}, cache.Map[server.URL], "renewed cache")
+		}, cache.m[server.URL], "renewed cache")
 	})
 
 	t.Run("renew converted cache with etag", func(t *testing.T) {
@@ -776,7 +794,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			ETag:      "myETag",
 			WrittenBy: "v1.2.3",
 		}
-		cache.Map[server.URL] = alreadyCached
+		cache.m[server.URL] = alreadyCached
 		require.True(t, alreadyCached.Expired()) // sanity check
 
 		ctx := ContextWithLogger(t.Context(), t)
@@ -790,7 +808,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			JSON:      []byte(`{"$comment": "Already cached"}`),
 			ETag:      "myETag",
 			WrittenBy: "v1.2.3",
-		}, cache.Map[server.URL], "renewed cache")
+		}, cache.m[server.URL], "renewed cache")
 	})
 
 	// Regression test for when the 304 response without a max-age
@@ -809,7 +827,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			ETag:     "myETag",
 			Verbatim: true,
 		}
-		cache.Map[server.URL] = alreadyCached
+		cache.m[server.URL] = alreadyCached
 		require.True(t, alreadyCached.Expired()) // sanity check
 
 		ctx := ContextWithLogger(t.Context(), t)
@@ -819,7 +837,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		testutil.Equal(t, []string{"myETag"}, etagsReceived)
 		testutil.Equal(t, "Already cached", schema.Comment)
 		// Not renewed, as the response didn't say for how long
-		testutil.Equal(t, alreadyCached, cache.Map[server.URL], "cache")
+		testutil.Equal(t, alreadyCached, cache.m[server.URL], "cache")
 	})
 
 	t.Run("sends new request if etag save fails", func(t *testing.T) {
@@ -1012,7 +1030,7 @@ func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 	})
 
 	t.Run("invalid json", func(t *testing.T) {
-		cache := NewHTTPMemoryCache()
+		cache := NewHTTPMemoryCache(NopHTTPCache(time.Now()))
 		loader := NewHTTPLoader(nil, cache)
 
 		req, err := http.NewRequest(http.MethodGet, "http://example.com", nil)
@@ -1030,7 +1048,7 @@ func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 	})
 
 	t.Run("response without max-age", func(t *testing.T) {
-		cache := NewHTTPMemoryCache()
+		cache := NewHTTPMemoryCache(NopHTTPCache(time.Now()))
 		loader := NewHTTPLoader(nil, cache)
 
 		req, err := http.NewRequest(http.MethodGet, "http://example.com", nil)
@@ -1041,7 +1059,7 @@ func TestHTTPLoader_SaveCacheETag(t *testing.T) {
 
 		testutil.Equal(t, &Schema{Comment: "from cache"}, schema)
 		testutil.Equal(t, CachedResponse{}, cached, "not renewed")
-		assert.Empty(t, cache.Map)
+		assert.Empty(t, cache.m)
 	})
 }
 

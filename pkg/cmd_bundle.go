@@ -88,7 +88,7 @@ type BundleFileOptions struct {
 	K8sSchemaURL     string
 	K8sSchemaVersion string
 	// CacheMin is the raw --bundle-cache-min value (e.g. "24h"); it is parsed by
-	// [ParseCacheMinDuration] and passed through to [Bundle] to raise the minimum
+	// [ParseCacheMinDuration] and used for the HTTP cache passed to [Bundle] to raise the minimum
 	// cache duration for downloaded schemas. An empty string means no override.
 	CacheMin string
 }
@@ -130,7 +130,8 @@ func BundleFile(ctx context.Context, out io.Writer, opts BundleFileOptions) erro
 	// the filename internally to derive the directory used as the cosmetic base
 	// for relative $ref/$id paths. Passing the input file path makes those paths
 	// relative to the schema file's own directory, matching the generate command.
-	if err := Bundle(ctx, &schema, inputAbs, opts.BundleRoot, opts.BundleWithoutID, opts.K8sSchemaURL, opts.K8sSchemaVersion, cacheMinDuration); err != nil {
+	httpCache := NewDefaultHTTPCache(cacheMinDuration)
+	if err := Bundle(ctx, &schema, inputAbs, opts.BundleRoot, opts.BundleWithoutID, opts.K8sSchemaURL, opts.K8sSchemaVersion, httpCache); err != nil {
 		return err
 	}
 
