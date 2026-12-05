@@ -5,7 +5,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"iter"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -452,14 +451,12 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 	return schema, nil
 }
 
-func (schema *Schema) Subschemas() iter.Seq2[SmallPtr, *Schema] {
-	// needs to be a declared method instead of func literal,
-	// otherwise the iterator implementation will escape to the heap,
-	// as it would be a way too big func literal body
-	return schema.subschemas
-}
-
-func (schema *Schema) subschemas(yield func(SmallPtr, *Schema) bool) {
+// Subschemas iterates through all [Schema] fields on schema.
+// It does not recurse.
+//
+// This method *is* an [iter.Seq2] instead of returning one,
+// to avoid excess heap allocations of the method closure
+func (schema *Schema) Subschemas(yield func(SmallPtr, *Schema) bool) {
 	for index, subSchema := range schema.AllOf {
 		if subSchema.Kind() == SchemaKindObject && !yield(NewSmallPtrItem("allOf", index), subSchema) {
 			return
@@ -593,7 +590,7 @@ func (s *Schema) SetReferrer(ref Referrer) {
 	if s == nil {
 		return
 	}
-	for _, sub := range s.Subschemas() {
+	for _, sub := range s.Subschemas {
 		sub.SetReferrer(ref)
 	}
 	if s.Ref != "" {
