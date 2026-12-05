@@ -30,26 +30,26 @@ This will generate following schema:
 
 ```json
 "fullnameOverride": {
-    "type": "string",
-    "pattern": "^[a-z]+$",
-    "maxLength": 10
+  "type": "string",
+  "pattern": "^[a-z]+$",
+  "maxLength": 10
 },
 "nameOverride": {
-    "type": "string",
-    "pattern": "^[a-z]+$",
-    "maxLength": 10
+  "type": "string",
+  "pattern": "^[a-z]+$",
+  "maxLength": 10
 },
 "resources": {
-    "type": "object",
-    "properties": {
-        "limits": {
-            "type": "object"
-        },
-        "requests": {
-            "type": "object"
-        }
+  "type": "object",
+  "properties": {
+    "limits": {
+      "type": "object"
     },
-    "additionalProperties": false
+    "requests": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
 }
 ```
 
@@ -59,79 +59,82 @@ This will generate following schema:
 
 The following annotations are supported:
 
-* [Validation Keywords for Any Instance Type](#validation-keywords-for-any-instance-type)
-    * [Type](#type)
-    * [Multiple types](#multiple-types)
-    * [Nullable](#nullable)
-    * [Enum](#enum)
-    * [ItemEnum](#itemEnum)
-    * [Const](#const)
-* [Strings](#strings)
-    * [format](#format)
-    * [maxLength](#maxlength)
-    * [minLength](#minlength)
-    * [pattern](#pattern)
-* [Numbers](#numbers)
-    * [multipleOf](#multipleof)
-    * [maximum](#maximum)
-    * [minimum](#minimum)
-* [Arrays](#arrays)
-    * [item](#item)
-    * [itemFormat](#itemformat)
-    * [itemPattern](#itempattern)
-    * [itemRequired](#itemrequired)
-    * [itemAdditionalProperties](#itemadditionalproperties)
-    * [maxItems](#maxitems)
-    * [minItems](#minitems)
-    * [uniqueItems](#uniqueitems)
-* [Objects](#objects)
-    * [minProperties](#minproperties)
-    * [maxProperties](#maxproperties)
-    * [required](#required)
-    * [patternProperties](#patternproperties)
-    * [additionalProperties](#additionalproperties)
-    * [mergeProperties](#mergeproperties)
-* [Unevaluated Locations](#unevaluated-locations)
-    * [unevaluatedProperties](#unevaluatedproperties)
-* [Hidden Instances](#hidden-instances)
-    * [hidden](#hidden)
-* [Base URI, Anchors, and Dereferencing](#base-uri-anchors-and-dereferencing)
-    * [$id](#id)
-    * [$ref](#ref)
-    * [itemRef](#itemRef)
-    * [$k8s alias](#k8s-alias)
-    * [bundling](#bundling)
-* [Meta-Data Annotations](#meta-data-annotations)
-    * [title and description](#title-and-description)
-    * [markdownDescription](#markdowndescription)
-    * [helm-docs](#helm-docs)
-    * [examples](#examples)
-    * [default](#default)
-    * [readOnly](#readonly)
-    * [deprecated and deprecationMessage](#deprecated-and-deprecationmessage)
-* [Schema Composition](#schema-composition)
-    * [allOf](#allof)
-    * [anyOf](#anyof)
-    * [oneOf](#oneof)
-    * [not](#not)
+- [Validation Keywords for Any Instance Type](#validation-keywords-for-any-instance-type)
+  - [Type](#type)
+  - [Multiple types](#multiple-types)
+  - [Nullable](#nullable)
+  - [Enum](#enum)
+  - [ItemEnum](#itemEnum)
+  - [Const](#const)
+- [Strings](#strings)
+  - [format](#format)
+  - [maxLength](#maxlength)
+  - [minLength](#minlength)
+  - [pattern](#pattern)
+- [Numbers](#numbers)
+  - [multipleOf](#multipleof)
+  - [maximum](#maximum)
+  - [minimum](#minimum)
+- [Arrays](#arrays)
+  - [item](#item)
+  - [itemFormat](#itemformat)
+  - [itemPattern](#itempattern)
+  - [itemRequired](#itemrequired)
+  - [itemAdditionalProperties](#itemadditionalproperties)
+  - [maxItems](#maxitems)
+  - [minItems](#minitems)
+  - [uniqueItems](#uniqueitems)
+- [Objects](#objects)
+  - [minProperties](#minproperties)
+  - [maxProperties](#maxproperties)
+  - [required](#required)
+  - [patternProperties](#patternproperties)
+  - [additionalProperties](#additionalproperties)
+  - [mergeProperties](#mergeproperties)
+- [Unevaluated Locations](#unevaluated-locations)
+  - [unevaluatedProperties](#unevaluatedproperties)
+- [Hidden Instances](#hidden-instances)
+  - [hidden](#hidden)
+- [Base URI, Anchors, and Dereferencing](#base-uri-anchors-and-dereferencing)
+  - [$id](#id)
+  - [$ref](#ref)
+  - [itemRef](#itemRef)
+  - [$k8s alias](#k8s-alias)
+  - [bundling](#bundling)
+- [Meta-Data Annotations](#meta-data-annotations)
+  - [title and description](#title-and-description)
+  - [markdownDescription](#markdowndescription)
+  - [helm-docs](#helm-docs)
+  - [examples](#examples)
+  - [default](#default)
+  - [readOnly](#readonly)
+  - [deprecated and deprecationMessage](#deprecated-and-deprecationmessage)
+- [Schema Composition](#schema-composition)
+  - [allOf](#allof)
+  - [anyOf](#anyof)
+  - [oneOf](#oneof)
+  - [not](#not)
 
 ## Validation Keywords for Any Instance Type
 
 ### Type
 
-The `type` keyword is used to restrict a value to a specific primitive type. There are several possible values for `type`:
+The `type` keyword is used to restrict a value to a specific primitive type.
+There are several possible values for `type`:
 
-* `string`
-* `number`
-* `integer`
-* `boolean`
-* `object`
-* `array`
-* `null`
+- `string`
+- `number`
+- `integer`
+- `boolean`
+- `object`
+- `array`
+- `null`
 
 ### Multiple types
 
-Default behaviour returns always a string unless annotation is used. In that case, it returns array of strings. Useful for keys without any value declared for documentation purposes. [section 6.1.1](https://json-schema.org/draft/2020-12/json-schema-validation#section-6.1.1)
+Default behaviour returns always a string unless annotation is used.
+In that case, it returns array of strings.
+Useful for keys without any value declared for documentation purposes. [section 6.1.1](https://json-schema.org/draft/2020-12/json-schema-validation#section-6.1.1)
 
 ```yaml
 # -- (int) replica count
@@ -140,14 +143,15 @@ replicaCount: # @schema type:[integer, null]
 
 ```json
 "replicaCount": {
-    "type": [
-        "integer",
-        "null"
-    ]
+  "type": [
+    "integer",
+    "null"
+  ]
 }
 ```
 
-Another way to use this is to define type when using anchors and aliases in yaml. See discussion [#28](https://github.com/losisin/helm-values-schema-json/issues/28) for more details.
+Another way to use this is to define type when using anchors and aliases in yaml.
+See discussion [#28](https://github.com/losisin/helm-values-schema-json/issues/28) for more details.
 
 ```yaml
 app: &app
@@ -158,28 +162,26 @@ app: &app
 
 ```json
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "properties": {
-        "app": {
-            "properties": {
-                "settings": {
-                    "properties": {
-                        "namespace": {
-                            "items": {
-                                "type": [
-                                    "string"
-                                ]
-                            },
-                            "type": "array"
-                        }
-                    },
-                    "type": "object"
-                }
-            },
-            "type": "object"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "app": {
+      "properties": {
+        "settings": {
+          "properties": {
+            "namespace": {
+              "items": {
+                "type": ["string"]
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
         }
-    },
-    "type": "object"
+      },
+      "type": "object"
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -227,12 +229,12 @@ service: ClusterIP # @schema enum:[ClusterIP, LoadBalancer, null]
 
 ```json
 "service": {
-    "enum": [
-        "ClusterIP",
-        "LoadBalancer",
-        null
-    ],
-    "type": "string"
+  "enum": [
+    "ClusterIP",
+    "LoadBalancer",
+    null
+  ],
+  "type": "string"
 }
 ```
 
@@ -246,18 +248,18 @@ port: [80, 443] # @schema itemEnum:[80, 8080, 443, 8443]
 
 ```json
 "port": {
-    "items": {
-        "type": "number",
-        "enum": [
-            80,
-            443,
-            8080,
-            8443
-        ]
-    },
-    "type": [
-        "array"
+  "items": {
+    "type": "number",
+    "enum": [
+      80,
+      443,
+      8080,
+      8443
     ]
+  },
+  "type": [
+    "array"
+  ]
 }
 ```
 
@@ -271,7 +273,7 @@ nameOverride: foo # @schema const: foo
 
 ```json
 "nameOverride": {
-    "const": "foo"
+  "const": "foo"
 }
 ```
 
@@ -302,8 +304,8 @@ This will generate the following schema:
 
 ```json
 "contactEmail": {
-    "format": "email",
-    "type": "string"
+  "format": "email",
+  "type": "string"
 }
 ```
 
@@ -319,8 +321,8 @@ This will generate following schema:
 
 ```json
 "nameOverride": {
-    "maxLength": 10,
-    "type": "string"
+  "maxLength": 10,
+  "type": "string"
 }
 ```
 
@@ -336,8 +338,8 @@ This will generate following schema:
 
 ```json
 "nameOverride": {
-    "minLength": 3,
-    "type": "string"
+  "minLength": 3,
+  "type": "string"
 }
 ```
 
@@ -353,7 +355,7 @@ This will generate following schema:
 
 ```json
 "nameOverride": {
-    "type": "string"
+  "type": "string"
 }
 ```
 
@@ -369,8 +371,8 @@ replicas: 2 # @schema multipleOf:2
 
 ```json
 "replicas": {
-    "multipleOf": 2,
-    "type": "integer"
+  "multipleOf": 2,
+  "type": "integer"
 }
 ```
 
@@ -384,8 +386,8 @@ replicas: 2 # @schema maximum:10
 
 ```json
 "replicas": {
-    "maximum": 10,
-    "type": "integer"
+  "maximum": 10,
+  "type": "integer"
 }
 ```
 
@@ -399,8 +401,8 @@ replicas: 5 # @schema minimum:2
 
 ```json
 "replicas": {
-    "minimum": 2,
-    "type": "integer"
+  "minimum": 2,
+  "type": "integer"
 }
 ```
 
@@ -418,9 +420,9 @@ This will generate following schema:
 
 ```json
 "imagePullSecrets": {
-    "items": {
-        "type": "object"
-    }
+  "items": {
+    "type": "object"
+  }
 }
 ```
 
@@ -436,10 +438,10 @@ This will generate the following schema:
 
 ```json
 "hostnames": {
-    "items": {
-        "format": "hostname",
-        "type": "string"
-    }
+  "items": {
+    "format": "hostname",
+    "type": "string"
+  }
 }
 ```
 
@@ -455,10 +457,10 @@ This will generate the following schema:
 
 ```json
 "hostnames": {
-    "items": {
-        "pattern": "^[a-z0-9.-]+$",
-        "type": "string"
-    }
+  "items": {
+    "pattern": "^[a-z0-9.-]+$",
+    "type": "string"
+  }
 }
 ```
 
@@ -474,13 +476,13 @@ This will generate following schema:
 
 ```json
 "env": {
-    "items": {
-        "required": [
-            "name",
-            "value"
-        ],
-        "type": "object"
-    }
+  "items": {
+    "required": [
+      "name",
+      "value"
+    ],
+    "type": "object"
+  }
 }
 ```
 
@@ -495,10 +497,10 @@ env: [] # @schema item:object; itemAdditionalProperties:false
 
 ```json
 "env": {
-    "items": {
-        "additionalProperties": false,
-        "type": "object"
-    }
+  "items": {
+    "additionalProperties": false,
+    "type": "object"
+  }
 }
 ```
 
@@ -515,11 +517,11 @@ dummyList: # @schema maxItems:5
 
 ```json
 "dummyList": {
-    "items": {
-        "type": "string"
-    },
-    "maxItems": 5,
-    "type": "array"
+  "items": {
+    "type": "string"
+  },
+  "maxItems": 5,
+  "type": "array"
 }
 ```
 
@@ -536,11 +538,11 @@ dummyList: # @schema minItems:2
 
 ```json
 "dummyList": {
-    "items": {
-        "type": "string"
-    },
-    "minItems": 2,
-    "type": "array"
+  "items": {
+    "type": "string"
+  },
+  "minItems": 2,
+  "type": "array"
 }
 ```
 
@@ -564,18 +566,18 @@ otherList: # @schema uniqueItems
 
 ```json
 "dummyList": {
-    "items": {
-        "type": "string"
-    },
-    "type": "array",
-    "uniqueItems": true
+  "items": {
+    "type": "string"
+  },
+  "type": "array",
+  "uniqueItems": true
 },
 "otherList": {
-    "items": {
-        "type": "string"
-    },
-    "type": "array",
-    "uniqueItems": true
+  "items": {
+    "type": "string"
+  },
+  "type": "array",
+  "uniqueItems": true
 }
 ```
 
@@ -592,13 +594,13 @@ nodeSelector: # @schema maxProperties:10
 
 ```json
 "nodeSelector": {
-    "maxProperties": 10,
-    "properties": {
-        "kubernetes.io/hostname": {
-            "type": "string"
-        }
-    },
-    "type": "object"
+  "maxProperties": 10,
+  "properties": {
+    "kubernetes.io/hostname": {
+      "type": "string"
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -613,13 +615,13 @@ nodeSelector: # @schema minProperties:1
 
 ```json
 "nodeSelector": {
-    "minProperties": 1,
-    "properties": {
-        "kubernetes.io/hostname": {
-            "type": "string"
-        }
-    },
-    "type": "object"
+  "minProperties": 1,
+  "properties": {
+    "kubernetes.io/hostname": {
+      "type": "string"
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -641,22 +643,22 @@ image:
 
 ```json
 "image": {
-    "properties": {
-        "imagePullPolicy": {
-            "type": "string"
-        },
-        "repository": {
-            "type": "string"
-        },
-        "tag": {
-            "type": "string"
-        }
+  "properties": {
+    "imagePullPolicy": {
+      "type": "string"
     },
-    "required": [
-        "repository",
-        "tag"
-    ],
-    "type": "object"
+    "repository": {
+      "type": "string"
+    },
+    "tag": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "repository",
+    "tag"
+  ],
+  "type": "object"
 }
 ```
 
@@ -671,17 +673,17 @@ image: # @schema patternProperties: {"^[a-z]$": {type: string}}
 
 ```json
 "image": {
-    "patternProperties": {
-        "^[a-z]$": {
-            "type": "string"
-        }
-    },
-    "properties": {
-        "repository": {
-            "type": "string"
-        }
-    },
-    "type": "object"
+  "patternProperties": {
+    "^[a-z]$": {
+      "type": "string"
+    }
+  },
+  "properties": {
+    "repository": {
+      "type": "string"
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -696,13 +698,13 @@ image: # @schema additionalProperties: false
 
 ```json
 "image": {
-    "additionalProperties": false,
-    "properties": {
-        "repository": {
-            "type": "string"
-        }
-    },
-    "type": "object"
+  "additionalProperties": false,
+  "properties": {
+    "repository": {
+      "type": "string"
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -712,10 +714,10 @@ image: {} # @schema additionalProperties: {type: string}
 
 ```json
 "image": {
-    "additionalProperties": {
-        "type": "string"
-    },
-    "type": "object"
+  "additionalProperties": {
+    "type": "string"
+  },
+  "type": "object"
 }
 ```
 
@@ -743,24 +745,24 @@ services: # @schema mergeProperties: true
 
 ```json
 "services": {
+  "type": "object",
+  "additionalProperties": {
     "type": "object",
-    "additionalProperties": {
-        "type": "object",
-        "properties": {
-            "image": {
-                "type": "string"
-            },
-            "ports": {
-                "type": "array",
-                "items": {
-                    "type": "integer"
-                }
-            },
-            "serviceType": {
-                "type": "string"
-            }
+    "properties": {
+      "image": {
+        "type": "string"
+      },
+      "ports": {
+        "type": "array",
+        "items": {
+          "type": "integer"
         }
+      },
+      "serviceType": {
+        "type": "string"
+      }
     }
+  }
 }
 ```
 
@@ -782,22 +784,22 @@ secrets: # @schema unevaluatedProperties
 
 ```json
 "image": {
-    "unevaluatedProperties": false,
-    "properties": {
-        "repository": {
-            "type": "string"
-        }
-    },
-    "type": "object"
+  "unevaluatedProperties": false,
+  "properties": {
+    "repository": {
+      "type": "string"
+    }
+  },
+  "type": "object"
 },
 "secrets": {
-    "unevaluatedProperties": true,
-    "properties": {
-        "foo": {
-            "type": "string"
-        }
-    },
-    "type": "object"
+  "unevaluatedProperties": true,
+  "properties": {
+    "foo": {
+      "type": "string"
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -821,8 +823,8 @@ resources:
 
 ```json
 "resources": {
-    "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.1/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements",
-    "type": "object"
+  "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.1/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements",
+  "type": "object"
 }
 ```
 
@@ -841,19 +843,19 @@ image: # @schema $id: https://example.com/schema.json
 
 ```json
 "image": {
-    "$id": "https://example.com/schema.json",
-    "properties": {
-        "pullPolicy": {
-            "type": "string"
-        },
-        "repository": {
-            "type": "string"
-        },
-        "tag": {
-            "type": "string"
-        }
+  "$id": "https://example.com/schema.json",
+  "properties": {
+    "pullPolicy": {
+      "type": "string"
     },
-    "type": "object"
+    "repository": {
+      "type": "string"
+    },
+    "tag": {
+      "type": "string"
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -872,27 +874,27 @@ subchart: # @schema $ref: https://example.com/schema.json
 
 ```json
 "subchart": {
-    "$ref": "https://example.com/schema.json",
-    "properties": {
-        "enabled": {
-            "type": "boolean"
-        },
-        "name": {
-            "type": "string"
-        },
-        "values": {
-            "properties": {
-                "bar": {
-                    "type": "string"
-                },
-                "foo": {
-                    "type": "string"
-                }
-            },
-            "type": "object"
-        }
+  "$ref": "https://example.com/schema.json",
+  "properties": {
+    "enabled": {
+      "type": "boolean"
     },
-    "type": "object"
+    "name": {
+      "type": "string"
+    },
+    "values": {
+      "properties": {
+        "bar": {
+          "type": "string"
+        },
+        "foo": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -901,33 +903,33 @@ subchart: # @schema $ref: https://example.com/schema.json
 
 ```json
 "subchart": {
-    "allOf": [
-        {
-            "$ref": "https://example.com/schema.json",
+  "allOf": [
+    {
+      "$ref": "https://example.com/schema.json",
+    },
+    {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
         },
-        {
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "values": {
-                    "properties": {
-                        "bar": {
-                            "type": "string"
-                        },
-                        "foo": {
-                            "type": "string"
-                        }
-                    },
-                    "type": "object"
-                }
+        "name": {
+          "type": "string"
+        },
+        "values": {
+          "properties": {
+            "bar": {
+              "type": "string"
             },
-            "type": "object"
+            "foo": {
+              "type": "string"
+            }
+          },
+          "type": "object"
         }
-    ]
+      },
+      "type": "object"
+    }
+  ]
 }
 ```
 
@@ -943,9 +945,9 @@ imagePullPolicy: [] # @schema itemRef: https://example.com/schema.json
 
 ```json
 "imagePullPolicy": {
-    "items": {
-        "$ref": "https://example.com/schema.json"
-    }
+  "items": {
+    "$ref": "https://example.com/schema.json"
+  }
 }
 ```
 
@@ -971,14 +973,14 @@ memory: # @schema $ref: $k8s/_definitions.json#/definitions/io.k8s.apimachinery.
 
 ```json
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "memory": {
-            "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.33.1/_definitions.json#/definitions/io.k8s.apimachinery.pkg.api.resource.Quantity",
-            "type": "string"
-        }
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "memory": {
+      "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.33.1/_definitions.json#/definitions/io.k8s.apimachinery.pkg.api.resource.Quantity",
+      "type": "string"
     }
+  }
 }
 ```
 
@@ -1050,9 +1052,9 @@ fullnameOverride: bar # @schema title: My title ; description: My description
 
 ```json
 "fullnameOverride": {
-    "title": "My title",
-    "description": "My description",
-    "type": "string"
+  "title": "My title",
+  "description": "My description",
+  "type": "string"
 },
 ```
 
@@ -1066,8 +1068,8 @@ labelSelector: app # @schema markdownDescription: Select on some labels, such as
 
 ```json
 "labelSelector": {
-    "markdownDescription": "Select on some labels, such as `app.kubernetes.io/name`",
-    "type": "string"
+  "markdownDescription": "Select on some labels, such as `app.kubernetes.io/name`",
+  "type": "string"
 },
 ```
 
@@ -1100,8 +1102,8 @@ fullnameOverride: bar
 
 ```json
 "fullnameOverride": {
-    "description": "My description",
-    "type": "string"
+  "description": "My description",
+  "type": "string"
 },
 ```
 
@@ -1111,7 +1113,7 @@ The following helm-docs features are not supported:
 
   - `# @default --`
   - `# @section --`
-  - *etc.*
+  - _etc._
 
 - Detached comments. Meaning, comments that are not directly above the property.
   For example:
@@ -1157,11 +1159,11 @@ tag: "" # @schema examples: [v1.2.3, v1.2.3-beta1]
 
 ```json
 "tag": {
-    "examples": [
-        "v1.2.3",
-        "v1.2.3-beta1"
-    ],
-    "type": "string"
+  "examples": [
+    "v1.2.3",
+    "v1.2.3-beta1"
+  ],
+  "type": "string"
 }
 ```
 
@@ -1175,15 +1177,15 @@ tolerations: [] # @schema default: [{key: foo, operator: Equal, value: bar, effe
 
 ```json
 "tolerations": {
-    "default": [
-        {
-            "effect": "NoSchedule",
-            "key": "foo",
-            "operator": "Equal",
-            "value": "bar"
-        }
-    ],
-    "type": "array"
+  "default": [
+    {
+      "effect": "NoSchedule",
+      "key": "foo",
+      "operator": "Equal",
+      "value": "bar"
+    }
+  ],
+  "type": "array"
 }
 ```
 
@@ -1195,8 +1197,8 @@ replicas: 3 # @schema default
 
 ```json
 "replicas": {
-    "default": 3,
-    "type": "integer"
+  "default": 3,
+  "type": "integer"
 }
 ```
 
@@ -1214,17 +1216,17 @@ args: # @schema default
 
 ```json
 "nodeSelector": {
-    "default": {},
-    "type": "object"
+  "default": {},
+  "type": "object"
 },
 "args": {
-    "default": [
-        "--verbose"
-    ],
-    "type": "array",
-    "items": {
-        "type": "string"
-    }
+  "default": [
+    "--verbose"
+  ],
+  "type": "array",
+  "items": {
+    "type": "string"
+  }
 }
 ```
 
@@ -1247,28 +1249,28 @@ podLabels: # @schema skipProperties; default
 
 ```json
 "resources": {
-    "default": {
-        "limits": {
-            "cpu": "100m"
-        }
-    },
-    "type": "object",
-    "properties": {
-        "limits": {
-            "type": "object",
-            "properties": {
-                "cpu": {
-                    "type": "string"
-                }
-            }
-        }
+  "default": {
+    "limits": {
+      "cpu": "100m"
     }
+  },
+  "type": "object",
+  "properties": {
+    "limits": {
+      "type": "object",
+      "properties": {
+        "cpu": {
+          "type": "string"
+        }
+      }
+    }
+  }
 },
 "podLabels": {
-    "default": {
-        "app": "nginx"
-    },
-    "type": "object"
+  "default": {
+    "app": "nginx"
+  },
+  "type": "object"
 }
 ```
 
@@ -1286,17 +1288,17 @@ image:
 
 ```json
 "image": {
-    "properties": {
-        "repository": {
-            "readOnly": true,
-            "type": "string"
-        },
-        "tag": {
-            "readOnly": true,
-            "type": "string"
-        }
+  "properties": {
+    "repository": {
+      "readOnly": true,
+      "type": "string"
     },
-    "type": "object"
+    "tag": {
+      "readOnly": true,
+      "type": "string"
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -1319,27 +1321,27 @@ enabled: true # @schema deprecated:false
 
 ```json
 "replicas": {
-    "deprecated": true,
-    "deprecationMessage": "Deprecated",
-    "type": "integer"
+  "deprecated": true,
+  "deprecationMessage": "Deprecated",
+  "type": "integer"
 },
 "scale": {
-    "deprecated": true,
-    "deprecationMessage": "Deprecated",
-    "type": "integer"
+  "deprecated": true,
+  "deprecationMessage": "Deprecated",
+  "type": "integer"
 },
 "oldImage": {
-    "deprecated": true,
-    "deprecationMessage": "Use the image value instead",
-    "type": "string"
+  "deprecated": true,
+  "deprecationMessage": "Use the image value instead",
+  "type": "string"
 },
 "legacyMode": {
-    "deprecated": true,
-    "deprecationMessage": "Use the mode value instead",
-    "type": "boolean"
+  "deprecated": true,
+  "deprecationMessage": "Use the mode value instead",
+  "type": "boolean"
 },
 "enabled": {
-    "type": "boolean"
+  "type": "boolean"
 }
 ```
 
@@ -1358,19 +1360,19 @@ image:
 
 ```json
 "image": {
-    "properties": {
-        "digest": {
-            "allOf": [
-                {
-                    "type": "string"
-                },
-                {
-                    "minLength": 14
-                }
-            ]
+  "properties": {
+    "digest": {
+      "allOf": [
+        {
+          "type": "string"
+        },
+        {
+          "minLength": 14
         }
-    },
-    "type": "object"
+      ]
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -1386,24 +1388,24 @@ cluster:
 
 ```json
 "cluster": {
-    "properties": {
-        "enabled": {
-            "type": "boolean"
-        },
-        "nodes": {
-            "anyOf": [
-                {
-                    "multipleOf": 3,
-                    "type": "number"
-                },
-                {
-                    "multipleOf": 5,
-                    "type": "number"
-                }
-            ]
-        }
+  "properties": {
+    "enabled": {
+      "type": "boolean"
     },
-    "type": "object"
+    "nodes": {
+      "anyOf": [
+        {
+          "multipleOf": 3,
+          "type": "number"
+        },
+        {
+          "multipleOf": 5,
+          "type": "number"
+        }
+      ]
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -1419,22 +1421,22 @@ MY_SECRET:
 
 ```json
 "MY_SECRET": {
-    "properties": {
-        "ref": {
-            "type": "string"
-        },
-        "version": {
-            "oneOf": [
-                {
-                    "type": "string"
-                },
-                {
-                    "type": "number"
-                }
-            ]
-        }
+  "properties": {
+    "ref": {
+      "type": "string"
     },
-    "type": "object"
+    "version": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        }
+      ]
+    }
+  },
+  "type": "object"
 }
 ```
 
@@ -1449,13 +1451,13 @@ image:
 
 ```json
 "image": {
-    "properties": {
-        "tag": {
-            "not": {
-                "type": "object"
-            }
-        }
-    },
-    "type": "object"
+  "properties": {
+    "tag": {
+      "not": {
+        "type": "object"
+      }
+    }
+  },
+  "type": "object"
 }
 ```
