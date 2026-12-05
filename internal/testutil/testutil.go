@@ -110,8 +110,11 @@ func (err PerGOOS) String() string {
 // List of structs to allow unexported values in when diffing with [github.com/google/go-cmp/cmp.Diff]
 var ExtraDiffAllowUnexported []any
 
+// List of additional options when diffing with [github.com/google/go-cmp/cmp.Diff]
+var ExtraOptions []gocmp.Option
+
 func diff(want, got any) string {
-	s := gocmp.Diff(want, got, gocmp.AllowUnexported(ExtraDiffAllowUnexported...))
+	s := gocmp.Diff(want, got, append(ExtraOptions, gocmp.AllowUnexported(ExtraDiffAllowUnexported...))...)
 	if s != "" {
 		s = "(-want, +got):\n" + s
 	}

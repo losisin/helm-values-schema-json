@@ -3,8 +3,10 @@ package pkg
 import (
 	"net/url"
 	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -17,6 +19,9 @@ func init() {
 		omap.Map[string, bool]{},
 		omap.Map[string, *Schema]{},
 	)
+	testutil.ExtraOptions = append(testutil.ExtraOptions, cmp.Transformer("Type", func(t Type) []string {
+		return slices.Collect(t.Strings())
+	}))
 }
 
 func TestUniqueStringAppend(t *testing.T) {

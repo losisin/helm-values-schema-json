@@ -5,12 +5,15 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"iter"
+	"math/bits"
 	"net/url"
 	"path"
 	"path/filepath"
 	"strings"
 
 	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
+	"github.com/losisin/helm-values-schema-json/v2/internal/yamlutil"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -100,7 +103,7 @@ type Schema struct {
 	DynamicRef            string                      `json:"$dynamicRef,omitempty" yaml:"$dynamicRef,omitempty"`
 	DynamicRefReferrer    Referrer                    `json:"-" yaml:"-"`
 	RecursiveRef          string                      `json:"$recursiveRef,omitempty" yaml:"$recursiveRef,omitempty"` // Deprecated. Replaced by $dynamicRef
-	Type                  any                         `json:"type,omitzero" yaml:"type,omitempty"`
+	Type                  Type                        `json:"type,omitzero" yaml:"type,omitempty"`
 	Const                 any                         `json:"const,omitzero" yaml:"const,omitempty"`
 	Enum                  []any                       `json:"enum,omitempty" yaml:"enum,omitempty"`
 	AllOf                 []*Schema                   `json:"allOf,omitempty" yaml:"allOf,omitempty"`
@@ -149,10 +152,11 @@ type Schema struct {
 	// but the field is kept in this struct to allow bundled schemas to use them.
 	Definitions *omap.Map[string, *Schema] `json:"definitions,omitempty" yaml:"definitions,omitempty"`
 
-	SkipProperties   bool `json:"-" yaml:"-"`
-	MergeProperties  bool `json:"-" yaml:"-"`
-	Hidden           bool `json:"-" yaml:"-"`
-	RequiredByParent bool `json:"-" yaml:"-"`
+	SkipProperties   bool  `json:"-" yaml:"-"`
+	MergeProperties  bool  `json:"-" yaml:"-"`
+	Hidden           bool  `json:"-" yaml:"-"`
+	RequiredByParent bool  `json:"-" yaml:"-"`
+	Nullable         *bool `json:"-" yaml:"-"`
 }
 
 func (s *Schema) IsZero() bool {
@@ -180,7 +184,7 @@ func (s *Schema) IsZero() bool {
 		len(s.Ref) > 0,
 		len(s.DynamicRef) > 0,
 		len(s.RecursiveRef) > 0,
-		s.Type != nil,
+		s.Type != TypeUnset,
 		s.Const != nil,
 		len(s.Enum) > 0,
 		len(s.AllOf) > 0,
@@ -327,20 +331,6 @@ func (s *Schema) SetKind(kind SchemaKind) {
 	}
 }
 
-func (s *Schema) IsType(t string) bool {
-	switch value := s.Type.(type) {
-	case []any:
-		for _, v := range value {
-			if v == t {
-				return true
-			}
-		}
-		return false
-	default:
-		return value == t
-	}
-}
-
 func getSchemaURL(draft int) (string, error) {
 	switch draft {
 	case 4:
@@ -378,7 +368,7 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 
 			// Exclude hidden child schemas
 			if childSchema != nil && !childSchema.Hidden {
-				if childSchema.SkipProperties && childSchema.IsType("object") {
+				if childSchema.SkipProperties && childSchema.Type.IsObject() {
 					childSchema.Properties = nil
 				}
 				orderedMapProperties = append(orderedMapProperties, childSchema)
@@ -389,7 +379,7 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 			}
 		}
 
-		schema.Type = "object"
+		schema.Type = TypeObject
 		schema.Properties = properties
 
 		if len(required) > 0 {
@@ -397,7 +387,7 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 		}
 
 	case yaml.SequenceNode:
-		schema.Type = "array"
+		schema.Type = TypeArray
 
 		mergedItemSchema := &Schema{}
 		hasItems := false
@@ -437,7 +427,7 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 		return nil, fmt.Errorf("%s: parse @schema comments: %w", ptr, err)
 	}
 
-	if schema.SkipProperties && schema.IsType("object") {
+	if schema.SkipProperties && schema.Type.IsObject() {
 		schema.Properties = nil
 	} else if schema.MergeProperties && len(orderedMapProperties) > 0 {
 		result := orderedMapProperties[0]
@@ -703,4 +693,220 @@ func ParseRefFileURLAllowAbs(u *url.URL) (RefFile, error) {
 		Path: clone.Path,
 		Frag: clone.Fragment,
 	}, nil
+}
+
+// Type is a JSON schema 'type' field.
+type Type uint8
+
+const (
+	TypeUnset Type = (1 << iota) >> 1
+
+	TypeArray
+	TypeBoolean
+	TypeInteger
+	TypeNull
+	TypeNumber
+	TypeObject
+	TypeString
+)
+
+var ErrInvalidType = errors.New("invalid type, must be one of: array, boolean, integer, null, number, object, string")
+
+var (
+	_ json.MarshalerTo     = Type(0)
+	_ json.UnmarshalerFrom = new(Type)
+	_ yaml.Marshaler       = Type(0)
+	_ yaml.Unmarshaler     = new(Type)
+)
+
+func ParseType(t string) (Type, error) {
+	switch t {
+	case "array":
+		return TypeArray, nil
+	case "boolean":
+		return TypeBoolean, nil
+	case "integer":
+		return TypeInteger, nil
+	case "null":
+		return TypeNull, nil
+	case "number":
+		return TypeNumber, nil
+	case "object":
+		return TypeObject, nil
+	case "string":
+		return TypeString, nil
+	default:
+		return 0, ErrInvalidType
+	}
+}
+
+func (t Type) IsArray() bool   { return t&TypeArray != 0 }
+func (t Type) IsBoolean() bool { return t&TypeBoolean != 0 }
+func (t Type) IsInteger() bool { return t&TypeInteger != 0 }
+func (t Type) IsNull() bool    { return t&TypeNull != 0 }
+func (t Type) IsNumber() bool  { return t&TypeNumber != 0 }
+func (t Type) IsObject() bool  { return t&TypeObject != 0 }
+func (t Type) IsString() bool  { return t&TypeString != 0 }
+
+func (t Type) Contains(typ Type) bool { return t&typ != 0 }
+
+func (t *Type) Add(typ Type) bool {
+	if t.Contains(typ) {
+		return false
+	}
+	*t |= typ
+	return true
+}
+
+func (t *Type) Delete(typ Type) bool {
+	if !t.Contains(typ) {
+		return false
+	}
+	*t &= ^typ
+	return true
+}
+
+func (t Type) Len() int {
+	return bits.OnesCount8(uint8(t))
+}
+
+func (t Type) Strings() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		types := []Type{TypeArray, TypeBoolean, TypeInteger, TypeNumber, TypeObject, TypeString, TypeNull}
+		for _, typ := range types {
+			if t.Contains(typ) && !yield(typ.singletonString()) {
+				return
+			}
+		}
+	}
+}
+
+func (t Type) singletonString() string {
+	switch t {
+	case TypeUnset:
+		return ""
+	case TypeArray:
+		return "array"
+	case TypeBoolean:
+		return "boolean"
+	case TypeInteger:
+		return "integer"
+	case TypeNull:
+		return "null"
+	case TypeNumber:
+		return "number"
+	case TypeObject:
+		return "object"
+	case TypeString:
+		return "string"
+	default:
+		return "unknown"
+	}
+}
+
+// MarshalJSONTo implements [json.MarshalerTo].
+func (t Type) MarshalJSONTo(enc *jsontext.Encoder) error {
+	switch t.Len() {
+	case 0:
+		return enc.WriteToken(jsontext.Null)
+	case 1:
+		return enc.WriteToken(jsontext.String(t.singletonString()))
+	default:
+		_ = enc.WriteToken(jsontext.BeginArray) // realistically never fails, and we'll catch errors on next WriteToken
+		for s := range t.Strings() {
+			if err := enc.WriteToken(jsontext.String(s)); err != nil {
+				return err
+			}
+		}
+		return enc.WriteToken(jsontext.EndArray)
+	}
+}
+
+// UnmarshalJSONFrom implements [json.UnmarshalerFrom].
+func (t *Type) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	tok, _ := dec.ReadToken() // can't error, as first token has already been peeked
+	switch tok.Kind() {
+	case jsontext.KindNull:
+		*t = TypeUnset
+		return nil
+	case jsontext.KindString:
+		parsed, err := ParseType(tok.String())
+		if err != nil {
+			return err
+		}
+		*t = parsed
+		return nil
+	case jsontext.KindBeginArray:
+		// let's continue
+	case jsontext.KindBeginObject:
+		// custom error message, instead of "unexpected JSON {"
+		return fmt.Errorf("unexpected JSON object")
+	default:
+		return fmt.Errorf("unexpected JSON %s", tok.Kind())
+	}
+	*t = TypeUnset
+	for {
+		if dec.PeekKind() == jsontext.KindEndArray {
+			_, err := dec.ReadToken()
+			return err
+		}
+		var typ string
+		if err := json.UnmarshalDecode(dec, &typ); err != nil {
+			return err
+		}
+		parsed, err := ParseType(typ)
+		if err != nil {
+			return err
+		}
+		t.Add(parsed)
+	}
+}
+
+// MarshalYAML implements [yaml.Marshaler].
+func (t Type) MarshalYAML() (any, error) {
+	switch t.Len() {
+	case 0:
+		return nil, nil
+	case 1:
+		return yamlutil.String(t.singletonString()), nil
+	default:
+		nodes := make([]*yaml.Node, 0, t.Len())
+		for s := range t.Strings() {
+			nodes = append(nodes, yamlutil.String(s))
+		}
+		seq := yamlutil.Seq(nodes...)
+		seq.Style = yaml.FlowStyle
+		return seq, nil
+	}
+}
+
+// UnmarshalYAML implements [yaml.Unmarshaler].
+func (t *Type) UnmarshalYAML(value *yaml.Node) error {
+	switch value.Kind {
+	case yaml.ScalarNode:
+		var typ string
+		if err := value.Decode(&typ); err != nil {
+			return err
+		}
+		parsed, err := ParseType(typ)
+		if err != nil {
+			return err
+		}
+		*t = parsed
+		return nil
+	}
+	var types []string
+	if err := value.Decode(&types); err != nil {
+		return err
+	}
+	var result Type
+	for _, typ := range types {
+		parsed, err := ParseType(typ)
+		if err != nil {
+			return err
+		}
+		result |= parsed
+	}
+	*t = result
+	return nil
 }
