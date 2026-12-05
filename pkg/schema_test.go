@@ -784,7 +784,7 @@ func TestParseNode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			schema, err := parseNode(NewPtr(), tt.keyNode, tt.valNode, false)
+			schema, err := parseNode(Ptr{}, tt.keyNode, tt.valNode, false)
 			require.NoError(t, err)
 			testutil.Equal(t, tt.expectedType, schema.Type, "Schema.Type")
 			testutil.Equal(t, tt.expectedProps, schema.Properties, "Schema.Properties")
@@ -858,7 +858,7 @@ func TestParseNode_Error(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := parseNode(NewPtr(), tt.keyNode, tt.valNode, tt.useHelmDocs)
+			_, err := parseNode(Ptr{}, tt.keyNode, tt.valNode, tt.useHelmDocs)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
