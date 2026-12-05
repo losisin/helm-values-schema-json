@@ -180,7 +180,8 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := Bundle(ctx, mergedSchema, config.Output, config.BundleRoot, config.BundleWithoutID, config.K8sSchemaURL, config.K8sSchemaVersion, cacheMinDuration); err != nil {
+		httpCache := NewDefaultHTTPCache(cacheMinDuration)
+		if err := Bundle(ctx, mergedSchema, config.Output, config.BundleRoot, config.BundleWithoutID, config.K8sSchemaURL, config.K8sSchemaVersion, httpCache); err != nil {
 			return nil, err
 		}
 	}
