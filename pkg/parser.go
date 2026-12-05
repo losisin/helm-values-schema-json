@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"sync"
 	"text/template"
@@ -205,11 +204,7 @@ func (sc *schemaCompliance) ensureCompliantRec(ptr Ptr, schema *Schema, appliedI
 		return nil
 	}
 
-	if err := validateType(ptr.Prop("type"), schema.Type); err != nil {
-		return err
-	}
-
-	if sc.noAdditionalProperties && !appliedInPlace && schema.IsType("object") {
+	if sc.noAdditionalProperties && !appliedInPlace && schema.Type.IsObject() {
 		setNoAdditionalProperties(schema, sc.draft)
 	}
 
@@ -220,7 +215,7 @@ func (sc *schemaCompliance) ensureCompliantRec(ptr Ptr, schema *Schema, appliedI
 		schema.Not != nil,
 		schema.Const != nil:
 		// These fields collide with "type"
-		schema.Type = nil
+		schema.Type = TypeUnset
 	}
 
 	if sc.draft <= 7 && schema.Ref != "" {
@@ -354,47 +349,6 @@ func updateInternalRefsForDraft7(schema *Schema, newRootPath Ptr) {
 	}
 }
 
-func validateType(ptr Ptr, v any) error {
-	switch v := v.(type) {
-	case []any:
-		var types []string
-		for i, t := range v {
-			ptr := ptr.Item(i)
-			switch t := t.(type) {
-			case string:
-				if !isValidTypeString(t) {
-					return fmt.Errorf("%s: invalid type %q, must be one of: array, boolean, integer, null, number, object, string", ptr, t)
-				}
-				if slices.Contains(types, t) {
-					return fmt.Errorf("%s: type list must be unique, but found %q multiple times", ptr, t)
-				}
-				types = append(types, t)
-			default:
-				return fmt.Errorf("%s: type list must only contain strings", ptr)
-			}
-		}
-		return nil
-	case string:
-		if !isValidTypeString(v) {
-			return fmt.Errorf("%s: invalid type %q, must be one of: array, boolean, integer, null, number, object, string", ptr, v)
-		}
-		return nil
-	case nil:
-		return nil
-	default:
-		return fmt.Errorf("%s: type only be string or array of strings", ptr)
-	}
-}
-
-func isValidTypeString(t string) bool {
-	switch t {
-	case "array", "boolean", "integer", "null", "number", "object", "string":
-		return true
-	default:
-		return false
-	}
-}
-
 func updateRefK8sAlias(schema *Schema, urlTemplate, version string) error {
 	urlFunc := sync.OnceValues(func() (string, error) {
 		if version == "" {
@@ -472,9 +426,9 @@ func rejectsGlobalObject(schema *Schema) bool {
 		// `true`
 		schema.Kind() == SchemaKindTrue,
 		// `{"type": ["object", ...]}`
-		schema.Kind() != SchemaKindFalse && schema.IsType("object"),
+		schema.Kind() != SchemaKindFalse && schema.Type.IsObject(),
 		// `{"type": null}` (aka "allow any type")
-		schema.Kind() != SchemaKindFalse && schema.Type == nil:
+		schema.Kind() != SchemaKindFalse && schema.Type == TypeUnset:
 		return false
 	}
 	return true
@@ -483,7 +437,7 @@ func rejectsGlobalObject(schema *Schema) bool {
 // defaultGlobal returns the default "global" property subschema used by [addMissingGlobalProperty].
 func defaultGlobal() *Schema {
 	return &Schema{
-		Type:        []any{"object", "null"},
+		Type:        TypeObject | TypeNull,
 		Comment:     "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
 		Description: "Global values shared between all subcharts",
 	}

@@ -1,6 +1,7 @@
 package pkg
 
 import (
+	"bytes"
 	"encoding/json/v2"
 	"errors"
 	"net/url"
@@ -122,7 +123,7 @@ func TestSchemaIsZero(t *testing.T) {
 		{name: "Ref", schema: &Schema{Ref: exampleString}},
 		{name: "DynamicRef", schema: &Schema{DynamicRef: exampleString}},
 		{name: "RecursiveRef", schema: &Schema{RecursiveRef: exampleString}},
-		{name: "Type", schema: &Schema{Type: exampleString}},
+		{name: "Type", schema: &Schema{Type: TypeArray}},
 		{name: "Const", schema: &Schema{Const: exampleString}},
 		{name: "Enum", schema: &Schema{Enum: exampleAnySlice}},
 		{name: "AllOf", schema: &Schema{AllOf: exampleSchemaSlice}},
@@ -451,52 +452,52 @@ func TestGetScalarType(t *testing.T) {
 	tests := []struct {
 		name     string
 		value    string
-		expected string
+		expected Type
 	}{
 		{
 			name:     "Boolean true",
 			value:    "true",
-			expected: "boolean",
+			expected: TypeBoolean,
 		},
 		{
 			name:     "Boolean false",
 			value:    "false",
-			expected: "boolean",
+			expected: TypeBoolean,
 		},
 		{
 			name:     "Integer zero",
 			value:    "0",
-			expected: "integer",
+			expected: TypeInteger,
 		},
 		{
 			name:     "Positive integer",
 			value:    "123",
-			expected: "integer",
+			expected: TypeInteger,
 		},
 		{
 			name:     "Negative integer",
 			value:    "-123",
-			expected: "integer",
+			expected: TypeInteger,
 		},
 		{
 			name:     "Float",
 			value:    "123.456",
-			expected: "number",
+			expected: TypeNumber,
 		},
 		{
 			name:     "Float with exponent",
 			value:    "5e7",
-			expected: "number",
+			expected: TypeNumber,
 		},
 		{
 			name:     "Non-empty string",
 			value:    "test",
-			expected: "string",
+			expected: TypeString,
 		},
 		{
 			name:     "Unknown tag",
 			value:    "!!foo hello",
-			expected: "string",
+			expected: TypeString,
 		},
 	}
 
@@ -511,28 +512,6 @@ func TestGetScalarType(t *testing.T) {
 			node := doc.Content[0]
 			require.Equal(t, yaml.ScalarNode, node.Kind, "scalar node kind")
 			require.Equal(t, tt.expected, getScalarType(node.ShortTag()), "scalar node type")
-		})
-	}
-}
-
-func TestSchemaIsType(t *testing.T) {
-	tests := []struct {
-		name   string
-		schema *Schema
-		isType string
-		want   bool
-	}{
-		{name: "empty", schema: &Schema{}, isType: "string", want: false},
-		{name: "string equal", schema: &Schema{Type: "string"}, isType: "string", want: true},
-		{name: "string not equal", schema: &Schema{Type: "integer"}, isType: "string", want: false},
-		{name: "slice contains", schema: &Schema{Type: []any{"boolean", "string"}}, isType: "string", want: true},
-		{name: "slice not contains", schema: &Schema{Type: []any{"boolean", "integer"}}, isType: "string", want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := tt.schema.IsType(tt.isType)
-			testutil.Equalf(t, tt.want, got, "Type: %#v", tt.schema.Type)
 		})
 	}
 }
@@ -603,7 +582,7 @@ func TestParseNode(t *testing.T) {
 		name                string
 		keyNode             *yaml.Node
 		valNode             *yaml.Node
-		expectedType        string
+		expectedType        Type
 		expectedProps       *omap.Map[string, *Schema]
 		expectedItems       *Schema
 		expectedReq         []string
@@ -615,8 +594,8 @@ func TestParseNode(t *testing.T) {
 				yamlutil.String("key"),
 				yamlutil.String("value"),
 			),
-			expectedType:  "object",
-			expectedProps: omap.Of(omap.E("key", &Schema{Type: "string"})),
+			expectedType:  TypeObject,
+			expectedProps: omap.Of(omap.E("key", &Schema{Type: TypeString})),
 			expectedReq:   nil,
 		},
 		{
@@ -624,13 +603,13 @@ func TestParseNode(t *testing.T) {
 			valNode: yamlutil.Seq(
 				yamlutil.String("value"),
 			),
-			expectedType:  "array",
-			expectedItems: &Schema{Type: "string"},
+			expectedType:  TypeArray,
+			expectedItems: &Schema{Type: TypeString},
 		},
 		{
 			name:         "parse scalar node",
 			valNode:      yamlutil.String("value"),
-			expectedType: "string",
+			expectedType: TypeString,
 		},
 		{
 			name: "parse scalar null node",
@@ -639,12 +618,12 @@ func TestParseNode(t *testing.T) {
 				Tag:   "!!null",
 				Value: "null",
 			},
-			expectedType: "null",
+			expectedType: TypeNull,
 		},
 		{
 			name:         "parse scalar string null node",
 			valNode:      yamlutil.String("null"),
-			expectedType: "string",
+			expectedType: TypeString,
 		},
 		{
 			name: "parse object node with skipProperties:true",
@@ -655,8 +634,8 @@ func TestParseNode(t *testing.T) {
 					yamlutil.String("nestedValue"),
 				), yamlutil.WithLineComment("# @schema skipProperties:true")),
 			),
-			expectedType:  "object",
-			expectedProps: omap.Of(omap.E("key", &Schema{Type: "object", Properties: nil, SkipProperties: true})),
+			expectedType:  TypeObject,
+			expectedProps: omap.Of(omap.E("key", &Schema{Type: TypeObject, Properties: nil, SkipProperties: true})),
 			expectedReq:   nil,
 		},
 		{
@@ -676,15 +655,15 @@ func TestParseNode(t *testing.T) {
 					),
 				), yamlutil.WithLineComment("# @schema mergeProperties:true")),
 			),
-			expectedType: "object",
+			expectedType: TypeObject,
 			expectedProps: omap.Of(
 				omap.E("key", &Schema{
-					Type: "object",
+					Type: TypeObject,
 					AdditionalProperties: &Schema{
-						Type: "object",
+						Type: TypeObject,
 						Properties: omap.Of(
-							omap.E("foo", &Schema{Type: "boolean"}),
-							omap.E("bar", &Schema{Type: "integer"}),
+							omap.E("foo", &Schema{Type: TypeBoolean}),
+							omap.E("bar", &Schema{Type: TypeInteger}),
 						),
 					},
 					MergeProperties: true,
@@ -703,10 +682,10 @@ func TestParseNode(t *testing.T) {
 					yamlutil.Int(1),
 				), yamlutil.WithLineComment("# @schema default")),
 			),
-			expectedType: "object",
+			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:       "object",
-				Properties: omap.Of(omap.E("x", &Schema{Type: "integer"})),
+				Type:       TypeObject,
+				Properties: omap.Of(omap.E("x", &Schema{Type: TypeInteger})),
 				Default:    map[string]any{"x": 1},
 			})),
 			expectedReq: nil,
@@ -720,10 +699,10 @@ func TestParseNode(t *testing.T) {
 					yamlutil.String("b"),
 				), yamlutil.WithLineComment("# @schema default")),
 			),
-			expectedType: "object",
+			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:    "array",
-				Items:   &Schema{Type: "string"},
+				Type:    TypeArray,
+				Items:   &Schema{Type: TypeString},
 				Default: []any{"a", "b"},
 			})),
 			expectedReq: nil,
@@ -734,8 +713,8 @@ func TestParseNode(t *testing.T) {
 				yamlutil.String("key"),
 				yamlutil.String("foo", yamlutil.WithLineComment("# @schema const; default")),
 			),
-			expectedType:  "object",
-			expectedProps: omap.Of(omap.E("key", &Schema{Type: "string", Const: "foo", Default: "foo"})),
+			expectedType:  TypeObject,
+			expectedProps: omap.Of(omap.E("key", &Schema{Type: TypeString, Const: "foo", Default: "foo"})),
 			expectedReq:   nil,
 		},
 		{
@@ -751,10 +730,10 @@ func TestParseNode(t *testing.T) {
 					yamlutil.String("secret-token"),
 				), yamlutil.WithLineComment("# @schema default")),
 			),
-			expectedType: "object",
+			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:       "object",
-				Properties: omap.Of(omap.E("keep", &Schema{Type: "string"})),
+				Type:       TypeObject,
+				Properties: omap.Of(omap.E("keep", &Schema{Type: TypeString})),
 				Default:    map[string]any{"keep": "ok"},
 			})),
 			expectedReq: nil,
@@ -771,9 +750,9 @@ func TestParseNode(t *testing.T) {
 					yamlutil.Int(1),
 				), yamlutil.WithLineComment("# @schema skipProperties; default")),
 			),
-			expectedType: "object",
+			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:           "object",
+				Type:           TypeObject,
 				Properties:     nil,
 				SkipProperties: true,
 				Default:        map[string]any{"x": 1},
@@ -1548,6 +1527,201 @@ func TestRefFileString(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("wrong result\nwant: %q\ngot:  %q", tt.want, got)
 			}
+		})
+	}
+}
+
+func TestType(t *testing.T) {
+	tests := []struct {
+		typ Type
+		is  func(Type) bool
+	}{
+		{typ: TypeArray, is: Type.IsArray},
+		{typ: TypeBoolean, is: Type.IsBoolean},
+		{typ: TypeInteger, is: Type.IsInteger},
+		{typ: TypeNumber, is: Type.IsNumber},
+		{typ: TypeObject, is: Type.IsObject},
+		{typ: TypeString, is: Type.IsString},
+		{typ: TypeNull, is: Type.IsNull},
+	}
+
+	for _, test := range tests {
+		t.Run(test.typ.singletonString(), func(t *testing.T) {
+			assert.True(t, (^TypeUnset).Contains(test.typ), "all types contains type")
+			assert.False(t, TypeUnset.Contains(test.typ), "no types does not contain type")
+			assert.True(t, test.typ.Contains(test.typ), "contains itself")
+			assert.False(t, test.typ.Contains(TypeUnset), "does not contain none")
+			assert.True(t, test.is(test.typ), "is itself")
+			assert.False(t, (^test.typ).Contains(test.typ), "all other types does not contain this type")
+			assert.False(t, test.is(^test.typ), "is not all other types")
+			parsed, err := ParseType(test.typ.singletonString())
+			if assert.NoError(t, err, "parse itself") {
+				testutil.Equal(t, test.typ, parsed, "parse roundtrip")
+			}
+		})
+	}
+}
+
+func TestTypeAdd(t *testing.T) {
+	tests := []struct {
+		name string
+		in   Type
+		want Type
+	}{
+		{name: "nil", in: TypeUnset, want: TypeNull},
+		{name: "scalar string", in: TypeString, want: TypeString | TypeNull},
+		{name: "already null", in: TypeNull, want: TypeNull},
+		{name: "list without null", in: TypeString | TypeInteger, want: TypeString | TypeInteger | TypeNull},
+		{name: "list with null", in: TypeString | TypeNull, want: TypeString | TypeNull},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.in.Add(TypeNull)
+			testutil.Equal(t, tt.want, tt.in)
+		})
+	}
+}
+
+func TestTypeDelete(t *testing.T) {
+	tests := []struct {
+		name string
+		in   Type
+		want Type
+	}{
+		{name: "nil", in: TypeUnset, want: TypeUnset},
+		{name: "scalar string", in: TypeString | TypeNull, want: TypeString},
+		{name: "scalar null", in: TypeNull, want: TypeUnset},
+		{name: "list without null", in: TypeString | TypeInteger, want: TypeString | TypeInteger},
+		{name: "list with null", in: TypeString | TypeInteger | TypeNull, want: TypeString | TypeInteger},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.in.Delete(TypeNull)
+			testutil.Equal(t, tt.want, tt.in)
+		})
+	}
+}
+
+func TestTypeStrings(t *testing.T) {
+	var strs []string
+	for s := range (TypeString | TypeArray).Strings() {
+		strs = append(strs, s)
+		break
+	}
+	testutil.Equal(t, []string{"array"}, strs)
+}
+
+func TestTypeSingletonString(t *testing.T) {
+	var strs []string
+	types := []Type{
+		TypeUnset, TypeArray, TypeBoolean, TypeInteger,
+		TypeNull, TypeNumber, TypeObject, TypeString,
+		Type(99),
+	}
+	for _, typ := range types {
+		strs = append(strs, typ.singletonString())
+	}
+	testutil.Equal(t, []string{
+		"", "array", "boolean", "integer",
+		"null", "number", "object", "string",
+		"unknown",
+	}, strs)
+}
+
+func TestTypeMarshal(t *testing.T) {
+	tests := []struct {
+		name     string
+		typ      Type
+		wantJSON string
+		wantYAML string
+	}{
+		{name: "unset", typ: TypeUnset, wantJSON: `null`, wantYAML: `null`},
+		{name: "single value", typ: TypeString, wantJSON: `"string"`, wantYAML: `string`},
+		{name: "multi value", typ: TypeString | TypeArray, wantJSON: `["array","string"]`, wantYAML: `[array, string]`},
+		{name: "null", typ: TypeNull, wantJSON: `"null"`, wantYAML: `"null"`},
+	}
+
+	testErr := errors.New("err from test")
+	badReadWriter := BadReadWriter{err: testErr}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Run("json", func(t *testing.T) {
+				b, err := json.Marshal(test.typ)
+				require.NoError(t, err, "marshal")
+				assert.Equal(t, test.wantJSON, string(bytes.TrimSpace(b)), "bytes")
+				var parsed Type
+				require.NoError(t, json.Unmarshal(b, &parsed), "unmarshal")
+				testutil.Equal(t, test.typ, parsed, "compare parsed value")
+
+				err = json.MarshalWrite(badReadWriter, test.typ)
+				assert.ErrorIs(t, err, testErr)
+			})
+			t.Run("yaml", func(t *testing.T) {
+				b, err := yaml.Marshal(test.typ)
+				require.NoError(t, err, "marshal")
+				assert.Equal(t, test.wantYAML, string(bytes.TrimSpace(b)), "bytes")
+				var parsed Type
+				require.NoError(t, yaml.Unmarshal(b, &parsed), "unmarshal")
+				testutil.Equal(t, test.typ, parsed, "compare parsed value")
+
+				err = yaml.NewEncoder(badReadWriter).Encode(test.typ)
+				assert.ErrorContains(t, err, testErr.Error()) // go-yaml doesn't wrap errors correctly
+			})
+		})
+	}
+}
+
+type BadReadWriter struct{ err error }
+
+func (w BadReadWriter) Write([]byte) (int, error) { return 0, w.err }
+func (w BadReadWriter) Read([]byte) (int, error)  { return 0, w.err }
+
+func TestTypeUnmarshalJSON_Error(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		wantErr string
+	}{
+		{name: "empty", text: ``, wantErr: "unexpected EOF"},
+		{name: "string with bad type", text: `"foo"`, wantErr: "invalid type, must be one of"},
+		{name: "number", text: `123`, wantErr: "unexpected JSON number"},
+		{name: "number", text: `{}`, wantErr: "unexpected JSON object"},
+		{name: "boolean", text: `true`, wantErr: "unexpected JSON true"},
+		{name: "unclosed array", text: `["string",`, wantErr: "unexpected EOF"},
+		{name: "array with bad types", text: `["foo"]`, wantErr: "invalid type, must be one of"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var parsed Type
+			err := json.Unmarshal([]byte(test.text), &parsed)
+			require.ErrorContains(t, err, test.wantErr)
+		})
+	}
+}
+
+func TestTypeUnmarshalYAML_Error(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		wantErr string
+	}{
+		//{name: "empty", text: ``, wantErr: ""}, // empty means null in YAML
+		{name: "invalid base64", text: `!!binary foobar`, wantErr: "!!binary value contains invalid base64 data"},
+		{name: "nan treated as string", text: `.nan`, wantErr: "invalid type, must be one of"},
+		{name: "number treated as string", text: `123`, wantErr: "invalid type, must be one of"},
+		{name: "object", text: `{}`, wantErr: "cannot unmarshal !!map"},
+		{name: "array with bad types", text: `[foo]`, wantErr: "invalid type, must be one of"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var parsed Type
+			err := yaml.Unmarshal([]byte(test.text), &parsed)
+			require.ErrorContains(t, err, test.wantErr)
 		})
 	}
 }

@@ -457,7 +457,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set type",
 			schema:     &Schema{},
 			comment:    "# @schema type:[string, null]",
-			wantSchema: &Schema{Type: []any{"string", "null"}},
+			wantSchema: &Schema{Type: TypeString | TypeNull},
 		},
 		{
 			name:       "Set enum",
@@ -539,7 +539,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set array",
 			schema:     &Schema{},
 			comment:    "# @schema minItems:1;maxItems:10;uniqueItems:true;item:object;itemProperties:{\"key\": {\"type\": \"string\"}}",
-			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: "object", Properties: omap.Of(omap.E("key", &Schema{Type: "string"}))}},
+			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: TypeObject, Properties: omap.Of(omap.E("key", &Schema{Type: TypeString}))}},
 		},
 		{
 			name:       "Set array only item enum",
@@ -581,7 +581,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set array item additionalProperties schema",
 			schema:     &Schema{},
 			comment:    "# @schema itemAdditionalProperties:{type: string}",
-			wantSchema: &Schema{Items: &Schema{AdditionalProperties: &Schema{Type: "string"}}},
+			wantSchema: &Schema{Items: &Schema{AdditionalProperties: &Schema{Type: TypeString}}},
 		},
 		{
 			name:       "Set array only item ref",
@@ -593,7 +593,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set array item type and enum",
 			schema:     &Schema{},
 			comment:    "# @schema minItems:1;maxItems:10;uniqueItems:true;item:string;itemEnum:[\"one\",\"two\"]",
-			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: "string", Enum: []any{"one", "two"}}},
+			wantSchema: &Schema{MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true, Items: &Schema{Type: TypeString, Enum: []any{"one", "two"}}},
 		},
 		{
 			name:       "Set object",
@@ -605,7 +605,7 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set additionalProperties object",
 			schema:     &Schema{},
 			comment:    "# @schema additionalProperties:{\"type\":\"string\"}",
-			wantSchema: &Schema{AdditionalProperties: &Schema{Type: "string"}},
+			wantSchema: &Schema{AdditionalProperties: &Schema{Type: TypeString}},
 		},
 		{
 			name:       "Set additionalProperties bool empty",
@@ -677,25 +677,25 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set allOf",
 			schema:     &Schema{},
 			comment:    "# @schema allOf:[{\"type\":\"string\"}]",
-			wantSchema: &Schema{AllOf: []*Schema{{Type: "string"}}},
+			wantSchema: &Schema{AllOf: []*Schema{{Type: TypeString}}},
 		},
 		{
 			name:       "Set anyOf",
 			schema:     &Schema{},
 			comment:    "# @schema anyOf:[{\"type\":\"string\"}]",
-			wantSchema: &Schema{AnyOf: []*Schema{{Type: "string"}}},
+			wantSchema: &Schema{AnyOf: []*Schema{{Type: TypeString}}},
 		},
 		{
 			name:       "Set oneOf",
 			schema:     &Schema{},
 			comment:    "# @schema oneOf:[{\"type\":\"string\"}]",
-			wantSchema: &Schema{OneOf: []*Schema{{Type: "string"}}},
+			wantSchema: &Schema{OneOf: []*Schema{{Type: TypeString}}},
 		},
 		{
 			name:       "Set not JSON",
 			schema:     &Schema{},
 			comment:    "# @schema not:{\"type\":\"string\"}",
-			wantSchema: &Schema{Not: &Schema{Type: "string"}},
+			wantSchema: &Schema{Not: &Schema{Type: TypeString}},
 		},
 		{
 			name:       "Set examples",
@@ -822,45 +822,45 @@ func TestProcessComment(t *testing.T) {
 		},
 		{
 			name:       "nullable on inferred scalar type",
-			schema:     &Schema{Type: "string"},
+			schema:     &Schema{Type: TypeString},
 			comment:    "# @schema nullable",
-			wantSchema: &Schema{Type: []any{"string", "null"}},
+			wantSchema: &Schema{Type: TypeString | TypeNull},
 		},
 		{
 			name:       "nullable without a type",
 			schema:     &Schema{},
 			comment:    "# @schema nullable",
-			wantSchema: &Schema{Type: "null"},
+			wantSchema: &Schema{Type: TypeNull},
 		},
 		{
 			name:       "nullable on an already-null type",
-			schema:     &Schema{Type: "null"},
+			schema:     &Schema{Type: TypeNull},
 			comment:    "# @schema nullable",
-			wantSchema: &Schema{Type: "null"},
+			wantSchema: &Schema{Type: TypeNull},
 		},
 		{
 			name:       "nullable combined with explicit type",
 			schema:     &Schema{},
 			comment:    "# @schema nullable; type: integer",
-			wantSchema: &Schema{Type: []any{"integer", "null"}},
+			wantSchema: &Schema{Type: TypeInteger | TypeNull},
 		},
 		{
 			name:       "nullable appends to a type list",
 			schema:     &Schema{},
 			comment:    "# @schema type:[string, integer]; nullable",
-			wantSchema: &Schema{Type: []any{"string", "integer", "null"}},
+			wantSchema: &Schema{Type: TypeString | TypeInteger | TypeNull},
 		},
 		{
 			name:       "nullable is idempotent when null already present",
 			schema:     &Schema{},
 			comment:    "# @schema type:[string, null]; nullable",
-			wantSchema: &Schema{Type: []any{"string", "null"}},
+			wantSchema: &Schema{Type: TypeString | TypeNull},
 		},
 		{
 			name:       "nullable false leaves the type untouched",
-			schema:     &Schema{Type: "string"},
+			schema:     &Schema{Type: TypeString},
 			comment:    "# @schema nullable: false",
-			wantSchema: &Schema{Type: "string"},
+			wantSchema: &Schema{Type: TypeString},
 		},
 		{
 			name:       "Set const shorthand from string value",
@@ -940,6 +940,11 @@ func TestProcessComment_Error(t *testing.T) {
 		wantErr string
 	}{
 		{name: "unknown annotation", comment: "# @schema foobar: 123", wantErr: "unknown annotation \"foobar\""},
+
+		{name: "type invalid value", comment: "# @schema type: foo", wantErr: "type: invalid type"},
+		{name: "type invalid slice value", comment: "# @schema type: [foo]", wantErr: "type: invalid type"},
+		{name: "item invalid value", comment: "# @schema item: foo", wantErr: "item: invalid type"},
+		{name: "item invalid slice value", comment: "# @schema item: [foo]", wantErr: "item: invalid type"},
 
 		{name: "required invalid bool", comment: "# @schema required: foo", wantErr: "required: invalid boolean"},
 		{name: "readOnly invalid bool", comment: "# @schema readOnly: foo", wantErr: "readOnly: invalid boolean"},
@@ -1066,8 +1071,8 @@ func TestProcessObjectComment(t *testing.T) {
 		{name: "empty", comment: "", wantErr: "parse object \"\": missing value"},
 		{name: "empty object", comment: "{}", want: &Schema{}},
 		{name: "null", comment: "null", want: nil},
-		{name: "JSON syntax", comment: "{\"type\":\"string\"}", want: &Schema{Type: "string"}},
-		{name: "YAML syntax", comment: "{type: string}", want: &Schema{Type: "string"}},
+		{name: "JSON syntax", comment: "{\"type\":\"string\"}", want: &Schema{Type: TypeString}},
+		{name: "YAML syntax", comment: "{type: string}", want: &Schema{Type: TypeString}},
 		{name: "invalid field", comment: "{\"readOnly\": \"foobar\"}", wantErr: "parse object \"{\\\"readOnly\\\": \\\"foobar\\\"}\": yaml: unmarshal errors:"},
 	}
 
@@ -1094,7 +1099,7 @@ func TestProcessObjectComment(t *testing.T) {
 		require.NoError(t, err)
 
 		want := &Schema{
-			Type: "string",
+			Type: TypeString,
 			// we don't want "Minimum" to stick around
 		}
 		testutil.Equal(t, want, schema)

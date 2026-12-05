@@ -19,142 +19,142 @@ func TestMergeSchemas(t *testing.T) {
 		{
 			name: "dest nil",
 			dest: nil,
-			src:  &Schema{Type: "string"},
-			want: &Schema{Type: "string"},
+			src:  &Schema{Type: TypeString},
+			want: &Schema{Type: TypeString},
 		},
 		{
 			name: "src nil",
-			dest: &Schema{Type: "string"},
+			dest: &Schema{Type: TypeString},
 			src:  nil,
-			want: &Schema{Type: "string"},
+			want: &Schema{Type: TypeString},
 		},
 		{
 			name: "both non-nil same type",
-			dest: &Schema{Type: "object"},
-			src:  &Schema{Type: "object"},
-			want: &Schema{Type: "object"},
+			dest: &Schema{Type: TypeObject},
+			src:  &Schema{Type: TypeObject},
+			want: &Schema{Type: TypeObject},
 		},
 		{
 			name: "both non-nil different type",
-			dest: &Schema{Type: "object"},
-			src:  &Schema{Type: "string"},
-			want: &Schema{Type: "string"},
+			dest: &Schema{Type: TypeObject},
+			src:  &Schema{Type: TypeString},
+			want: &Schema{Type: TypeString},
 		},
 		{
 			name: "nested properties",
-			dest: &Schema{Type: "object", Properties: omap.Of(
-				omap.E("foo", &Schema{Type: "integer"}),
+			dest: &Schema{Type: TypeObject, Properties: omap.Of(
+				omap.E("foo", &Schema{Type: TypeInteger}),
 			)},
-			src: &Schema{Type: "object", PatternProperties: omap.Of(
-				omap.E("^[a-z]$", &Schema{Type: "integer"}),
+			src: &Schema{Type: TypeObject, PatternProperties: omap.Of(
+				omap.E("^[a-z]$", &Schema{Type: TypeInteger}),
 			)},
 			want: &Schema{
-				Type: "object", Properties: omap.Of(
-					omap.E("foo", &Schema{Type: "integer"}),
+				Type: TypeObject, Properties: omap.Of(
+					omap.E("foo", &Schema{Type: TypeInteger}),
 				), PatternProperties: omap.Of(
-					omap.E("^[a-z]$", &Schema{Type: "integer"}),
+					omap.E("^[a-z]$", &Schema{Type: TypeInteger}),
 				),
 			},
 		},
 		{
 			name: "items",
-			dest: &Schema{Type: "array", Items: &Schema{Type: "string"}},
-			src:  &Schema{Type: "array", Items: &Schema{Type: "string"}},
-			want: &Schema{Type: "array", Items: &Schema{Type: "string"}},
+			dest: &Schema{Type: TypeArray, Items: &Schema{Type: TypeString}},
+			src:  &Schema{Type: TypeArray, Items: &Schema{Type: TypeString}},
+			want: &Schema{Type: TypeArray, Items: &Schema{Type: TypeString}},
 		},
 		{
 			name: "merge existing properties",
 			dest: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Properties: omap.Of(
-					omap.E("shared", &Schema{Type: "integer"}),
+					omap.E("shared", &Schema{Type: TypeInteger}),
 				),
 			},
 			src: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Properties: omap.Of(
-					omap.E("shared", &Schema{Type: "string", MinLength: new(uint64(1))}),
+					omap.E("shared", &Schema{Type: TypeString, MinLength: new(uint64(1))}),
 				),
 			},
 			want: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Properties: omap.Of(
-					omap.E("shared", &Schema{Type: "string", MinLength: new(uint64(1))}),
+					omap.E("shared", &Schema{Type: TypeString, MinLength: new(uint64(1))}),
 				),
 			},
 		},
 		{
 			name: "merge multiple defs",
 			dest: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Defs: omap.Of(
-					omap.E("file:a.json", &Schema{Type: "object"}),
+					omap.E("file:a.json", &Schema{Type: TypeObject}),
 				),
 			},
 			src: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Defs: omap.Of(
-					omap.E("file:b.json", &Schema{Type: "integer"}),
+					omap.E("file:b.json", &Schema{Type: TypeInteger}),
 				),
 			},
 			want: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Defs: omap.Of(
-					omap.E("file:a.json", &Schema{Type: "object"}),
-					omap.E("file:b.json", &Schema{Type: "integer"}),
+					omap.E("file:a.json", &Schema{Type: TypeObject}),
+					omap.E("file:b.json", &Schema{Type: TypeInteger}),
 				),
 			},
 		},
 		{
 			name: "merge existing defs",
 			dest: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Defs: omap.Of(
-					omap.E("shared", &Schema{Type: "integer"}),
+					omap.E("shared", &Schema{Type: TypeInteger}),
 				),
 			},
 			src: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Defs: omap.Of(
-					omap.E("shared", &Schema{Type: "string", MinLength: new(uint64(1))}),
+					omap.E("shared", &Schema{Type: TypeString, MinLength: new(uint64(1))}),
 				),
 			},
 			want: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Defs: omap.Of(
-					omap.E("shared", &Schema{Type: "string", MinLength: new(uint64(1))}),
+					omap.E("shared", &Schema{Type: TypeString, MinLength: new(uint64(1))}),
 				),
 			},
 		},
 		{
 			name: "numeric properties",
-			dest: &Schema{Type: "integer", MultipleOf: new(float64(2)), Minimum: new(float64(1)), Maximum: new(float64(10))},
-			src:  &Schema{Type: "integer", MultipleOf: new(float64(2)), Minimum: new(float64(1)), Maximum: new(float64(10))},
-			want: &Schema{Type: "integer", MultipleOf: new(float64(2)), Minimum: new(float64(1)), Maximum: new(float64(10))},
+			dest: &Schema{Type: TypeInteger, MultipleOf: new(float64(2)), Minimum: new(float64(1)), Maximum: new(float64(10))},
+			src:  &Schema{Type: TypeInteger, MultipleOf: new(float64(2)), Minimum: new(float64(1)), Maximum: new(float64(10))},
+			want: &Schema{Type: TypeInteger, MultipleOf: new(float64(2)), Minimum: new(float64(1)), Maximum: new(float64(10))},
 		},
 		{
 			name: "string properties",
-			dest: &Schema{Type: "string", Pattern: "^abc", MinLength: new(uint64(1)), MaxLength: new(uint64(10))},
-			src:  &Schema{Type: "string", Pattern: "^abc", MinLength: new(uint64(1)), MaxLength: new(uint64(10))},
-			want: &Schema{Type: "string", Pattern: "^abc", MinLength: new(uint64(1)), MaxLength: new(uint64(10))},
+			dest: &Schema{Type: TypeString, Pattern: "^abc", MinLength: new(uint64(1)), MaxLength: new(uint64(10))},
+			src:  &Schema{Type: TypeString, Pattern: "^abc", MinLength: new(uint64(1)), MaxLength: new(uint64(10))},
+			want: &Schema{Type: TypeString, Pattern: "^abc", MinLength: new(uint64(1)), MaxLength: new(uint64(10))},
 		},
 		{
 			name: "array properties",
-			dest: &Schema{Type: "array", Items: &Schema{Type: "string"}, AdditionalItems: &Schema{Type: "string"}, MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true},
-			src:  &Schema{Type: "array", Items: &Schema{Type: "string"}, AdditionalItems: &Schema{Type: "string"}, MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true},
-			want: &Schema{Type: "array", Items: &Schema{Type: "string"}, AdditionalItems: &Schema{Type: "string"}, MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true},
+			dest: &Schema{Type: TypeArray, Items: &Schema{Type: TypeString}, AdditionalItems: &Schema{Type: TypeString}, MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true},
+			src:  &Schema{Type: TypeArray, Items: &Schema{Type: TypeString}, AdditionalItems: &Schema{Type: TypeString}, MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true},
+			want: &Schema{Type: TypeArray, Items: &Schema{Type: TypeString}, AdditionalItems: &Schema{Type: TypeString}, MinItems: new(uint64(1)), MaxItems: new(uint64(10)), UniqueItems: true},
 		},
 		{
 			name: "object properties",
-			dest: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: "string"})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
-			src:  &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: "string"})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
-			want: &Schema{Type: "object", MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: "string"})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			dest: &Schema{Type: TypeObject, MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: TypeString})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			src:  &Schema{Type: TypeObject, MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: TypeString})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
+			want: &Schema{Type: TypeObject, MinProperties: new(uint64(1)), MaxProperties: new(uint64(10)), PatternProperties: omap.Of(omap.E("^.$", &Schema{Type: TypeString})), AdditionalProperties: SchemaFalse(), UnevaluatedProperties: SchemaFalse()},
 		},
 		{
 			name: "meta-data properties",
-			dest: &Schema{Type: "object", Title: "My Title", Description: "My description", ReadOnly: true, Default: "default value", Const: "const value", ID: "http://example.com/schema", Ref: "schema/product.json", Schema: "https://my-schema", Comment: "Old comment", Examples: []any{"foo", 1}},
-			src:  &Schema{Type: "object", Title: "My Title", Description: "My description", ReadOnly: true, Default: "default value", Const: "const value", ID: "http://example.com/schema", Ref: "schema/product.json", Schema: "https://my-schema", Comment: "New comment", Examples: []any{"bar"}},
-			want: &Schema{Type: "object", Title: "My Title", Description: "My description", ReadOnly: true, Default: "default value", Const: "const value", ID: "http://example.com/schema", Ref: "schema/product.json", Schema: "https://my-schema", Comment: "New comment", Examples: []any{"bar"}},
+			dest: &Schema{Type: TypeObject, Title: "My Title", Description: "My description", ReadOnly: true, Default: "default value", Const: "const value", ID: "http://example.com/schema", Ref: "schema/product.json", Schema: "https://my-schema", Comment: "Old comment", Examples: []any{"foo", 1}},
+			src:  &Schema{Type: TypeObject, Title: "My Title", Description: "My description", ReadOnly: true, Default: "default value", Const: "const value", ID: "http://example.com/schema", Ref: "schema/product.json", Schema: "https://my-schema", Comment: "New comment", Examples: []any{"bar"}},
+			want: &Schema{Type: TypeObject, Title: "My Title", Description: "My description", ReadOnly: true, Default: "default value", Const: "const value", ID: "http://example.com/schema", Ref: "schema/product.json", Schema: "https://my-schema", Comment: "New comment", Examples: []any{"bar"}},
 		},
 		{
 			name: "vocabulary",
@@ -170,45 +170,45 @@ func TestMergeSchemas(t *testing.T) {
 		},
 		{
 			name: "allOf",
-			dest: &Schema{Type: "object"},
-			src:  &Schema{Type: "object", AllOf: []*Schema{{Type: "string"}}},
-			want: &Schema{Type: "object", AllOf: []*Schema{{Type: "string"}}},
+			dest: &Schema{Type: TypeObject},
+			src:  &Schema{Type: TypeObject, AllOf: []*Schema{{Type: TypeString}}},
+			want: &Schema{Type: TypeObject, AllOf: []*Schema{{Type: TypeString}}},
 		},
 		{
 			name: "anyOf",
-			dest: &Schema{Type: "object"},
-			src:  &Schema{Type: "object", AnyOf: []*Schema{{Type: "string"}}},
-			want: &Schema{Type: "object", AnyOf: []*Schema{{Type: "string"}}},
+			dest: &Schema{Type: TypeObject},
+			src:  &Schema{Type: TypeObject, AnyOf: []*Schema{{Type: TypeString}}},
+			want: &Schema{Type: TypeObject, AnyOf: []*Schema{{Type: TypeString}}},
 		},
 		{
 			name: "oneOf",
-			dest: &Schema{Type: "object"},
-			src:  &Schema{Type: "object", OneOf: []*Schema{{Type: "string"}}},
-			want: &Schema{Type: "object", OneOf: []*Schema{{Type: "string"}}},
+			dest: &Schema{Type: TypeObject},
+			src:  &Schema{Type: TypeObject, OneOf: []*Schema{{Type: TypeString}}},
+			want: &Schema{Type: TypeObject, OneOf: []*Schema{{Type: TypeString}}},
 		},
 		{
 			name: "not",
-			dest: &Schema{Type: "object"},
-			src:  &Schema{Type: "object", Not: &Schema{Type: "string"}},
-			want: &Schema{Type: "object", Not: &Schema{Type: "string"}},
+			dest: &Schema{Type: TypeObject},
+			src:  &Schema{Type: TypeObject, Not: &Schema{Type: TypeString}},
+			want: &Schema{Type: TypeObject, Not: &Schema{Type: TypeString}},
 		},
 		{
 			name: "if",
-			dest: &Schema{Type: "object"},
-			src:  &Schema{Type: "object", If: &Schema{Type: "string"}},
-			want: &Schema{Type: "object", If: &Schema{Type: "string"}},
+			dest: &Schema{Type: TypeObject},
+			src:  &Schema{Type: TypeObject, If: &Schema{Type: TypeString}},
+			want: &Schema{Type: TypeObject, If: &Schema{Type: TypeString}},
 		},
 		{
 			name: "then",
-			dest: &Schema{Type: "object"},
-			src:  &Schema{Type: "object", Then: &Schema{Type: "string"}},
-			want: &Schema{Type: "object", Then: &Schema{Type: "string"}},
+			dest: &Schema{Type: TypeObject},
+			src:  &Schema{Type: TypeObject, Then: &Schema{Type: TypeString}},
+			want: &Schema{Type: TypeObject, Then: &Schema{Type: TypeString}},
 		},
 		{
 			name: "else",
-			dest: &Schema{Type: "object"},
-			src:  &Schema{Type: "object", Else: &Schema{Type: "string"}},
-			want: &Schema{Type: "object", Else: &Schema{Type: "string"}},
+			dest: &Schema{Type: TypeObject},
+			src:  &Schema{Type: TypeObject, Else: &Schema{Type: TypeString}},
+			want: &Schema{Type: TypeObject, Else: &Schema{Type: TypeString}},
 		},
 		{
 			name: "refReferrer",
@@ -311,40 +311,14 @@ func TestEnsureCompliant(t *testing.T) {
 		},
 
 		{
-			name:    "invalid type string",
-			schema:  &Schema{Type: "foobar"},
-			wantErr: "/type: invalid type \"foobar\", must be one of: array, boolean, integer, null, number, object, string",
-		},
-		{
-			name:    "invalid type string in array",
-			schema:  &Schema{Type: []any{"object", "foobar"}},
-			wantErr: "/type/1: invalid type \"foobar\", must be one of: array, boolean, integer, null, number, object, string",
-		},
-		{
-			name:    "duplicate type",
-			schema:  &Schema{Type: []any{"string", "string"}},
-			wantErr: "/type/1: type list must be unique, but found \"string\" multiple times",
-		},
-		{
-			name:    "invalid type array",
-			schema:  &Schema{Type: []any{[]any{}}},
-			wantErr: "/type/0: type list must only contain strings",
-		},
-		{
-			name:    "invalid type value",
-			schema:  &Schema{Type: true},
-			wantErr: "/type: type only be string or array of strings",
-		},
-
-		{
 			name: "override additionalProperties",
 			schema: &Schema{
-				Type:                 "object",
+				Type:                 TypeObject,
 				AdditionalProperties: nil,
 			},
 			noAdditionalProperties: true,
 			want: &Schema{
-				Type:                 "object",
+				Type:                 TypeObject,
 				AdditionalProperties: SchemaFalse(),
 
 				// accidentally testing the "add default global" code here too
@@ -355,12 +329,12 @@ func TestEnsureCompliant(t *testing.T) {
 		{
 			name: "keep additionalProperties when not object",
 			schema: &Schema{
-				Type:                 "array",
+				Type:                 TypeArray,
 				AdditionalProperties: &Schema{ID: "foo"},
 			},
 			noAdditionalProperties: true,
 			want: &Schema{
-				Type:                 "array",
+				Type:                 TypeArray,
 				AdditionalProperties: &Schema{ID: "foo"},
 			},
 		},
@@ -368,42 +342,42 @@ func TestEnsureCompliant(t *testing.T) {
 		{
 			name: "keep additionalProperties when config not enabled",
 			schema: &Schema{
-				Type:                 "object",
+				Type:                 TypeObject,
 				AdditionalProperties: &Schema{ID: "foo"},
 			},
 			noAdditionalProperties: false,
 			want: &Schema{
-				Type:                 "object",
+				Type:                 TypeObject,
 				AdditionalProperties: &Schema{ID: "foo"},
 			},
 		},
 
 		{
 			name:   "unset type when allOf",
-			schema: &Schema{Type: "object", AllOf: []*Schema{{ID: "foo"}}},
+			schema: &Schema{Type: TypeObject, AllOf: []*Schema{{ID: "foo"}}},
 			want:   &Schema{AllOf: []*Schema{{ID: "foo"}}},
 		},
 		{
 			name:   "unset type when anyOf",
-			schema: &Schema{Type: "object", AnyOf: []*Schema{{ID: "foo"}}},
+			schema: &Schema{Type: TypeObject, AnyOf: []*Schema{{ID: "foo"}}},
 			want:   &Schema{AnyOf: []*Schema{{ID: "foo"}}},
 		},
 		{
 			name:   "unset type when oneOf",
-			schema: &Schema{Type: "object", OneOf: []*Schema{{ID: "foo"}}},
+			schema: &Schema{Type: TypeObject, OneOf: []*Schema{{ID: "foo"}}},
 			want:   &Schema{OneOf: []*Schema{{ID: "foo"}}},
 		},
 		{
 			name:   "unset type when not",
-			schema: &Schema{Type: "object", Not: &Schema{ID: "foo"}},
+			schema: &Schema{Type: TypeObject, Not: &Schema{ID: "foo"}},
 			want:   &Schema{Not: &Schema{ID: "foo"}},
 		},
 
 		{
 			name:   "keep ref with other fields when draft 2019",
-			schema: &Schema{Ref: "#", Type: "object"},
+			schema: &Schema{Ref: "#", Type: TypeObject},
 			draft:  2019,
-			want:   &Schema{Ref: "#", Type: "object"},
+			want:   &Schema{Ref: "#", Type: TypeObject},
 		},
 
 		{
@@ -411,12 +385,12 @@ func TestEnsureCompliant(t *testing.T) {
 			// so closing the node must use unevaluatedProperties (draft 2019-09+).
 			// https://github.com/losisin/helm-values-schema-json/issues/317
 			name:                   "ref uses unevaluatedProperties when draft 2020",
-			schema:                 &Schema{Ref: "#/$defs/x", Type: "object"},
+			schema:                 &Schema{Ref: "#/$defs/x", Type: TypeObject},
 			noAdditionalProperties: true,
 			draft:                  2020,
 			want: &Schema{
 				Ref:                   "#/$defs/x",
-				Type:                  "object",
+				Type:                  TypeObject,
 				UnevaluatedProperties: SchemaFalse(),
 
 				// unevaluatedProperties closes the schema to Helm's "global" key just
@@ -429,7 +403,7 @@ func TestEnsureCompliant(t *testing.T) {
 			// allOf is an in-place applicator too: same class of bug as $ref.
 			// https://github.com/losisin/helm-values-schema-json/issues/324
 			name:                   "allOf uses unevaluatedProperties when draft 2020",
-			schema:                 &Schema{Type: "object", AllOf: []*Schema{{Ref: "#/$defs/x"}}},
+			schema:                 &Schema{Type: TypeObject, AllOf: []*Schema{{Ref: "#/$defs/x"}}},
 			noAdditionalProperties: true,
 			draft:                  2020,
 			want: &Schema{
@@ -441,12 +415,12 @@ func TestEnsureCompliant(t *testing.T) {
 
 		{
 			name:                   "ref uses unevaluatedProperties when draft 2019",
-			schema:                 &Schema{Ref: "#/$defs/x", Type: "object"},
+			schema:                 &Schema{Ref: "#/$defs/x", Type: TypeObject},
 			noAdditionalProperties: true,
 			draft:                  2019,
 			want: &Schema{
 				Ref:                   "#/$defs/x",
-				Type:                  "object",
+				Type:                  TypeObject,
 				UnevaluatedProperties: SchemaFalse(),
 				Properties:            omap.Of(omap.E("global", defaultGlobal())),
 			},
@@ -456,12 +430,12 @@ func TestEnsureCompliant(t *testing.T) {
 			// draft <= 7 has no "unevaluatedProperties", so the node is left open
 			// instead of being closed wrongly.
 			name:                   "ref stays open when draft 7",
-			schema:                 &Schema{Ref: "#", Type: "object"},
+			schema:                 &Schema{Ref: "#", Type: TypeObject},
 			noAdditionalProperties: true,
 			draft:                  7,
 			want: &Schema{
 				AllOf: []*Schema{
-					{Type: "object"},
+					{Type: TypeObject},
 					{Ref: "#"},
 				},
 			},
@@ -474,19 +448,19 @@ func TestEnsureCompliant(t *testing.T) {
 			// https://github.com/losisin/helm-values-schema-json/issues/324
 			name: "keep defs open when draft 2020",
 			schema: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Ref:  "#/$defs/x",
 				Defs: omap.Of(
-					omap.E("x", &Schema{Type: "object", Properties: omap.Of(omap.E("fromRef", &Schema{Type: "string"}))}),
+					omap.E("x", &Schema{Type: TypeObject, Properties: omap.Of(omap.E("fromRef", &Schema{Type: TypeString}))}),
 				),
 			},
 			noAdditionalProperties: true,
 			draft:                  2020,
 			want: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				Ref:  "#/$defs/x",
 				Defs: omap.Of(
-					omap.E("x", &Schema{Type: "object", Properties: omap.Of(omap.E("fromRef", &Schema{Type: "string"}))}),
+					omap.E("x", &Schema{Type: TypeObject, Properties: omap.Of(omap.E("fromRef", &Schema{Type: TypeString}))}),
 				),
 				UnevaluatedProperties: SchemaFalse(),
 				Properties:            omap.Of(omap.E("global", defaultGlobal())),
@@ -500,22 +474,22 @@ func TestEnsureCompliant(t *testing.T) {
 			// https://github.com/losisin/helm-values-schema-json/issues/324
 			name: "keep allOf branch open when draft 2020",
 			schema: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				AllOf: []*Schema{
-					{Type: "object", Properties: omap.Of(omap.E("fromBranch", &Schema{Type: "object"}))},
+					{Type: TypeObject, Properties: omap.Of(omap.E("fromBranch", &Schema{Type: TypeObject}))},
 				},
-				Properties: omap.Of(omap.E("own", &Schema{Type: "string"})),
+				Properties: omap.Of(omap.E("own", &Schema{Type: TypeString})),
 			},
 			noAdditionalProperties: true,
 			draft:                  2020,
 			want: &Schema{
 				AllOf: []*Schema{
-					{Type: "object", Properties: omap.Of(
-						omap.E("fromBranch", &Schema{Type: "object", AdditionalProperties: SchemaFalse()}),
+					{Type: TypeObject, Properties: omap.Of(
+						omap.E("fromBranch", &Schema{Type: TypeObject, AdditionalProperties: SchemaFalse()}),
 					)},
 				},
 				Properties: omap.Of(
-					omap.E("own", &Schema{Type: "string"}),
+					omap.E("own", &Schema{Type: TypeString}),
 					omap.E("global", defaultGlobal()),
 				),
 				UnevaluatedProperties: SchemaFalse(),
@@ -527,17 +501,17 @@ func TestEnsureCompliant(t *testing.T) {
 			// Bundling may inline a schema that uses it.
 			name: "dependentSchemas uses unevaluatedProperties when draft 2020",
 			schema: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				DependentSchemas: omap.Of(
-					omap.E("a", &Schema{Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))}),
+					omap.E("a", &Schema{Type: TypeObject, Properties: omap.Of(omap.E("b", &Schema{Type: TypeString}))}),
 				),
 			},
 			noAdditionalProperties: true,
 			draft:                  2020,
 			want: &Schema{
-				Type: "object",
+				Type: TypeObject,
 				DependentSchemas: omap.Of(
-					omap.E("a", &Schema{Type: "object", Properties: omap.Of(omap.E("b", &Schema{Type: "string"}))}),
+					omap.E("a", &Schema{Type: TypeObject, Properties: omap.Of(omap.E("b", &Schema{Type: TypeString}))}),
 				),
 				UnevaluatedProperties: SchemaFalse(),
 				Properties:            omap.Of(omap.E("global", defaultGlobal())),
@@ -547,10 +521,10 @@ func TestEnsureCompliant(t *testing.T) {
 		{
 			// An explicitly set additionalProperties must be respected, not migrated to unevaluatedProperties.
 			name:                   "respect explicit additionalProperties on ref node",
-			schema:                 &Schema{Ref: "#", Type: "object", AdditionalProperties: SchemaTrue()},
+			schema:                 &Schema{Ref: "#", Type: TypeObject, AdditionalProperties: SchemaTrue()},
 			noAdditionalProperties: true,
 			draft:                  2020,
-			want:                   &Schema{Ref: "#", Type: "object", AdditionalProperties: SchemaTrue()},
+			want:                   &Schema{Ref: "#", Type: TypeObject, AdditionalProperties: SchemaTrue()},
 		},
 		{
 			name:   "keep ref without fields when draft 7",
@@ -560,11 +534,11 @@ func TestEnsureCompliant(t *testing.T) {
 		},
 		{
 			name:   "change ref with other fields to allOf when draft 7",
-			schema: &Schema{Ref: "#", Type: "object"},
+			schema: &Schema{Ref: "#", Type: TypeObject},
 			draft:  7,
 			want: &Schema{
 				AllOf: []*Schema{
-					{Type: "object"},
+					{Type: TypeObject},
 					{Ref: "#"},
 				},
 			},
@@ -573,21 +547,21 @@ func TestEnsureCompliant(t *testing.T) {
 			name: "preserve $defs at root when wrapping ref with allOf for draft 7",
 			schema: &Schema{
 				Ref:  "#",
-				Type: "object",
+				Type: TypeObject,
 				Defs: omap.Of(
-					omap.E("foo", &Schema{Type: "string"}),
-					omap.E("bar", &Schema{Type: "integer"}),
+					omap.E("foo", &Schema{Type: TypeString}),
+					omap.E("bar", &Schema{Type: TypeInteger}),
 				),
 			},
 			draft: 7,
 			want: &Schema{
 				AllOf: []*Schema{
-					{Type: "object"},
+					{Type: TypeObject},
 					{Ref: "#"},
 				},
 				Defs: omap.Of(
-					omap.E("foo", &Schema{Type: "string"}),
-					omap.E("bar", &Schema{Type: "integer"}),
+					omap.E("foo", &Schema{Type: TypeString}),
+					omap.E("bar", &Schema{Type: TypeInteger}),
 				),
 			},
 		},
@@ -595,19 +569,19 @@ func TestEnsureCompliant(t *testing.T) {
 			name: "preserve definitions at root when wrapping ref with allOf for draft 7",
 			schema: &Schema{
 				Ref:  "foo.json",
-				Type: "object",
+				Type: TypeObject,
 				Definitions: omap.Of(
-					omap.E("myDef", &Schema{Type: "boolean"}),
+					omap.E("myDef", &Schema{Type: TypeBoolean}),
 				),
 			},
 			draft: 7,
 			want: &Schema{
 				AllOf: []*Schema{
-					{Type: "object"},
+					{Type: TypeObject},
 					{Ref: "foo.json"},
 				},
 				Definitions: omap.Of(
-					omap.E("myDef", &Schema{Type: "boolean"}),
+					omap.E("myDef", &Schema{Type: TypeBoolean}),
 				),
 			},
 		},
@@ -615,33 +589,33 @@ func TestEnsureCompliant(t *testing.T) {
 			name: "preserve both $defs and definitions at root when wrapping ref with allOf for draft 7",
 			schema: &Schema{
 				Ref:  "bar.json",
-				Type: "object",
+				Type: TypeObject,
 				Properties: omap.Of(
-					omap.E("name", &Schema{Type: "string"}),
+					omap.E("name", &Schema{Type: TypeString}),
 				),
 				Defs: omap.Of(
-					omap.E("foo", &Schema{Type: "string"}),
+					omap.E("foo", &Schema{Type: TypeString}),
 				),
 				Definitions: omap.Of(
-					omap.E("myDef", &Schema{Type: "boolean"}),
+					omap.E("myDef", &Schema{Type: TypeBoolean}),
 				),
 			},
 			draft: 7,
 			want: &Schema{
 				AllOf: []*Schema{
 					{
-						Type: "object",
+						Type: TypeObject,
 						Properties: omap.Of(
-							omap.E("name", &Schema{Type: "string"}),
+							omap.E("name", &Schema{Type: TypeString}),
 						),
 					},
 					{Ref: "bar.json"},
 				},
 				Defs: omap.Of(
-					omap.E("foo", &Schema{Type: "string"}),
+					omap.E("foo", &Schema{Type: TypeString}),
 				),
 				Definitions: omap.Of(
-					omap.E("myDef", &Schema{Type: "boolean"}),
+					omap.E("myDef", &Schema{Type: TypeBoolean}),
 				),
 			},
 		},
@@ -649,9 +623,9 @@ func TestEnsureCompliant(t *testing.T) {
 			name: "update internal references when wrapping for draft 7",
 			schema: &Schema{
 				Ref:  "external.json",
-				Type: "object",
+				Type: TypeObject,
 				Properties: omap.Of(
-					omap.E("foo", &Schema{Type: "string"}),
+					omap.E("foo", &Schema{Type: TypeString}),
 					omap.E("bar", &Schema{Ref: "#/properties/foo"}),
 				),
 			},
@@ -659,9 +633,9 @@ func TestEnsureCompliant(t *testing.T) {
 			want: &Schema{
 				AllOf: []*Schema{
 					{
-						Type: "object",
+						Type: TypeObject,
 						Properties: omap.Of(
-							omap.E("foo", &Schema{Type: "string"}),
+							omap.E("foo", &Schema{Type: TypeString}),
 							omap.E("bar", &Schema{Ref: "#/allOf/0/properties/foo"}),
 						),
 					},
@@ -673,12 +647,12 @@ func TestEnsureCompliant(t *testing.T) {
 			name: "update deeper nested internal references when wrapping for draft 7",
 			schema: &Schema{
 				Ref:  "external.json",
-				Type: "object",
+				Type: TypeObject,
 				Properties: omap.Of(
 					omap.E("foo", &Schema{
-						Type: "object",
+						Type: TypeObject,
 						Properties: omap.Of(
-							omap.E("lorem", &Schema{Type: "string"}),
+							omap.E("lorem", &Schema{Type: TypeString}),
 						),
 					}),
 					omap.E("bar", &Schema{
@@ -690,12 +664,12 @@ func TestEnsureCompliant(t *testing.T) {
 			want: &Schema{
 				AllOf: []*Schema{
 					{
-						Type: "object",
+						Type: TypeObject,
 						Properties: omap.Of(
 							omap.E("foo", &Schema{
-								Type: "object",
+								Type: TypeObject,
 								Properties: omap.Of(
-									omap.E("lorem", &Schema{Type: "string"}),
+									omap.E("lorem", &Schema{Type: TypeString}),
 								),
 							}),
 							omap.E("bar", &Schema{
@@ -711,19 +685,19 @@ func TestEnsureCompliant(t *testing.T) {
 			name: "keep $defs references at root when wrapping for draft 7",
 			schema: &Schema{
 				Ref:  "external.json",
-				Type: "object",
+				Type: TypeObject,
 				Properties: omap.Of(
 					omap.E("foo", &Schema{Ref: "#/$defs/myDef"}),
 				),
 				Defs: omap.Of(
-					omap.E("myDef", &Schema{Type: "string"}),
+					omap.E("myDef", &Schema{Type: TypeString}),
 				),
 			},
 			draft: 7,
 			want: &Schema{
 				AllOf: []*Schema{
 					{
-						Type: "object",
+						Type: TypeObject,
 						Properties: omap.Of(
 							omap.E("foo", &Schema{Ref: "#/$defs/myDef"}), // Should NOT be updated
 						),
@@ -731,7 +705,7 @@ func TestEnsureCompliant(t *testing.T) {
 					{Ref: "external.json"},
 				},
 				Defs: omap.Of(
-					omap.E("myDef", &Schema{Type: "string"}),
+					omap.E("myDef", &Schema{Type: TypeString}),
 				),
 			},
 		},
@@ -936,9 +910,9 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 		},
 		{
 			name:   "add when additional properties doesnt allow objects",
-			schema: &Schema{AdditionalProperties: &Schema{Type: "string"}},
+			schema: &Schema{AdditionalProperties: &Schema{Type: TypeString}},
 			want: &Schema{
-				AdditionalProperties: &Schema{Type: "string"},
+				AdditionalProperties: &Schema{Type: TypeString},
 				Properties: omap.Of(
 					omap.E("global", defaultGlobal()),
 				),
@@ -946,13 +920,13 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 		},
 		{
 			name:   "dont add additional properties allows objects",
-			schema: &Schema{AdditionalProperties: &Schema{Type: []any{"string", "object"}}},
-			want:   &Schema{AdditionalProperties: &Schema{Type: []any{"string", "object"}}},
+			schema: &Schema{AdditionalProperties: &Schema{Type: TypeString | TypeObject}},
+			want:   &Schema{AdditionalProperties: &Schema{Type: TypeString | TypeObject}},
 		},
 		{
 			name:   "dont add additional properties allows any type",
-			schema: &Schema{AdditionalProperties: &Schema{Type: nil}},
-			want:   &Schema{AdditionalProperties: &Schema{Type: nil}},
+			schema: &Schema{AdditionalProperties: &Schema{Type: TypeUnset}},
+			want:   &Schema{AdditionalProperties: &Schema{Type: TypeUnset}},
 		},
 
 		{
@@ -1019,8 +993,8 @@ func TestAddMissingGlobalProperty(t *testing.T) {
 		},
 		{
 			name:   "dont add when unevaluated properties allows objects",
-			schema: &Schema{Ref: "foobar.json", UnevaluatedProperties: &Schema{Type: []any{"string", "object"}}},
-			want:   &Schema{Ref: "foobar.json", UnevaluatedProperties: &Schema{Type: []any{"string", "object"}}},
+			schema: &Schema{Ref: "foobar.json", UnevaluatedProperties: &Schema{Type: TypeString | TypeObject}},
+			want:   &Schema{Ref: "foobar.json", UnevaluatedProperties: &Schema{Type: TypeString | TypeObject}},
 		},
 	}
 
