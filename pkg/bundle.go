@@ -101,7 +101,7 @@ func BundleSchema(ctx context.Context, loader Loader, schema *Schema, basePathFo
 }
 
 func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *Schema, basePathForIDs string) error {
-	for path, subSchema := range schema.Subschemas() {
+	for path, subSchema := range schema.Subschemas {
 		ptr := ptr.AddSmall(path)
 		if err := bundleSchemaRec(ctx, ptr, loader, root, subSchema, basePathForIDs); err != nil {
 			return err
@@ -311,7 +311,7 @@ func bundleChangeRefsRec(parentDefPtr, ptr Ptr, root, schema *Schema) error {
 		parentDefPtr = ptr
 	}
 
-	for subPath, subSchema := range schema.Subschemas() {
+	for subPath, subSchema := range schema.Subschemas {
 		if err := bundleChangeRefsRec(parentDefPtr, ptr.AddSmall(subPath), root, subSchema); err != nil {
 			return err
 		}
@@ -392,7 +392,7 @@ func (u *defUsage) walk(schema *Schema) {
 		u.schemasWithDefs = append(u.schemasWithDefs, schema)
 	}
 
-	for path, sub := range schema.Subschemas() {
+	for path, sub := range schema.Subschemas {
 		if !isDefSmallPtr(path) {
 			u.walk(sub)
 		}

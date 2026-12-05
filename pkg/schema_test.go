@@ -1031,7 +1031,7 @@ func TestSchemaSubschemas_order(t *testing.T) {
 			// Run multiple times to ensure we dont get lucky with the ordering
 			for range 10 {
 				var ids []string
-				for _, sub := range tt.schema.Subschemas() {
+				for _, sub := range tt.schema.Subschemas {
 					ids = append(ids, sub.ID)
 					if len(ids) == 3 {
 						break
@@ -1101,7 +1101,7 @@ func TestSchemaSubschemas_pointers(t *testing.T) {
 	}
 
 	got := map[string]string{}
-	for ptr, s := range schema.Subschemas() {
+	for ptr, s := range schema.Subschemas {
 		got[ptr.String()] = s.ID
 	}
 
