@@ -599,6 +599,21 @@ func TestJSONUnmarshal(t *testing.T) {
 		}
 		testutil.Equal(t, want, omap)
 	})
+
+	t.Run("append", func(t *testing.T) {
+		omap := Map[string, int]{
+			keys:   []string{"g", "k"},
+			values: []int{5, 6},
+		}
+		b := []byte(`{ "c": 1, "b": 2, "z": 3, "f": 4 }`)
+		require.NoError(t, json.Unmarshal(b, &omap))
+
+		want := Map[string, int]{
+			keys:   []string{"g", "k", "c", "b", "z", "f"},
+			values: []int{5, 6, 1, 2, 3, 4},
+		}
+		testutil.Equal(t, want, omap)
+	})
 }
 
 func TestJSONUnmarshal_Error(t *testing.T) {
