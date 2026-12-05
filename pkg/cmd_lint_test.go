@@ -44,7 +44,7 @@ func TestLint(t *testing.T) {
 		{
 			name:    "input parse error",
 			config:  &Config{Values: []string{"../testdata/lint/values-bad.yaml"}, Draft: 2020, Indent: 4},
-			wantErr: `invalid type "bogustype"`,
+			wantErr: `invalid type, must be one of:`,
 		},
 		{
 			name:    "malformed config",
@@ -129,7 +129,7 @@ func TestLintCmd(t *testing.T) {
 		{
 			name:    "input parse error",
 			args:    []string{"lint", "--config", "../testdata/lint/bad-config.yaml"},
-			wantErr: `invalid type "bogustype"`,
+			wantErr: `invalid type, must be one of:`,
 		},
 		{
 			name:    "config load error",

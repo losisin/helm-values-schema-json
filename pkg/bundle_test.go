@@ -475,7 +475,7 @@ func TestBundle(t *testing.T) {
 							Defs: omap.Of(
 								omap.E("bar.json", &Schema{
 									ID:   "bar.json",
-									Type: "number",
+									Type: TypeNumber,
 								}),
 							),
 						}, nil
@@ -489,7 +489,7 @@ func TestBundle(t *testing.T) {
 				Defs: omap.Of(
 					omap.E("bar.json", &Schema{
 						ID:   "bar.json",
-						Type: "number",
+						Type: TypeNumber,
 					}),
 					omap.E("foo.json", &Schema{
 						ID: "foo.json",
@@ -517,7 +517,7 @@ func TestBundle(t *testing.T) {
 							})),
 						}, nil
 					case "baz.json":
-						return &Schema{Type: "number"}, nil
+						return &Schema{Type: TypeNumber}, nil
 					default:
 						return nil, fmt.Errorf("undefined test schema: %s", ref)
 					}
@@ -528,7 +528,7 @@ func TestBundle(t *testing.T) {
 					omap.E("local", &Schema{Ref: "foo.json"}),
 					omap.E("bar.json", &Schema{ID: "bar.json", Ref: "baz.json"}),
 					omap.E("foo.json", &Schema{ID: "foo.json"}),
-					omap.E("baz.json", &Schema{ID: "baz.json", Type: "number"}),
+					omap.E("baz.json", &Schema{ID: "baz.json", Type: TypeNumber}),
 				),
 			},
 		},
@@ -544,7 +544,7 @@ func TestBundle(t *testing.T) {
 					case "foo.json":
 						return &Schema{
 							Properties: omap.Of(omap.E("num", &Schema{Ref: "#/$defs/bar.json"})),
-							Defs:       omap.Of(omap.E("bar.json", &Schema{Type: "number"})),
+							Defs:       omap.Of(omap.E("bar.json", &Schema{Type: TypeNumber})),
 						}, nil
 					default:
 						return nil, fmt.Errorf("undefined test schema: %s", ref)
@@ -556,7 +556,7 @@ func TestBundle(t *testing.T) {
 				Defs: omap.Of(omap.E("foo.json", &Schema{
 					ID:         "foo.json",
 					Properties: omap.Of(omap.E("num", &Schema{Ref: "#/$defs/bar.json"})),
-					Defs:       omap.Of(omap.E("bar.json", &Schema{Type: "number"})),
+					Defs:       omap.Of(omap.E("bar.json", &Schema{Type: TypeNumber})),
 				})),
 			},
 		},
@@ -574,7 +574,7 @@ func TestBundle(t *testing.T) {
 			},
 			loader: DummyLoader{
 				LoadFunc: func(ctx context.Context, ref *url.URL) (*Schema, error) {
-					return &Schema{Type: "string"}, nil
+					return &Schema{Type: TypeString}, nil
 				},
 			},
 			want: &Schema{
@@ -582,7 +582,7 @@ func TestBundle(t *testing.T) {
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{
 						ID:   "foo.json",
-						Type: "string",
+						Type: TypeString,
 					}),
 				),
 			},
@@ -714,7 +714,7 @@ func TestBundleRemoveIDs(t *testing.T) {
 						ID:    "foo.json",
 						Items: &Schema{Ref: "#/$defs/items"},
 						Defs: omap.Of(
-							omap.E("items", &Schema{Type: "number"}),
+							omap.E("items", &Schema{Type: TypeNumber}),
 						),
 					}),
 				),
@@ -724,7 +724,7 @@ func TestBundleRemoveIDs(t *testing.T) {
 					omap.E("foo", &Schema{
 						Items: &Schema{Ref: "#/$defs/foo/$defs/items"},
 						Defs: omap.Of(
-							omap.E("items", &Schema{Type: "number"}),
+							omap.E("items", &Schema{Type: TypeNumber}),
 						),
 					}),
 				),
@@ -746,7 +746,7 @@ func TestBundleRemoveIDs(t *testing.T) {
 						ID:    "bar.json",
 						Items: &Schema{Ref: "#/$defs/items"},
 						Defs: omap.Of(
-							omap.E("items", &Schema{Type: "number"}),
+							omap.E("items", &Schema{Type: TypeNumber}),
 						),
 					}),
 				),
@@ -762,7 +762,7 @@ func TestBundleRemoveIDs(t *testing.T) {
 					omap.E("bar", &Schema{
 						Items: &Schema{Ref: "#/$defs/bar/$defs/items"},
 						Defs: omap.Of(
-							omap.E("items", &Schema{Type: "number"}),
+							omap.E("items", &Schema{Type: TypeNumber}),
 						),
 					}),
 				),
@@ -936,9 +936,9 @@ func TestRemoveUnusedDefs(t *testing.T) {
 					omap.E("foo.json", &Schema{
 						Items: &Schema{Ref: "#/$defs/foo.json/definitions/bar.json"},
 						Definitions: omap.Of(
-							omap.E("bar.json", &Schema{Type: "string"}),
-							omap.E("moo.json", &Schema{Type: "string"}),
-							omap.E("doo.json", &Schema{Type: "string"}),
+							omap.E("bar.json", &Schema{Type: TypeString}),
+							omap.E("moo.json", &Schema{Type: TypeString}),
+							omap.E("doo.json", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -949,7 +949,7 @@ func TestRemoveUnusedDefs(t *testing.T) {
 					omap.E("foo.json", &Schema{
 						Items: &Schema{Ref: "#/$defs/foo.json/definitions/bar.json"},
 						Definitions: omap.Of(
-							omap.E("bar.json", &Schema{Type: "string"}),
+							omap.E("bar.json", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -965,8 +965,8 @@ func TestRemoveUnusedDefs(t *testing.T) {
 						ID: "x.json",
 						Defs: omap.Of(
 							omap.E("y", &Schema{Items: &Schema{Ref: "#/$defs/z"}}),
-							omap.E("z", &Schema{Type: "string"}),
-							omap.E("w", &Schema{Type: "string"}),
+							omap.E("z", &Schema{Type: TypeString}),
+							omap.E("w", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -978,7 +978,7 @@ func TestRemoveUnusedDefs(t *testing.T) {
 						ID: "x.json",
 						Defs: omap.Of(
 							omap.E("y", &Schema{Items: &Schema{Ref: "#/$defs/z"}}),
-							omap.E("z", &Schema{Type: "string"}),
+							omap.E("z", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -1006,8 +1006,8 @@ func TestRemoveUnusedDefs(t *testing.T) {
 					omap.E("foo.json", &Schema{
 						ID: "foo.json",
 						Definitions: omap.Of(
-							omap.E("bar", &Schema{Type: "string"}),
-							omap.E("moo", &Schema{Type: "string"}),
+							omap.E("bar", &Schema{Type: TypeString}),
+							omap.E("moo", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -1018,7 +1018,7 @@ func TestRemoveUnusedDefs(t *testing.T) {
 					omap.E("foo.json", &Schema{
 						ID: "foo.json",
 						Definitions: omap.Of(
-							omap.E("bar", &Schema{Type: "string"}),
+							omap.E("bar", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -1034,8 +1034,8 @@ func TestRemoveUnusedDefs(t *testing.T) {
 						ID:    "foo.json",
 						Items: &Schema{Ref: "#/definitions/bar"},
 						Definitions: omap.Of(
-							omap.E("bar", &Schema{Type: "string"}),
-							omap.E("moo", &Schema{Type: "string"}),
+							omap.E("bar", &Schema{Type: TypeString}),
+							omap.E("moo", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -1047,7 +1047,7 @@ func TestRemoveUnusedDefs(t *testing.T) {
 						ID:    "foo.json",
 						Items: &Schema{Ref: "#/definitions/bar"},
 						Definitions: omap.Of(
-							omap.E("bar", &Schema{Type: "string"}),
+							omap.E("bar", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -1080,7 +1080,7 @@ func TestRemoveUnusedDefs(t *testing.T) {
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{
 						Properties: omap.Of(
-							omap.E("moo", &Schema{Type: "string"}),
+							omap.E("moo", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -1090,7 +1090,7 @@ func TestRemoveUnusedDefs(t *testing.T) {
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{
 						Properties: omap.Of(
-							omap.E("moo", &Schema{Type: "string"}),
+							omap.E("moo", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -1118,7 +1118,7 @@ func TestRemoveUnusedDefs(t *testing.T) {
 					omap.E("foo.json", &Schema{
 						Properties: omap.Of(
 							omap.E("moo", &Schema{Ref: "#/$defs/foo.json/properties/doo"}),
-							omap.E("doo", &Schema{Type: "string"}),
+							omap.E("doo", &Schema{Type: TypeString}),
 						),
 					}),
 				),
@@ -1144,7 +1144,7 @@ func TestRemoveUnusedDefs(t *testing.T) {
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{Items: &Schema{Ref: "#/$defs/bar.json"}}),
 					omap.E("bar.json", &Schema{Items: &Schema{Ref: "#/$defs/foo.json"}}),
-					omap.E("moo.json", &Schema{Type: "string"}),
+					omap.E("moo.json", &Schema{Type: TypeString}),
 				),
 			},
 			want: &Schema{
@@ -1246,7 +1246,7 @@ func TestK8sAliasLoader(t *testing.T) {
 					// Local schema contains a $k8s/ ref — simulates the bug scenario
 					return &Schema{Ref: "$k8s/io.k8s.api.core.v1.Probe.json"}, nil
 				case k8sSchemaURL:
-					return &Schema{Type: "object"}, nil
+					return &Schema{Type: TypeObject}, nil
 				default:
 					return nil, fmt.Errorf("unexpected ref: %s", ref)
 				}
