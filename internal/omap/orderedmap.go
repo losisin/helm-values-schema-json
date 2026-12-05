@@ -109,6 +109,16 @@ func (m *Map[K, V]) Set(key K, value V) {
 	}
 }
 
+// appendUnchecked adds a key-value pair into the map, without checking
+// if the key already exists.
+//
+// The caller is responsible for guaranteeing the key is not already set,
+// and that the map is not nil.
+func (m *Map[K, V]) appendUnchecked(key K, value V) {
+	m.keys = append(m.keys, key)
+	m.values = append(m.values, value)
+}
+
 // Get returns the value mapped to the given key.
 // If the key is not found, then the zero value is returned.
 //
@@ -344,6 +354,9 @@ func (m *Map[K, V]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 		return fmt.Errorf("unexpected JSON %s", tok.Kind())
 	}
 
+	allowDuplicates, _ := json.GetOption(dec.Options(), jsontext.AllowDuplicateNames)
+	unchecked := m != nil && m.Len() == 0 && !allowDuplicates
+
 	for {
 		if dec.PeekKind() == jsontext.KindEndObject {
 			_, err := dec.ReadToken()
@@ -357,7 +370,12 @@ func (m *Map[K, V]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 		if err := json.UnmarshalDecode(dec, &value); err != nil {
 			return fmt.Errorf("value: %w", err)
 		}
-		m.Set(key, value)
+		if unchecked {
+			// encoding/json ensures we don't get duplicate keys
+			m.appendUnchecked(key, value)
+		} else {
+			m.Set(key, value)
+		}
 	}
 }
 

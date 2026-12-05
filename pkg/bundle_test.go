@@ -931,10 +931,9 @@ func TestRemoveUnusedDefs(t *testing.T) {
 		{
 			name: "remove some nested inline reference",
 			schema: &Schema{
-				Items: &Schema{Ref: "foo.json"},
+				Items: &Schema{Ref: "#/$defs/foo.json"},
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{
-						ID:    "foo.json",
 						Items: &Schema{Ref: "#/$defs/foo.json/definitions/bar.json"},
 						Definitions: omap.Of(
 							omap.E("bar.json", &Schema{Type: "string"}),
@@ -945,13 +944,110 @@ func TestRemoveUnusedDefs(t *testing.T) {
 				),
 			},
 			want: &Schema{
+				Items: &Schema{Ref: "#/$defs/foo.json"},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
+						Items: &Schema{Ref: "#/$defs/foo.json/definitions/bar.json"},
+						Definitions: omap.Of(
+							omap.E("bar.json", &Schema{Type: "string"}),
+						),
+					}),
+				),
+			},
+		},
+
+		{
+			name: "inline ref through $id resolves relative to that $id",
+			schema: &Schema{
+				Items: &Schema{Ref: "#/properties/x/$defs/y"},
+				Properties: omap.Of(
+					omap.E("x", &Schema{
+						ID: "x.json",
+						Defs: omap.Of(
+							omap.E("y", &Schema{Items: &Schema{Ref: "#/$defs/z"}}),
+							omap.E("z", &Schema{Type: "string"}),
+							omap.E("w", &Schema{Type: "string"}),
+						),
+					}),
+				),
+			},
+			want: &Schema{
+				Items: &Schema{Ref: "#/properties/x/$defs/y"},
+				Properties: omap.Of(
+					omap.E("x", &Schema{
+						ID: "x.json",
+						Defs: omap.Of(
+							omap.E("y", &Schema{Items: &Schema{Ref: "#/$defs/z"}}),
+							omap.E("z", &Schema{Type: "string"}),
+						),
+					}),
+				),
+			},
+		},
+
+		{
+			name: "ignore ref to missing def",
+			schema: &Schema{
+				Items: &Schema{Ref: "bar.json"},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{ID: "foo.json"}),
+				),
+			},
+			want: &Schema{
+				Items: &Schema{Ref: "bar.json"},
+			},
+		},
+
+		{
+			name: "keep nested def referenced by $id with fragment",
+			schema: &Schema{
+				Items: &Schema{Ref: "foo.json#/definitions/bar"},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
+						ID: "foo.json",
+						Definitions: omap.Of(
+							omap.E("bar", &Schema{Type: "string"}),
+							omap.E("moo", &Schema{Type: "string"}),
+						),
+					}),
+				),
+			},
+			want: &Schema{
+				Items: &Schema{Ref: "foo.json#/definitions/bar"},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
+						ID: "foo.json",
+						Definitions: omap.Of(
+							omap.E("bar", &Schema{Type: "string"}),
+						),
+					}),
+				),
+			},
+		},
+
+		{
+			name: "keep nested def referenced inline from within $id",
+			schema: &Schema{
 				Items: &Schema{Ref: "foo.json"},
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{
 						ID:    "foo.json",
-						Items: &Schema{Ref: "#/$defs/foo.json/definitions/bar.json"},
+						Items: &Schema{Ref: "#/definitions/bar"},
 						Definitions: omap.Of(
-							omap.E("bar.json", &Schema{Type: "string"}),
+							omap.E("bar", &Schema{Type: "string"}),
+							omap.E("moo", &Schema{Type: "string"}),
+						),
+					}),
+				),
+			},
+			want: &Schema{
+				Items: &Schema{Ref: "foo.json"},
+				Defs: omap.Of(
+					omap.E("foo.json", &Schema{
+						ID:    "foo.json",
+						Items: &Schema{Ref: "#/definitions/bar"},
+						Definitions: omap.Of(
+							omap.E("bar", &Schema{Type: "string"}),
 						),
 					}),
 				),

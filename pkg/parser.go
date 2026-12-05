@@ -194,7 +194,7 @@ func (sc *schemaCompliance) ensureCompliantRec(ptr Ptr, schema *Schema, appliedI
 	sc.visited[schema] = struct{}{}
 	defer delete(sc.visited, schema)
 
-	for path, sub := range schema.Subschemas() {
+	for path, sub := range schema.Subschemas {
 		// continue recursively
 		if err := sc.ensureCompliantRec(ptr.AddSmall(path), sub, isAppliedInPlace(path)); err != nil {
 			return err
@@ -280,7 +280,7 @@ func setNoAdditionalProperties(schema *Schema, draft int) {
 }
 
 func applyMarkdownDescription(schema *Schema, setting MarkdownDescription) {
-	for _, subSchema := range schema.Subschemas() {
+	for _, subSchema := range schema.Subschemas {
 		applyMarkdownDescription(subSchema, setting)
 	}
 
@@ -339,7 +339,7 @@ func isAppliedInPlace(path SmallPtr) bool {
 // restructuring a schema for draft-07 compatibility. When a schema is wrapped
 // in allOf, references like "#/properties/foo" need to become "#/allOf/0/properties/foo".
 func updateInternalRefsForDraft7(schema *Schema, newRootPath Ptr) {
-	for _, subSchema := range schema.Subschemas() {
+	for _, subSchema := range schema.Subschemas {
 		updateInternalRefsForDraft7(subSchema, newRootPath)
 	}
 
@@ -414,7 +414,7 @@ func updateRefK8sAlias(schema *Schema, urlTemplate, version string) error {
 }
 
 func updateRefK8sAliasRec(ptr Ptr, schema *Schema, urlFunc func() (string, error)) error {
-	for path, sub := range schema.Subschemas() {
+	for path, sub := range schema.Subschemas {
 		// continue recursively
 		if err := updateRefK8sAliasRec(ptr.AddSmall(path), sub, urlFunc); err != nil {
 			return err

@@ -101,7 +101,7 @@ func BundleSchema(ctx context.Context, loader Loader, schema *Schema, basePathFo
 }
 
 func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *Schema, basePathForIDs string) error {
-	for path, subSchema := range schema.Subschemas() {
+	for path, subSchema := range schema.Subschemas {
 		ptr := ptr.AddSmall(path)
 		if err := bundleSchemaRec(ctx, ptr, loader, root, subSchema, basePathForIDs); err != nil {
 			return err
@@ -311,7 +311,7 @@ func bundleChangeRefsRec(parentDefPtr, ptr Ptr, root, schema *Schema) error {
 		parentDefPtr = ptr
 	}
 
-	for subPath, subSchema := range schema.Subschemas() {
+	for subPath, subSchema := range schema.Subschemas {
 		if err := bundleChangeRefsRec(parentDefPtr, ptr.AddSmall(subPath), root, subSchema); err != nil {
 			return err
 		}
@@ -361,7 +361,7 @@ func findDefNameByRef(defs *omap.Map[string, *Schema], ref *url.URL) (string, bo
 // or from within another used definition.
 func RemoveUnusedDefs(schema *Schema) {
 	u := defUsage{root: schema, used: map[*Schema]struct{}{}}
-	u.walk(schema)
+	u.walk(nil, schema)
 	// Schemas never walked are inside unused definitions, which are removed
 	// entirely, so only the walked def holders need to be cleaned up.
 	for _, s := range u.schemasWithDefs {
@@ -387,14 +387,20 @@ type defUsage struct {
 	schemasWithDefs []*Schema
 }
 
-func (u *defUsage) walk(schema *Schema) {
+// walk marks the definitions referenced by the schema and its subschemas.
+// The scope is the nearest schema with an $id (or the root), which is what
+// inline "#/..." refs are resolved against.
+func (u *defUsage) walk(scope, schema *Schema) {
+	if scope == nil || schema.ID != "" {
+		scope = schema
+	}
 	if schema.Defs != nil || schema.Definitions != nil {
 		u.schemasWithDefs = append(u.schemasWithDefs, schema)
 	}
 
-	for path, sub := range schema.Subschemas() {
+	for path, sub := range schema.Subschemas {
 		if !isDefSmallPtr(path) {
-			u.walk(sub)
+			u.walk(scope, sub)
 		}
 	}
 
@@ -403,15 +409,7 @@ func (u *defUsage) walk(schema *Schema) {
 	}
 
 	if strings.HasPrefix(schema.Ref, "#/") {
-		matches := ParsePtr(schema.Ref).Resolve(u.root)
-		for i := 1; i < len(matches); i++ {
-			// Mark all definitions along the path,
-			// e.g "#/$defs/foo.json/definitions/bar" marks both foo.json and bar
-			step := matches[i].Ptr[len(matches[i-1].Ptr):]
-			if isDefPtr(step) {
-				u.markUsed(matches[i].Schema)
-			}
-		}
+		u.markPath(scope, ParsePtr(schema.Ref))
 		return
 	}
 
@@ -421,19 +419,39 @@ func (u *defUsage) walk(schema *Schema) {
 	}
 
 	if name, ok := findDefNameByRef(u.root.Defs, ref); ok {
-		u.markUsed(u.root.Defs.Get(name))
+		def := u.root.Defs.Get(name)
+		u.markUsed(nil, def)
+		if strings.HasPrefix(ref.Fragment, "/") {
+			u.markPath(def, ParsePtr(ref.Fragment))
+		}
+	}
+}
+
+// markPath marks all definitions along the pointer resolved from base,
+// e.g "#/$defs/foo.json/definitions/bar" marks both foo.json and bar.
+func (u *defUsage) markPath(base *Schema, ptr Ptr) {
+	matches := ptr.Resolve(base)
+	scope := base
+	for i := 1; i < len(matches); i++ {
+		if matches[i].Schema.ID != "" {
+			scope = matches[i].Schema
+		}
+		step := matches[i].Ptr[len(matches[i-1].Ptr):]
+		if isDefPtr(step) {
+			u.markUsed(scope, matches[i].Schema)
+		}
 	}
 }
 
 // markUsed marks the definition as used, and then walks it to mark the
 // definitions it references. Definitions already marked are skipped, which
 // also stops cyclic references.
-func (u *defUsage) markUsed(def *Schema) {
+func (u *defUsage) markUsed(scope, def *Schema) {
 	if _, ok := u.used[def]; ok {
 		return
 	}
 	u.used[def] = struct{}{}
-	u.walk(def)
+	u.walk(scope, def)
 }
 
 // isDefPtr reports whether the pointer is exactly a single
