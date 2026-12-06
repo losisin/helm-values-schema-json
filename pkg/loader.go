@@ -46,9 +46,13 @@ func (r *RootFS) Open(name string) (fs.File, error) {
 	return (*os.Root)(r).Open(name)
 }
 
-func NewDefaultLoader(client *http.Client, bundleFS fs.FS, basePath string, cacheMinDuration time.Duration) Loader {
+// NewDefaultLoader returns a [Loader] for local files and HTTP URLs.
+//
+// The httpCache may be shared between multiple loaders, e.g by using
+// [NewDefaultHTTPCache], or be nil to disable HTTP caching.
+func NewDefaultLoader(client *http.Client, bundleFS fs.FS, basePath string, httpCache HTTPCache) Loader {
 	fileLoader := NewFileLoader(bundleFS, basePath)
-	httpLoader := NewHTTPLoader(client, NewHTTPCache(cacheMinDuration))
+	httpLoader := NewHTTPLoader(client, httpCache)
 	return NewCacheLoader(URLSchemeLoader{
 		"http":  httpLoader,
 		"https": httpLoader,

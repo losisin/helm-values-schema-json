@@ -2,11 +2,13 @@ package pkg
 
 import (
 	"compress/gzip"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -22,7 +24,7 @@ func TestHTTPCache_CacheDir(t *testing.T) {
 	os.Clearenv()
 	require.NoError(t, os.Setenv("HOME", "/foo/bar"))
 
-	cache := NewHTTPCache(0)
+	cache := NewHTTPFileCache(0)
 
 	dir := cache.cacheDirFunc()
 	require.Contains(t, dir, filepath.FromSlash("/helm-values-schema-json/httploader"))
@@ -33,7 +35,7 @@ func TestHTTPCache_CacheDir_Error(t *testing.T) {
 	// Remove $HOME and $XDG_CONFIG_DIR, which makes [os.UserCacheDir] fail
 	os.Clearenv()
 
-	cache := NewHTTPCache(0)
+	cache := NewHTTPFileCache(0)
 	dir := cache.cacheDirFunc()
 	require.Contains(t, dir, filepath.FromSlash("/helm-values-schema-json/httploader"))
 }
@@ -185,7 +187,7 @@ func TestLoadCache(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cache := NewHTTPCache(0)
+			cache := NewHTTPFileCache(0)
 			dir, err := os.MkdirTemp("", "schema-httpcache-*")
 			require.NoError(t, err)
 			t.Cleanup(func() {
@@ -301,7 +303,7 @@ func TestSaveCache(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cache := NewHTTPCache(0)
+			cache := NewHTTPFileCache(0)
 			dir := testutil.CreateTempDir(t, "schema-httpcache-*")
 			cache.cacheDirFunc = func() string { return dir }
 			cache.now = func() time.Time { return now }
@@ -324,7 +326,7 @@ func TestSaveCache(t *testing.T) {
 
 func TestSaveCache_Error(t *testing.T) {
 	t.Run("mkdir", func(t *testing.T) {
-		cache := NewHTTPCache(0)
+		cache := NewHTTPFileCache(0)
 		file := testutil.CreateTempFile(t, "schema-httpcache-*")
 		cache.cacheDirFunc = func() string { return file.Name() }
 
@@ -341,7 +343,7 @@ func TestSaveCache_Error(t *testing.T) {
 	})
 
 	t.Run("create file", func(t *testing.T) {
-		cache := NewHTTPCache(0)
+		cache := NewHTTPFileCache(0)
 		dir := testutil.CreateTempDir(t, "schema-httpcache-*")
 		cache.cacheDirFunc = func() string { return dir }
 
@@ -406,28 +408,181 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 			req, err := http.NewRequest(http.MethodGet, "http://example.com", nil)
 			require.NoError(t, err)
 
-			t.Run("file", func(t *testing.T) {
-				dir := testutil.CreateTempDir(t, "schema-httpcache-*")
-				cache := NewHTTPCache(tt.minDuration)
-				cache.cacheDirFunc = func() string { return dir }
-				cache.now = func() time.Time { return now }
+			dir := testutil.CreateTempDir(t, "schema-httpcache-*")
+			cache := NewHTTPFileCache(tt.minDuration)
+			cache.cacheDirFunc = func() string { return dir }
+			cache.now = func() time.Time { return now }
 
-				cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`), "", false)
-				require.NoError(t, err)
-				testutil.Equal(t, tt.want, cached)
-			})
-
-			t.Run("memory", func(t *testing.T) {
-				cache := NewHTTPMemoryCache()
-				cache.MinCacheDuration = tt.minDuration
-				cache.Now = func() time.Time { return now }
-
-				cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`), "", false)
-				require.NoError(t, err)
-				testutil.Equal(t, tt.want, cached)
-			})
+			cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`), "", false)
+			require.NoError(t, err)
+			testutil.Equal(t, tt.want, cached)
 		})
 	}
+}
+
+func TestHTTPMemoryCache_LoadCache(t *testing.T) {
+	req := mustNewGetRequest(t, "http://example.com/schema.json")
+
+	t.Run("memoizes response from next cache", func(t *testing.T) {
+		calls := 0
+		cache := NewHTTPMemoryCache(DummyHTTPCache{
+			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
+				calls++
+				return CachedResponse{ETag: "from next"}, nil
+			},
+		})
+
+		for range 2 {
+			cached, err := cache.LoadCache(req)
+			require.NoError(t, err)
+			testutil.Equal(t, CachedResponse{ETag: "from next"}, cached)
+		}
+		assert.Equal(t, 1, calls)
+	})
+
+	t.Run("does not memoize errors", func(t *testing.T) {
+		calls := 0
+		cache := NewHTTPMemoryCache(DummyHTTPCache{
+			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
+				calls++
+				return CachedResponse{}, os.ErrNotExist
+			},
+		})
+
+		for range 2 {
+			_, err := cache.LoadCache(req)
+			require.ErrorIs(t, err, os.ErrNotExist)
+		}
+		assert.Equal(t, 2, calls)
+	})
+
+	t.Run("keeps response saved while loading", func(t *testing.T) {
+		saved := CachedResponse{ETag: "saved", MaxAge: time.Minute}
+		var cache *HTTPMemoryCache
+		cache = NewHTTPMemoryCache(DummyHTTPCache{
+			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
+				// Simulates another goroutine saving a newer response
+				// while this one is loading an older response.
+				_, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+				require.NoError(t, err)
+				return CachedResponse{ETag: "loaded"}, nil
+			},
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+				return saved, nil
+			},
+		})
+
+		cached, err := cache.LoadCache(req)
+		require.NoError(t, err)
+		testutil.Equal(t, saved, cached)
+	})
+}
+
+func TestHTTPMemoryCache_SaveCache(t *testing.T) {
+	req := mustNewGetRequest(t, "http://example.com/schema.json")
+
+	t.Run("stores saved response", func(t *testing.T) {
+		saved := CachedResponse{ETag: "saved", MaxAge: time.Minute, JSON: []byte("{}")}
+		cache := NewHTTPMemoryCache(DummyHTTPCache{
+			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
+				t.Error("should not load from next cache")
+				return CachedResponse{}, nil
+			},
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+				return saved, nil
+			},
+		})
+
+		cached, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+		require.NoError(t, err)
+		testutil.Equal(t, saved, cached)
+
+		loaded, err := cache.LoadCache(req)
+		require.NoError(t, err)
+		testutil.Equal(t, saved, loaded)
+	})
+
+	t.Run("keeps previous response when uncacheable", func(t *testing.T) {
+		previous := CachedResponse{ETag: "previous", MaxAge: time.Minute}
+		next := DummyHTTPCache{
+			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
+				return previous, nil
+			},
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+				return CachedResponse{}, nil
+			},
+		}
+		cache := NewHTTPMemoryCache(next)
+		_, err := cache.LoadCache(req)
+		require.NoError(t, err)
+
+		cached, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+		require.NoError(t, err)
+		testutil.Equal(t, CachedResponse{}, cached)
+
+		loaded, err := cache.LoadCache(req)
+		require.NoError(t, err)
+		testutil.Equal(t, previous, loaded)
+	})
+
+	t.Run("does not store on error", func(t *testing.T) {
+		loadCalls := 0
+		cache := NewHTTPMemoryCache(DummyHTTPCache{
+			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
+				loadCalls++
+				return CachedResponse{}, os.ErrNotExist
+			},
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+				return CachedResponse{}, errors.New("dummy error")
+			},
+		})
+
+		_, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+		require.ErrorContains(t, err, "dummy error")
+
+		_, err = cache.LoadCache(req)
+		require.ErrorIs(t, err, os.ErrNotExist)
+		assert.Equal(t, 1, loadCalls)
+	})
+}
+
+// Meant to be run with "go test -race"
+func TestHTTPMemoryCache_Concurrent(t *testing.T) {
+	cache := NewHTTPMemoryCache(DummyHTTPCache{
+		LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
+			return CachedResponse{ETag: "loaded", MaxAge: time.Minute}, nil
+		},
+		SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+			return CachedResponse{ETag: "saved", MaxAge: time.Minute}, nil
+		},
+	})
+	requests := []*http.Request{
+		mustNewGetRequest(t, "http://example.com/a.json"),
+		mustNewGetRequest(t, "http://example.com/b.json"),
+	}
+
+	var wg sync.WaitGroup
+	for i := range 100 {
+		req := requests[i%len(requests)]
+		wg.Go(func() {
+			if i%3 == 0 {
+				_, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+				assert.NoError(t, err)
+				return
+			}
+			cached, err := cache.LoadCache(req)
+			assert.NoError(t, err)
+			assert.NotEmpty(t, cached.ETag)
+		})
+	}
+	wg.Wait()
+}
+
+func mustNewGetRequest(t *testing.T, url string) *http.Request {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	require.NoError(t, err)
+	return req
 }
 
 func TestWriteCBORAtomic(t *testing.T) {
