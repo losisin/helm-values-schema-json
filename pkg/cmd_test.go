@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
+	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

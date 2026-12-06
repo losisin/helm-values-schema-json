@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
+	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"

@@ -6,7 +6,7 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"github.com/losisin/helm-values-schema-json/v2/pkg"
+	"github.com/losisin/helm-values-schema-json/v3/pkg"
 )
 
 // This is set by goreleaser using ldflags

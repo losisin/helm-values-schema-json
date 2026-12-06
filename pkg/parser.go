@@ -10,7 +10,7 @@ import (
 	"sync"
 	"text/template"
 
-	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
+	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 )
 
 func mergeSchemas(dest, src *Schema) *Schema {

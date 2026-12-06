@@ -3,8 +3,8 @@ package pkg
 import (
 	"testing"
 
-	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
-	"github.com/losisin/helm-values-schema-json/v2/internal/testutil"
+	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
+	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
