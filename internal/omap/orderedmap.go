@@ -397,24 +397,62 @@ func (m Map[K, V]) MarshalYAML() (any, error) {
 }
 
 // UnmarshalYAML implements [yaml.Unmarshaler].
+//
+// The decoding (including merge keys, duplicate keys, and null values)
+// is delegated to go-yaml's regular Go map decoding, so the behavior is
+// the same as for a Go map. Merged keys are placed at the position of
+// the merge key (<<).
 func (m *Map[K, V]) UnmarshalYAML(data *yaml.Node) error {
 	if data.Kind != yaml.MappingNode {
 		return fmt.Errorf("cannot unmarshal YAML %s into Go %T", data.ShortTag(), m)
 	}
-	for i := 0; i+1 < len(data.Content); i += 2 {
-		keyNode := data.Content[i]
-		valueNode := data.Content[i+1]
-
-		var key K
-		if err := keyNode.Decode(&key); err != nil {
-			return fmt.Errorf("key: %w", err)
-		}
-		var value V
-		if err := valueNode.Decode(&value); err != nil {
-			return fmt.Errorf("value: %w", err)
-		}
-
-		m.Set(key, value)
+	// prefill with existing entries, as go-yaml doesn't overwrite
+	// existing entries with null for non-nullable value types
+	values := make(map[K]V, m.Len()+len(data.Content)/2)
+	for i, k := range m.keys {
+		values[k] = m.values[i]
+	}
+	if err := data.Decode(&values); err != nil {
+		return err
+	}
+	for _, k := range appendKeysToSet[K](nil, data) {
+		m.Set(k, values[k])
 	}
 	return nil
+}
+
+// appendKeysToSet appends the keys of a mapping node in the order they appear,
+// including keys from merge keys (<<) at the position of the merge key.
+// Keys may appear multiple times.
+//
+// Must only be called after the node has successfully been decoded into a map[K]V,
+// as decoding errors and invalid merge values are ignored.
+func appendKeysToSet[K any](keys []K, node *yaml.Node) []K {
+	switch node.Kind {
+	case yaml.AliasNode:
+		return appendKeysToSet(keys, node.Alias)
+	case yaml.SequenceNode:
+		// sequence of merge sources
+		for _, item := range node.Content {
+			keys = appendKeysToSet(keys, item)
+		}
+		return keys
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		keyNode := node.Content[i]
+		if isYAMLMergeKey(keyNode) {
+			keys = appendKeysToSet(keys, node.Content[i+1])
+			continue
+		}
+		var key K
+		_ = keyNode.Decode(&key) // can't error, as the node has already been decoded
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+// isYAMLMergeKey has the same logic as go-yaml's isMerge.
+func isYAMLMergeKey(node *yaml.Node) bool {
+	return node.Kind == yaml.ScalarNode && node.Value == "<<" &&
+		(node.Tag == "" || node.Tag == "!" || node.Tag == "!!merge" || node.Tag == "tag:yaml.org,2002:merge")
 }
