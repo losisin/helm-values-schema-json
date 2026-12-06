@@ -4,7 +4,10 @@
     "type": "object",
     "properties": {
         "own": {
-            "type": "string"
+            "type": [
+                "string",
+                "null"
+            ]
         },
         "global": {
             "description": "Global values shared between all subcharts",
@@ -21,10 +24,16 @@
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "$id": "root-ref-subschema.schema.json",
             "$comment": "Sample root schema referenced via --schema-root.ref. This file is meant to be manually created and not automatically generated. It deliberately does not set \"additionalProperties\", so the generator decides how to close it.",
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "fromRef": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             }
         }

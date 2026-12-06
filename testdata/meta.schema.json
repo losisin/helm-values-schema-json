@@ -5,33 +5,54 @@
         "fullnameOverride": {
             "title": "Full name override",
             "default": "baz",
-            "type": "string"
+            "type": [
+                "string",
+                "null"
+            ]
         },
         "image": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "repository": {
                     "default": "nginx",
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "tag": {
                     "readOnly": true,
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             }
         },
         "metrics": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "enabled": {
                     "default": true,
-                    "type": "boolean"
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
                 }
             }
         },
         "replicas": {
             "default": 2,
-            "type": "integer"
+            "type": [
+                "integer",
+                "null"
+            ]
         },
         "tolerations": {
             "default": [
@@ -42,13 +63,19 @@
                     "value": "bar"
                 }
             ],
-            "type": "array"
+            "type": [
+                "array",
+                "null"
+            ]
         },
         "nodeSelector": {
             "default": {
                 "cloud.google.com/gke-nodepool": "e2-standard-8-spot"
             },
-            "type": "object"
+            "type": [
+                "object",
+                "null"
+            ]
         }
     }
 }

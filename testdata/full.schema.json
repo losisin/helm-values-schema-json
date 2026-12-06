@@ -10,30 +10,48 @@
     ],
     "properties": {
         "image": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "required": [
                 "repository"
             ],
             "properties": {
                 "repository": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "tag": {
                     "readOnly": true,
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "pullPolicy": {
                     "deprecated": true,
                     "deprecationMessage": "Deprecated",
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             }
         },
         "nameOverride": {
-            "type": "string"
+            "type": [
+                "string",
+                "null"
+            ]
         },
         "service": {
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "enum": [
                 "ClusterIP",
                 "LoadBalancer",
@@ -52,7 +70,10 @@
             ]
         },
         "replicas": {
-            "type": "integer",
+            "type": [
+                "integer",
+                "null"
+            ],
             "maximum": 10,
             "minimum": 1,
             "multipleOf": 2
@@ -60,7 +81,10 @@
         "fullnameOverride": {
             "title": "My title",
             "description": "My description",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "pattern": "^[a-z]$"
         },
         "imagePullSecrets": {
@@ -69,76 +93,136 @@
                 "null"
             ],
             "items": {
-                "type": "object",
+                "type": [
+                    "object",
+                    "null"
+                ],
                 "properties": {
                     "key": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 }
             }
         },
         "tolerations": {
-            "type": "array",
+            "type": [
+                "array",
+                "null"
+            ],
             "maxItems": 10,
             "minItems": 1,
             "uniqueItems": true,
             "items": {
-                "type": "object",
+                "type": [
+                    "object",
+                    "null"
+                ],
                 "properties": {
                     "key": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "operator": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "value": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "effect": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 }
             }
         },
         "labels": {
             "markdownDescription": "Pod *labels*, such as `kubernetes.io/name`",
-            "type": "object"
+            "type": [
+                "object",
+                "null"
+            ]
         },
         "affinity": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "nodeAffinity": {
-                    "type": "object",
+                    "type": [
+                        "object",
+                        "null"
+                    ],
                     "maxProperties": 2,
                     "minProperties": 1,
                     "properties": {
                         "requiredDuringSchedulingIgnoredDuringExecution": {
-                            "type": "object",
+                            "type": [
+                                "object",
+                                "null"
+                            ],
                             "properties": {
                                 "nodeSelectorTerms": {
-                                    "type": "array",
+                                    "type": [
+                                        "array",
+                                        "null"
+                                    ],
                                     "items": {
-                                        "type": "object",
+                                        "type": [
+                                            "object",
+                                            "null"
+                                        ],
                                         "properties": {
                                             "matchExpressions": {
-                                                "type": "array",
+                                                "type": [
+                                                    "array",
+                                                    "null"
+                                                ],
                                                 "items": {
-                                                    "type": "object",
+                                                    "type": [
+                                                        "object",
+                                                        "null"
+                                                    ],
                                                     "properties": {
                                                         "key": {
                                                             "examples": [
                                                                 "topology.kubernetes.io/zone",
                                                                 "kubernetes.io/hostname"
                                                             ],
-                                                            "type": "string"
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
                                                         },
                                                         "operator": {
-                                                            "type": "string"
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
                                                         },
                                                         "values": {
-                                                            "type": "array",
+                                                            "type": [
+                                                                "array",
+                                                                "null"
+                                                            ],
                                                             "items": {
-                                                                "type": "string"
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
                                                             }
                                                         }
                                                     }
@@ -150,32 +234,62 @@
                             }
                         },
                         "preferredDuringSchedulingIgnoredDuringExecution": {
-                            "type": "array",
+                            "type": [
+                                "array",
+                                "null"
+                            ],
                             "items": {
-                                "type": "object",
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
                                 "properties": {
                                     "weight": {
-                                        "type": "integer"
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
                                     },
                                     "preference": {
                                         "$id": "https://example.com/schema.json",
-                                        "type": "object",
+                                        "type": [
+                                            "object",
+                                            "null"
+                                        ],
                                         "properties": {
                                             "matchExpressions": {
-                                                "type": "array",
+                                                "type": [
+                                                    "array",
+                                                    "null"
+                                                ],
                                                 "items": {
-                                                    "type": "object",
+                                                    "type": [
+                                                        "object",
+                                                        "null"
+                                                    ],
                                                     "properties": {
                                                         "key": {
-                                                            "type": "string"
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
                                                         },
                                                         "operator": {
-                                                            "type": "string"
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
                                                         },
                                                         "values": {
-                                                            "type": "array",
+                                                            "type": [
+                                                                "array",
+                                                                "null"
+                                                            ],
                                                             "items": {
-                                                                "type": "string"
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
                                                             }
                                                         }
                                                     }
@@ -184,7 +298,10 @@
                                         },
                                         "patternProperties": {
                                             "^[a-z]$": {
-                                                "type": "string"
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
                                             }
                                         }
                                     }
@@ -197,23 +314,44 @@
             }
         },
         "subchart": {
-            "$ref": "https://example.com/schema.json",
-            "type": "object",
+            "anyOf": [
+                {
+                    "type": "null"
+                },
+                {
+                    "$ref": "https://example.com/schema.json"
+                }
+            ],
             "properties": {
                 "enabled": {
-                    "type": "boolean"
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
                 },
                 "name": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "values": {
-                    "type": "object",
+                    "type": [
+                        "object",
+                        "null"
+                    ],
                     "properties": {
                         "foo": {
-                            "type": "string"
+                            "type": [
+                                "string",
+                                "null"
+                            ]
                         },
                         "bar": {
-                            "type": "string"
+                            "type": [
+                                "string",
+                                "null"
+                            ]
                         }
                     }
                 }
@@ -221,32 +359,54 @@
             "unevaluatedProperties": false
         },
         "ports": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "additionalProperties": {
-                "type": "object",
+                "type": [
+                    "object",
+                    "null"
+                ],
                 "properties": {
                     "enabled": {
-                        "type": "boolean"
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
                     },
                     "port": {
-                        "type": "integer"
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     },
                     "protocol": {
-                        "type": "string",
+                        "type": [
+                            "string",
+                            "null"
+                        ],
                         "enum": [
                             "tcp",
-                            "udp"
+                            "udp",
+                            null
                         ]
                     }
                 }
             }
         },
         "shorthand": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "replicaCount": {
                     "default": 3,
-                    "type": "integer"
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
                 },
                 "strategy": {
                     "default": "RollingUpdate",
@@ -254,15 +414,24 @@
                 },
                 "nodeSelector": {
                     "default": {},
-                    "type": "object"
+                    "type": [
+                        "object",
+                        "null"
+                    ]
                 },
                 "args": {
                     "default": [
                         "--verbose"
                     ],
-                    "type": "array",
+                    "type": [
+                        "array",
+                        "null"
+                    ],
                     "items": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "resources": {
@@ -271,13 +440,22 @@
                             "cpu": "100m"
                         }
                     },
-                    "type": "object",
+                    "type": [
+                        "object",
+                        "null"
+                    ],
                     "properties": {
                         "limits": {
-                            "type": "object",
+                            "type": [
+                                "object",
+                                "null"
+                            ],
                             "properties": {
                                 "cpu": {
-                                    "type": "string"
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
                                 }
                             }
                         }
@@ -287,7 +465,10 @@
                     "default": {
                         "app": "nginx"
                     },
-                    "type": "object"
+                    "type": [
+                        "object",
+                        "null"
+                    ]
                 }
             }
         }

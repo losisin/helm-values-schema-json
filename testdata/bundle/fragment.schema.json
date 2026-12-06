@@ -3,11 +3,20 @@
     "type": "object",
     "properties": {
         "image": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "pullPolicy": {
-                    "$ref": "simple-subschema.schema.json#/properties/pullPolicy",
-                    "type": "string"
+                    "anyOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "$ref": "simple-subschema.schema.json#/properties/pullPolicy"
+                        }
+                    ]
                 }
             }
         }
@@ -17,18 +26,28 @@
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "$id": "simple-subschema.schema.json",
             "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "repository": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "pullPolicy": {
                     "description": "This sets the pull policy for images.",
-                    "type": "string",
+                    "type": [
+                        "string",
+                        "null"
+                    ],
                     "enum": [
                         "IfNotPresent",
                         "Always",
-                        "Never"
+                        "Never",
+                        null
                     ]
                 },
                 "tag": {

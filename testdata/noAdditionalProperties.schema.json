@@ -3,28 +3,46 @@
     "type": "object",
     "properties": {
         "object": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "additionalProperties": false
         },
         "objectWithAdditionalPropertiesAllowed": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "additionalProperties": true
         },
         "objectOfObjects": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "patternProperties": {
                 "^.*$": {
-                    "type": "object",
+                    "type": [
+                        "object",
+                        "null"
+                    ],
                     "additionalProperties": false
                 }
             },
             "additionalProperties": false
         },
         "objectOfObjectsWithInnerAdditionalPropertiesAllowed": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "patternProperties": {
                 "^.*$": {
-                    "type": "object",
+                    "type": [
+                        "object",
+                        "null"
+                    ],
                     "additionalProperties": true
                 }
             },

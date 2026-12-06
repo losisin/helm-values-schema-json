@@ -4,19 +4,31 @@
     "properties": {
         "replicas": {
             "description": "Number of replicas",
-            "type": "integer"
+            "type": [
+                "integer",
+                "null"
+            ]
         },
         "nameOverride": {
             "description": "Description from schema",
-            "type": "string"
+            "type": [
+                "string",
+                "null"
+            ]
         },
         "caSecret": {
             "description": "Secret with the CA of a private identity provider; mounted and passed to the binary as `--ca-file`.",
-            "type": "string"
+            "type": [
+                "string",
+                "null"
+            ]
         },
         "service": {
             "description": "Kubernetes Service type",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "enum": [
                 "ClusterIP",
                 "LoadBalancer",
@@ -24,23 +36,36 @@
             ]
         },
         "image": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "repository": {
                     "description": "Docker image name",
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "tag": {
                     "description": "Docker image tag",
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "pullPolicy": {
                     "description": "Image pull policy",
-                    "type": "string",
+                    "type": [
+                        "string",
+                        "null"
+                    ],
                     "enum": [
                         "Always",
                         "IfNotPresent",
-                        "Never"
+                        "Never",
+                        null
                     ]
                 }
             }
@@ -53,11 +78,17 @@
             "properties": {
                 "app": {
                     "description": "App name",
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "kubernetes.io/hostname": {
                     "description": "Common label for Kubernetes Node hostname",
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             }
         }

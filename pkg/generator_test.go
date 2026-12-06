@@ -31,9 +31,10 @@ func TestGenerateJsonSchema(t *testing.T) {
 					"../testdata/full.yaml",
 					"../testdata/empty.yaml",
 				},
-				Output: "../testdata/output.json",
-				Draft:  2020,
-				Indent: 4,
+				Output:   "../testdata/output.json",
+				Draft:    2020,
+				Indent:   4,
+				Nullable: NullableAll,
 				SchemaRoot: SchemaRoot{
 					ID:                   "https://example.com/schema",
 					Ref:                  "schema/product.json",
@@ -50,6 +51,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Draft:                  2020,
 				Indent:                 4,
 				NoAdditionalProperties: true,
+				Nullable:               NullableAll,
 				Values: []string{
 					"../testdata/noAdditionalProperties.yaml",
 				},
@@ -65,6 +67,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Indent:           4,
 				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				K8sSchemaVersion: "v1.33.1",
+				Nullable:         NullableAll,
 				Values: []string{
 					"../testdata/k8sRef.yaml",
 				},
@@ -76,8 +79,9 @@ func TestGenerateJsonSchema(t *testing.T) {
 		{
 			name: "ref draft 7",
 			config: &Config{
-				Draft:  7,
-				Indent: 4,
+				Draft:    7,
+				Indent:   4,
+				Nullable: NullableAll,
 				Values: []string{
 					"../testdata/ref.yaml",
 				},
@@ -88,8 +92,9 @@ func TestGenerateJsonSchema(t *testing.T) {
 		{
 			name: "ref draft 2020",
 			config: &Config{
-				Draft:  2020,
-				Indent: 4,
+				Draft:    2020,
+				Indent:   4,
+				Nullable: NullableAll,
 				Values: []string{
 					"../testdata/ref.yaml",
 				},
@@ -108,6 +113,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Draft:                  2020,
 				Indent:                 4,
 				NoAdditionalProperties: true,
+				Nullable:               NullableAll,
 				Values: []string{
 					"../testdata/ref.yaml",
 				},
@@ -125,6 +131,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Draft:                  2020,
 				Indent:                 4,
 				NoAdditionalProperties: true,
+				Nullable:               NullableAll,
 				Values: []string{
 					"../testdata/ref.yaml",
 				},
@@ -143,6 +150,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Indent:     4,
 				Bundle:     true,
 				BundleRoot: "../",
+				Nullable:   NullableAll,
 				Values: []string{
 					"../testdata/bundle/simple.yaml",
 				},
@@ -153,9 +161,10 @@ func TestGenerateJsonSchema(t *testing.T) {
 		{
 			name: "bundle/simple-disabled",
 			config: &Config{
-				Draft:  2020,
-				Indent: 4,
-				Bundle: false,
+				Draft:    2020,
+				Indent:   4,
+				Bundle:   false,
+				Nullable: NullableAll,
 				Values: []string{
 					"../testdata/bundle/simple.yaml",
 				},
@@ -171,6 +180,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Bundle:          true,
 				BundleWithoutID: true,
 				BundleRoot:      "../",
+				Nullable:        NullableAll,
 				Values: []string{
 					"../testdata/bundle/simple.yaml",
 				},
@@ -185,6 +195,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Indent:     4,
 				Bundle:     true,
 				BundleRoot: "..",
+				Nullable:   NullableAll,
 				Values: []string{
 					"../testdata/bundle/nested.yaml",
 				},
@@ -200,6 +211,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Bundle:          true,
 				BundleWithoutID: true,
 				BundleRoot:      "..",
+				Nullable:        NullableAll,
 				Values: []string{
 					"../testdata/bundle/nested.yaml",
 				},
@@ -214,6 +226,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Indent:     4,
 				Bundle:     true,
 				BundleRoot: "..",
+				Nullable:   NullableAll,
 				Values: []string{
 					"../testdata/bundle/fragment.yaml",
 				},
@@ -229,6 +242,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Bundle:          true,
 				BundleWithoutID: true,
 				BundleRoot:      "..",
+				Nullable:        NullableAll,
 				Values: []string{
 					"../testdata/bundle/fragment.yaml",
 				},
@@ -243,6 +257,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Indent:     4,
 				Bundle:     true,
 				BundleRoot: "..",
+				Nullable:   NullableAll,
 				Values: []string{
 					"../testdata/bundle/namecollision.yaml",
 				},
@@ -257,6 +272,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Indent:     4,
 				Bundle:     true,
 				BundleRoot: "..",
+				Nullable:   NullableAll,
 				Values: []string{
 					"../testdata/bundle/yaml.yaml",
 				},
@@ -276,6 +292,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 					// Should be relative to CWD, which is this ./pkg dir
 					Ref: "../testdata/bundle/simple-subschema.schema.json",
 				},
+				Nullable: NullableAll,
 				Values: []string{
 					"../testdata/bundle/simple.yaml",
 				},
@@ -302,6 +319,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 					// Should be relative to CWD, which is this ./pkg dir
 					Ref: "../testdata/bundle/root-ref-subschema.schema.json",
 				},
+				Nullable: NullableAll,
 				Values: []string{
 					"../testdata/bundle/root-ref-noadditional.yaml",
 				},
@@ -321,6 +339,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 					// Should be relative to CWD, which is this ./pkg dir
 					Ref: "../testdata/bundle/simple-subschema.schema.json",
 				},
+				Nullable: NullableAll,
 				Values: []string{
 					"../testdata/bundle/simple.yaml",
 				},
@@ -335,6 +354,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Indent:     4,
 				Bundle:     true,
 				BundleRoot: filepath.Clean("/"),
+				Nullable:   NullableAll,
 				Values: []string{
 					"../testdata/bundle/simple.yaml",
 				},
@@ -355,6 +375,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 					// Should be relative to CWD, which is this ./pkg dir
 					Ref: "../testdata/bundle/simple-subschema.schema.json",
 				},
+				Nullable: NullableAll,
 				Values: []string{
 					"../testdata/bundle/multiple-values-1.yaml",
 					"../testdata/bundle/multiple-values-2.yaml",
@@ -376,6 +397,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 					// Should be relative to CWD, which is this ./pkg dir
 					Ref: "../testdata/bundle/simple-subschema.schema.json",
 				},
+				Nullable: NullableAll,
 				Values: []string{
 					"../testdata/bundle/multiple-values-1.yaml",
 					"../testdata/bundle/multiple-values-2.yaml",
@@ -393,6 +415,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Indent:     4,
 				Bundle:     true,
 				BundleRoot: "..",
+				Nullable:   NullableAll,
 				Values: []string{
 					"../testdata/bundle/ref-relative-to-id.yaml",
 				},
@@ -409,6 +432,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Bundle:          true,
 				BundleRoot:      "..",
 				BundleWithoutID: true, // <!>
+				Nullable:        NullableAll,
 				Values: []string{
 					"../testdata/bundle/ref-relative-to-id.yaml",
 				},
@@ -423,6 +447,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Draft:       2020,
 				Indent:      4,
 				UseHelmDocs: true,
+				Nullable:    NullableAll,
 				Values: []string{
 					"../testdata/helm-docs/values.yaml",
 				},

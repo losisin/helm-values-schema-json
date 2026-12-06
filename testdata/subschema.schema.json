@@ -3,28 +3,46 @@
     "type": "object",
     "properties": {
         "MY_SECRET": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "ref": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "version": {
                     "oneOf": [
                         {
-                            "type": "string"
+                            "type": [
+                                "string",
+                                "null"
+                            ]
                         },
                         {
-                            "type": "number"
+                            "type": [
+                                "number",
+                                "null"
+                            ]
                         }
                     ]
                 }
             }
         },
         "image": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "repository": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "tag": {
                     "not": {
@@ -34,7 +52,10 @@
                 "digest": {
                     "allOf": [
                         {
-                            "type": "string"
+                            "type": [
+                                "string",
+                                "null"
+                            ]
                         },
                         {
                             "minLength": 14
@@ -44,19 +65,31 @@
             }
         },
         "cluster": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "enabled": {
-                    "type": "boolean"
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
                 },
                 "nodes": {
                     "anyOf": [
                         {
-                            "type": "number",
+                            "type": [
+                                "number",
+                                "null"
+                            ],
                             "multipleOf": 3
                         },
                         {
-                            "type": "number",
+                            "type": [
+                                "number",
+                                "null"
+                            ],
                             "multipleOf": 5
                         }
                     ]

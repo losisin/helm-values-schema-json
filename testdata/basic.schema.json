@@ -3,35 +3,65 @@
     "type": "object",
     "properties": {
         "replicas": {
-            "type": "integer"
+            "type": [
+                "integer",
+                "null"
+            ]
         },
         "nameOverride": {
-            "type": "string"
+            "type": [
+                "string",
+                "null"
+            ]
         },
         "image": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "pullPolicy": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             }
         },
         "tolerations": {
-            "type": "array",
+            "type": [
+                "array",
+                "null"
+            ],
             "items": {
-                "type": "object",
+                "type": [
+                    "object",
+                    "null"
+                ],
                 "properties": {
                     "key": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "operator": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "value": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "effect": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 }
             }
@@ -40,19 +70,34 @@
             "type": "null"
         },
         "fullnameOverride": {
-            "type": "string"
+            "type": [
+                "string",
+                "null"
+            ]
         },
         "imagePullSecrets": {
-            "type": "array"
+            "type": [
+                "array",
+                "null"
+            ]
         },
         "resources": {
-            "type": "object"
+            "type": [
+                "object",
+                "null"
+            ]
         },
         "ingress": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "enabled": {
-                    "type": "boolean"
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
                 }
             }
         }

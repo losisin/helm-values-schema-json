@@ -3,11 +3,20 @@
     "type": "object",
     "properties": {
         "subchart": {
-            "$ref": "#/$defs/nested-subschema.schema.json",
-            "type": "object",
+            "anyOf": [
+                {
+                    "type": "null"
+                },
+                {
+                    "$ref": "#/$defs/nested-subschema.schema.json"
+                }
+            ],
             "properties": {
                 "replicas": {
-                    "type": "integer"
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
                 }
             }
         }
@@ -16,10 +25,20 @@
         "nested-subschema.schema.json": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "$comment": "This subschema references some other schemas",
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "image": {
-                    "$ref": "#/$defs/simple-subschema.schema.json"
+                    "anyOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "$ref": "#/$defs/simple-subschema.schema.json"
+                        }
+                    ]
                 }
             },
             "additionalProperties": false
@@ -27,18 +46,28 @@
         "simple-subschema.schema.json": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "repository": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "pullPolicy": {
                     "description": "This sets the pull policy for images.",
-                    "type": "string",
+                    "type": [
+                        "string",
+                        "null"
+                    ],
                     "enum": [
                         "IfNotPresent",
                         "Always",
-                        "Never"
+                        "Never",
+                        null
                     ]
                 },
                 "tag": {
