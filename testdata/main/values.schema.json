@@ -55,9 +55,7 @@
                 }
             }
         },
-        "empty": {
-            "type": "null"
-        },
+        "empty": {},
         "fullnameOverride": {
             "type": [
                 "string",

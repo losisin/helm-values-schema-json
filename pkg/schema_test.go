@@ -618,7 +618,7 @@ func TestParseNode(t *testing.T) {
 				Tag:   "!!null",
 				Value: "null",
 			},
-			expectedType: TypeNull,
+			expectedType: TypeUnset,
 		},
 		{
 			name:         "parse scalar string null node",
@@ -632,7 +632,7 @@ func TestParseNode(t *testing.T) {
 				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"},
 			),
 			expectedType:  TypeObject,
-			expectedProps: omap.Of(omap.E("key", &Schema{Type: TypeNull})),
+			expectedProps: omap.Of(omap.E("key", &Schema{Type: TypeUnset})),
 		},
 		{
 			name: "parse object node with skipProperties:true",

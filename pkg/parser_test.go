@@ -1191,6 +1191,12 @@ func TestApplyNullable(t *testing.T) {
 			want:    nullableTestProp(&Schema{Type: TypeString, Nullable: new(false)}),
 		},
 		{
+			name:    "explicit false adds all non-null",
+			setting: NullableAll,
+			schema:  nullableTestProp(&Schema{Type: TypeUnset, Nullable: new(false)}),
+			want:    nullableTestProp(&Schema{Type: TypeArray | TypeBoolean | TypeInteger | TypeNumber | TypeObject | TypeString, Nullable: new(false)}),
+		},
+		{
 			name:    "explicit true adds null",
 			setting: NullableNone,
 			schema:  nullableTestProp(&Schema{Type: TypeString, Nullable: new(true)}),
@@ -1206,6 +1212,16 @@ func TestApplyNullable(t *testing.T) {
 			want: &Schema{Properties: omap.Of(
 				omap.E("a", &Schema{Enum: []any{"a", nil}}),
 				omap.E("b", &Schema{Enum: []any{"a", nil}}),
+			)},
+		},
+		{
+			name:    "enum removes null",
+			setting: NullableNone,
+			schema: &Schema{Properties: omap.Of(
+				omap.E("b", &Schema{Type: TypeString, Enum: []any{"a", nil}, Nullable: new(false)}),
+			)},
+			want: &Schema{Properties: omap.Of(
+				omap.E("b", &Schema{Type: TypeString, Enum: []any{"a"}, Nullable: new(false)}),
 			)},
 		},
 		{
