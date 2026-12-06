@@ -1,96 +1,96 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "replicas": {
-            "description": "Number of replicas",
-            "type": [
-                "integer",
-                "null"
-            ]
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "replicas": {
+      "description": "Number of replicas",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "nameOverride": {
+      "description": "Description from schema",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "caSecret": {
+      "description": "Secret with the CA of a private identity provider; mounted and passed to the binary as `--ca-file`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "service": {
+      "description": "Kubernetes Service type",
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "ClusterIP",
+        "LoadBalancer",
+        null
+      ]
+    },
+    "image": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "repository": {
+          "description": "Docker image name",
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "nameOverride": {
-            "description": "Description from schema",
-            "type": [
-                "string",
-                "null"
-            ]
+        "tag": {
+          "description": "Docker image tag",
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "caSecret": {
-            "description": "Secret with the CA of a private identity provider; mounted and passed to the binary as `--ca-file`.",
-            "type": [
-                "string",
-                "null"
-            ]
-        },
-        "service": {
-            "description": "Kubernetes Service type",
-            "type": [
-                "string",
-                "null"
-            ],
-            "enum": [
-                "ClusterIP",
-                "LoadBalancer",
-                null
-            ]
-        },
-        "image": {
-            "type": [
-                "object",
-                "null"
-            ],
-            "properties": {
-                "repository": {
-                    "description": "Docker image name",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                },
-                "tag": {
-                    "description": "Docker image tag",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                },
-                "pullPolicy": {
-                    "description": "Image pull policy",
-                    "type": [
-                        "string",
-                        "null"
-                    ],
-                    "enum": [
-                        "Always",
-                        "IfNotPresent",
-                        "Never",
-                        null
-                    ]
-                }
-            }
-        },
-        "labels": {
-            "type": [
-                "object",
-                "null"
-            ],
-            "properties": {
-                "app": {
-                    "description": "App name",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                },
-                "kubernetes.io/hostname": {
-                    "description": "Common label for Kubernetes Node hostname",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                }
-            }
+        "pullPolicy": {
+          "description": "Image pull policy",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never",
+            null
+          ]
         }
+      }
+    },
+    "labels": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "app": {
+          "description": "App name",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kubernetes.io/hostname": {
+          "description": "Common label for Kubernetes Node hostname",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
     }
+  }
 }

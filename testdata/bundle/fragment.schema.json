@@ -1,54 +1,54 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "image": {
-            "type": [
-                "object",
-                "null"
-            ],
-            "properties": {
-                "pullPolicy": {
-                    "anyOf": [
-                        {
-                            "type": "null"
-                        },
-                        {
-                            "$ref": "simple-subschema.schema.json#/properties/pullPolicy"
-                        }
-                    ]
-                }
-            }
-        }
-    },
-    "$defs": {
-        "simple-subschema.schema.json": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "$id": "simple-subschema.schema.json",
-            "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
-            "type": "object",
-            "properties": {
-                "repository": {
-                    "type": "string"
-                },
-                "pullPolicy": {
-                    "description": "This sets the pull policy for images.",
-                    "type": "string",
-                    "enum": [
-                        "IfNotPresent",
-                        "Always",
-                        "Never"
-                    ]
-                },
-                "tag": {
-                    "description": "Overrides the image tag whose default is the chart appVersion.",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                }
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "image": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "pullPolicy": {
+          "anyOf": [
+            {
+              "type": "null"
             },
-            "additionalProperties": false
+            {
+              "$ref": "simple-subschema.schema.json#/properties/pullPolicy"
+            }
+          ]
         }
+      }
     }
+  },
+  "$defs": {
+    "simple-subschema.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "simple-subschema.schema.json",
+      "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "description": "This sets the pull policy for images.",
+          "type": "string",
+          "enum": [
+            "IfNotPresent",
+            "Always",
+            "Never"
+          ]
+        },
+        "tag": {
+          "description": "Overrides the image tag whose default is the chart appVersion.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }

@@ -1,84 +1,84 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "dir1": {
-            "anyOf": [
-                {
-                    "type": "null"
-                },
-                {
-                    "$ref": "dir1/namecollision-subschema.schema.json"
-                }
-            ]
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "dir1": {
+      "anyOf": [
+        {
+          "type": "null"
         },
-        "dir2": {
-            "anyOf": [
-                {
-                    "type": "null"
-                },
-                {
-                    "$ref": "dir2/namecollision-subschema.schema.json"
-                }
-            ]
+        {
+          "$ref": "dir1/namecollision-subschema.schema.json"
         }
+      ]
     },
-    "$defs": {
-        "namecollision-subschema.schema.json": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "$id": "dir1/namecollision-subschema.schema.json",
-            "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
-            "type": "object",
-            "properties": {
-                "repository": {
-                    "type": "string"
-                },
-                "pullPolicy": {
-                    "description": "This sets the pull policy for images.",
-                    "type": "string",
-                    "enum": [
-                        "IfNotPresent",
-                        "Always",
-                        "Never"
-                    ]
-                },
-                "tag": {
-                    "description": "Overrides the image tag whose default is the chart appVersion.",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                }
-            },
-            "additionalProperties": false
+    "dir2": {
+      "anyOf": [
+        {
+          "type": "null"
         },
-        "namecollision-subschema.schema.json_2": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "$id": "dir2/namecollision-subschema.schema.json",
-            "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
-            "type": "object",
-            "properties": {
-                "repository": {
-                    "type": "string"
-                },
-                "pullPolicy": {
-                    "description": "This sets the pull policy for images.",
-                    "type": "string",
-                    "enum": [
-                        "IfNotPresent",
-                        "Always",
-                        "Never"
-                    ]
-                },
-                "tag": {
-                    "description": "Overrides the image tag whose default is the chart appVersion.",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                }
-            },
-            "additionalProperties": false
+        {
+          "$ref": "dir2/namecollision-subschema.schema.json"
         }
+      ]
     }
+  },
+  "$defs": {
+    "namecollision-subschema.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "dir1/namecollision-subschema.schema.json",
+      "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "description": "This sets the pull policy for images.",
+          "type": "string",
+          "enum": [
+            "IfNotPresent",
+            "Always",
+            "Never"
+          ]
+        },
+        "tag": {
+          "description": "Overrides the image tag whose default is the chart appVersion.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "namecollision-subschema.schema.json_2": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "dir2/namecollision-subschema.schema.json",
+      "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "description": "This sets the pull policy for images.",
+          "type": "string",
+          "enum": [
+            "IfNotPresent",
+            "Always",
+            "Never"
+          ]
+        },
+        "tag": {
+          "description": "Overrides the image tag whose default is the chart appVersion.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }

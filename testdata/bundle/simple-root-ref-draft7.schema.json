@@ -1,84 +1,84 @@
 {
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "type": "object",
-    "allOf": [
-        {
-            "type": "object",
-            "properties": {
-                "image": {
-                    "anyOf": [
-                        {
-                            "type": "null"
-                        },
-                        {
-                            "$ref": "simple-subschema.schema.json"
-                        }
-                    ],
-                    "properties": {
-                        "repository": {
-                            "type": [
-                                "string",
-                                "null"
-                            ]
-                        },
-                        "pullPolicy": {
-                            "type": [
-                                "string",
-                                "null"
-                            ]
-                        },
-                        "tag": {
-                            "type": [
-                                "string",
-                                "null"
-                            ]
-                        }
-                    }
-                },
-                "imageToo": {
-                    "anyOf": [
-                        {
-                            "type": "null"
-                        },
-                        {
-                            "$ref": "#/allOf/0/properties/image"
-                        }
-                    ]
-                }
-            }
-        },
-        {
-            "$ref": "simple-subschema.schema.json"
-        }
-    ],
-    "$defs": {
-        "simple-subschema.schema.json": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "$id": "simple-subschema.schema.json",
-            "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
-            "type": "object",
-            "properties": {
-                "repository": {
-                    "type": "string"
-                },
-                "pullPolicy": {
-                    "description": "This sets the pull policy for images.",
-                    "type": "string",
-                    "enum": [
-                        "IfNotPresent",
-                        "Always",
-                        "Never"
-                    ]
-                },
-                "tag": {
-                    "description": "Overrides the image tag whose default is the chart appVersion.",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                }
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "allOf": [
+    {
+      "type": "object",
+      "properties": {
+        "image": {
+          "anyOf": [
+            {
+              "type": "null"
             },
-            "additionalProperties": false
+            {
+              "$ref": "simple-subschema.schema.json"
+            }
+          ],
+          "properties": {
+            "repository": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pullPolicy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tag": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "imageToo": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/allOf/0/properties/image"
+            }
+          ]
         }
+      }
+    },
+    {
+      "$ref": "simple-subschema.schema.json"
     }
+  ],
+  "$defs": {
+    "simple-subschema.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "simple-subschema.schema.json",
+      "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "description": "This sets the pull policy for images.",
+          "type": "string",
+          "enum": [
+            "IfNotPresent",
+            "Always",
+            "Never"
+          ]
+        },
+        "tag": {
+          "description": "Overrides the image tag whose default is the chart appVersion.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }

@@ -1,81 +1,81 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "fullnameOverride": {
-            "title": "Full name override",
-            "default": "baz",
-            "type": [
-                "string",
-                "null"
-            ]
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "fullnameOverride": {
+      "title": "Full name override",
+      "default": "baz",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "image": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "repository": {
+          "default": "nginx",
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "image": {
-            "type": [
-                "object",
-                "null"
-            ],
-            "properties": {
-                "repository": {
-                    "default": "nginx",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                },
-                "tag": {
-                    "readOnly": true,
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                }
-            }
-        },
-        "metrics": {
-            "type": [
-                "object",
-                "null"
-            ],
-            "properties": {
-                "enabled": {
-                    "default": true,
-                    "type": [
-                        "boolean",
-                        "null"
-                    ]
-                }
-            }
-        },
-        "replicas": {
-            "default": 2,
-            "type": [
-                "integer",
-                "null"
-            ]
-        },
-        "tolerations": {
-            "default": [
-                {
-                    "effect": "NoSchedule",
-                    "key": "foo",
-                    "operator": "Equal",
-                    "value": "bar"
-                }
-            ],
-            "type": [
-                "array",
-                "null"
-            ]
-        },
-        "nodeSelector": {
-            "default": {
-                "cloud.google.com/gke-nodepool": "e2-standard-8-spot"
-            },
-            "type": [
-                "object",
-                "null"
-            ]
+        "tag": {
+          "readOnly": true,
+          "type": [
+            "string",
+            "null"
+          ]
         }
+      }
+    },
+    "metrics": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "replicas": {
+      "default": 2,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "tolerations": {
+      "default": [
+        {
+          "effect": "NoSchedule",
+          "key": "foo",
+          "operator": "Equal",
+          "value": "bar"
+        }
+      ],
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "nodeSelector": {
+      "default": {
+        "cloud.google.com/gke-nodepool": "e2-standard-8-spot"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
     }
+  }
 }
