@@ -312,7 +312,12 @@ func applyNullablePropertyKey(schema *Schema, required bool, setting Nullable) {
 		return
 	}
 	if !nullable {
-		schema.Type.Delete(TypeNull)
+		if schema.Type == TypeUnset {
+			schema.Type = TypeAny.Without(TypeNull)
+		} else {
+			schema.Type.Delete(TypeNull)
+		}
+		schema.Enum = slices.DeleteFunc(schema.Enum, func(v any) bool { return v == nil })
 		return
 	}
 

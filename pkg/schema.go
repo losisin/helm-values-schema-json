@@ -411,7 +411,12 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 		}
 
 	case yaml.ScalarNode:
-		schema.Type = getScalarType(valNode.ShortTag())
+		typ := getScalarType(valNode.ShortTag())
+		// treat "foo: null" as "allow any value" instead of "only allow null"
+		// using "!=" instead of "![Type.IsNull]" to avoid filtering out potential multi-type
+		if typ != TypeNull {
+			schema.Type = typ
+		}
 	}
 
 	schemaComments, helmDocsComments := getComments(keyNode, valNode, useHelmDocs)
@@ -716,6 +721,8 @@ const (
 	TypeNumber
 	TypeObject
 	TypeString
+
+	TypeAny = TypeArray | TypeBoolean | TypeInteger | TypeNull | TypeNumber | TypeObject | TypeString
 )
 
 var ErrInvalidType = errors.New("invalid type, must be one of: array, boolean, integer, null, number, object, string")
@@ -762,7 +769,7 @@ func (t *Type) Add(typ Type) bool {
 	if t.Contains(typ) {
 		return false
 	}
-	*t |= typ
+	*t = t.With(typ)
 	return true
 }
 
@@ -770,9 +777,12 @@ func (t *Type) Delete(typ Type) bool {
 	if !t.Contains(typ) {
 		return false
 	}
-	*t &= ^typ
+	*t = t.Without(typ)
 	return true
 }
+
+func (t Type) With(typ Type) Type    { return t | typ }
+func (t Type) Without(typ Type) Type { return t & (^typ) }
 
 func (t Type) Len() int {
 	return bits.OnesCount8(uint8(t))

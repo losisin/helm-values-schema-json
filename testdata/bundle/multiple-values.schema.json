@@ -4,8 +4,7 @@
   "type": "object",
   "properties": {
     "image": {
-      "$ref": "simple-subschema.schema.json",
-      "type": "null"
+      "$ref": "simple-subschema.schema.json"
     },
     "resources": {
       "type": [
