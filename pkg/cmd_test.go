@@ -103,6 +103,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 		{
@@ -116,6 +117,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -130,6 +132,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -144,6 +147,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -158,6 +162,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -172,6 +177,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 				SchemaRoot: SchemaRoot{
 					ID:          "http://example.com/schema",
 					Ref:         "schema/product.json",
@@ -195,6 +201,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          "/foo/bar",
 				BundleWithoutID:     true,
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 		{
@@ -210,6 +217,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          "/foo/bar",
 				BundleWithoutID:     true,
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 		{
@@ -225,6 +233,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BundleWithoutID:     false,
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -240,6 +249,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				UseHelmDocs:         true,
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 		{
@@ -254,6 +264,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				UseHelmDocs:         false,
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 	}
@@ -320,6 +331,7 @@ bundleRoot: ./
 bundleWithoutID: true
 useHelmDocs: true
 markdownDescription: copy
+nullable: none
 schemaRoot:
   id: https://example.com/schema
   ref: schema/product.json
@@ -346,6 +358,7 @@ schemaRoot:
 				BundleWithoutID:     true,
 				UseHelmDocs:         true,
 				MarkdownDescription: MarkdownDescriptionCopy,
+				Nullable:            NullableNone,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				BaseDir:             ".",
 				SchemaRoot: SchemaRoot{
@@ -370,6 +383,7 @@ schemaRoot:
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
+				Nullable:            NullableAuto,
 			},
 		},
 	}
@@ -554,6 +568,7 @@ k8sSchemaURL: fileURL
 k8sSchemaVersion: fileVersion
 useHelmDocs: true
 markdownDescription: copy
+nullable: none
 schemaRoot:
   id: fileID
   ref: fileRef
@@ -572,6 +587,7 @@ schemaRoot:
 				"--k8s-schema-version=flagVersion",
 				"--use-helm-docs=false",
 				"--markdown-description=only",
+				"--nullable=all",
 				"--schema-root.id=flagID",
 				"--schema-root.ref=flagRef",
 				"--schema-root.title=flagTitle",
@@ -590,6 +606,7 @@ schemaRoot:
 				K8sSchemaVersion:       "flagVersion",
 				UseHelmDocs:            false,
 				MarkdownDescription:    MarkdownDescriptionOnly,
+				Nullable:               NullableAll,
 				SchemaRoot: SchemaRoot{
 					ID:                   "flagID",
 					Ref:                  "flagRef",
@@ -613,6 +630,7 @@ k8sSchemaURL: fileURL
 k8sSchemaVersion: fileVersion
 useHelmDocs: true
 markdownDescription: copy
+nullable: none
 schemaRoot:
   id: fileID
   ref: fileRef
@@ -634,6 +652,7 @@ schemaRoot:
 				NoDefaultGlobal:        true,
 				UseHelmDocs:            true,
 				MarkdownDescription:    MarkdownDescriptionCopy,
+				Nullable:               NullableNone,
 				SchemaRoot: SchemaRoot{
 					ID:                   "fileID",
 					Ref:                  "fileRef",
@@ -657,6 +676,7 @@ k8sSchemaURL: fileURL
 k8sSchemaVersion: fileVersion
 useHelmDocs: true
 markdownDescription: copy
+nullable: none
 schemaRoot:
   id: fileID
   ref: fileRef
@@ -680,6 +700,7 @@ schemaRoot:
 				NoDefaultGlobal:        true,
 				UseHelmDocs:            true,
 				MarkdownDescription:    MarkdownDescriptionCopy,
+				Nullable:               NullableNone,
 				SchemaRoot: SchemaRoot{
 					ID:                   "fileID",
 					Ref:                  "fileRef",
@@ -704,6 +725,7 @@ schemaRoot:
 				"--k8s-schema-version=flagVersion",
 				"--use-helm-docs=true",
 				"--markdown-description=only",
+				"--nullable=none",
 				"--schema-root.id=flagID",
 				"--schema-root.ref=flagRef",
 				"--schema-root.title=flagTitle",
@@ -721,6 +743,7 @@ schemaRoot:
 				K8sSchemaVersion:    "flagVersion",
 				UseHelmDocs:         true,
 				MarkdownDescription: MarkdownDescriptionOnly,
+				Nullable:            NullableNone,
 				SchemaRoot: SchemaRoot{
 					ID:                   "flagID",
 					Ref:                  "flagRef",
@@ -939,5 +962,22 @@ func TestMarkdownDescription(t *testing.T) {
 		b, err := MarkdownDescriptionDrop.MarshalText()
 		require.NoError(t, err)
 		require.Equal(t, "drop", string(b))
+	})
+}
+
+func TestNullableOption(t *testing.T) {
+	t.Run("set ok", func(t *testing.T) {
+		var val Nullable
+		require.NoError(t, val.Set(" ALL "))
+		require.Equal(t, NullableAll, val)
+	})
+	t.Run("set error", func(t *testing.T) {
+		var val Nullable
+		require.EqualError(t, val.Set("foo"), "must be one of: none, auto, all; but got \"foo\"")
+	})
+	t.Run("marshal", func(t *testing.T) {
+		b, err := NullableAll.MarshalText()
+		require.NoError(t, err)
+		require.Equal(t, "all", string(b))
 	})
 }

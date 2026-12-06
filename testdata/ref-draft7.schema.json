@@ -3,22 +3,28 @@
     "type": "object",
     "properties": {
         "resources": {
-            "allOf": [
+            "anyOf": [
                 {
-                    "type": "object",
-                    "properties": {
-                        "limits": {
-                            "type": "object"
-                        },
-                        "requests": {
-                            "type": "object"
-                        }
-                    }
+                    "type": "null"
                 },
                 {
                     "$ref": "foo.json"
                 }
-            ]
+            ],
+            "properties": {
+                "limits": {
+                    "type": [
+                        "object",
+                        "null"
+                    ]
+                },
+                "requests": {
+                    "type": [
+                        "object",
+                        "null"
+                    ]
+                }
+            }
         }
     }
 }

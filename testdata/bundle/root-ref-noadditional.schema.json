@@ -4,7 +4,10 @@
     "type": "object",
     "properties": {
         "own": {
-            "type": "string"
+            "type": [
+                "string",
+                "null"
+            ]
         },
         "global": {
             "description": "Global values shared between all subcharts",

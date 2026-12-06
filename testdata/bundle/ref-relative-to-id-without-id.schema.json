@@ -3,8 +3,14 @@
     "type": "object",
     "properties": {
         "foo": {
-            "$ref": "#/$defs/hello/items",
-            "type": "integer"
+            "anyOf": [
+                {
+                    "type": "null"
+                },
+                {
+                    "$ref": "#/$defs/hello/items"
+                }
+            ]
         }
     },
     "$defs": {

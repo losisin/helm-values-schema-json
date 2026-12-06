@@ -3,10 +3,16 @@
     "type": "object",
     "properties": {
         "MY_SECRET": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "ref": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "version": {
                     "oneOf": [
@@ -21,10 +27,16 @@
             }
         },
         "image": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "repository": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "tag": {
                     "not": {
@@ -32,22 +44,35 @@
                     }
                 },
                 "digest": {
-                    "allOf": [
+                    "anyOf": [
                         {
-                            "type": "string"
+                            "type": "null"
                         },
                         {
-                            "minLength": 14
+                            "allOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "minLength": 14
+                                }
+                            ]
                         }
                     ]
                 }
             }
         },
         "cluster": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "enabled": {
-                    "type": "boolean"
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
                 },
                 "nodes": {
                     "anyOf": [
@@ -58,6 +83,9 @@
                         {
                             "type": "number",
                             "multipleOf": 5
+                        },
+                        {
+                            "type": "null"
                         }
                     ]
                 }

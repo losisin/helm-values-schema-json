@@ -3,11 +3,20 @@
     "type": "object",
     "properties": {
         "image": {
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "pullPolicy": {
-                    "$ref": "simple-subschema.schema.json#/properties/pullPolicy",
-                    "type": "string"
+                    "anyOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "$ref": "simple-subschema.schema.json#/properties/pullPolicy"
+                        }
+                    ]
                 }
             }
         }

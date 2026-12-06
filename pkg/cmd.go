@@ -115,6 +115,11 @@ func NewCmd() *cobra.Command {
 		"- \"copy\" reuses 'description' as 'markdownDescription' when unset.\n"+
 		"- \"only\" same as \"copy\", but also remove 'description'.\n"+
 		"- \"drop\" remove all 'markdownDescription' from final schema.\n")
+	nullable := DefaultConfig.Nullable // don't want to update the default
+	cmd.Flags().Var(&nullable, "nullable", "Change nullable behavior. Explicit '# @schema nullable: true/false' is always kept intact.\n"+
+		"- \"none\" makes no changes, keeping explicit 'nullable' intact.\n"+
+		"- \"auto\" apply nullable to keys that Helm deletes when set to null.\n"+
+		"- \"all\" make all object properties nullable by default.\n")
 
 	// Nested SchemaRoot flags
 	cmd.Flags().String("schema-root.id", "", "JSON schema ID")
@@ -294,6 +299,7 @@ var DefaultConfig = Config{
 	Draft:               2020,
 	Indent:              4,
 	MarkdownDescription: MarkdownDescriptionKeep,
+	Nullable:            NullableAuto,
 
 	K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 }
@@ -317,6 +323,7 @@ type Config struct {
 
 	UseHelmDocs         bool                `yaml:"useHelmDocs" koanf:"use-helm-docs"`
 	MarkdownDescription MarkdownDescription `yaml:"markdownDescription" koanf:"markdown-description"`
+	Nullable            Nullable            `yaml:"nullable" koanf:"nullable"`
 
 	SchemaRoot SchemaRoot `yaml:"schemaRoot" koanf:"schema-root"`
 
@@ -441,5 +448,58 @@ func (m MarkdownDescription) MarshalText() (text []byte, err error) { return m.A
 
 // AppendText implements [encoding.TextAppender].
 func (m MarkdownDescription) AppendText(b []byte) ([]byte, error) {
+	return append(b, string(m)...), nil
+}
+
+// Nullable is an enum defining how to turn types nullable in the generated schemas.
+type Nullable string
+
+const (
+	// Don't change anything. Keep explicit '# @schema nullable: ...'
+	NullableNone Nullable = "none"
+	// Apply nullable by default on object properties that have a non-null value in the values files,
+	// as that is where Helm deletes keys set to null before validating.
+	NullableAuto Nullable = "auto"
+	// Apply nullable by default on all object properties, including in bundled schemas.
+	NullableAll Nullable = "all"
+)
+
+var (
+	_ pflag.Value              = new(Nullable(""))
+	_ encoding.TextUnmarshaler = new(Nullable(""))
+	_ encoding.TextMarshaler   = Nullable("")
+	_ encoding.TextAppender    = Nullable("")
+)
+
+// Set implements [pflag.Value].
+func (m *Nullable) Set(text string) error {
+	value := Nullable(strings.ToLower(strings.TrimSpace(text)))
+	switch value {
+	case NullableNone, NullableAuto, NullableAll:
+		*m = value
+		return nil
+	default:
+		return fmt.Errorf("must be one of: none, auto, all; but got %q", text)
+	}
+}
+
+// String implements [pflag.Value].
+//
+// Shown in help text as default value.
+func (m *Nullable) String() string { return string(*m) }
+
+// Type implements [pflag.Value].
+//
+// Shown in help text as flag type.
+func (m *Nullable) Type() string { return "enum" }
+
+// UnmarshalText implements [encoding.TextUnmarshaler].
+func (m *Nullable) UnmarshalText(text []byte) error { return m.Set(string(text)) }
+
+// MarshalText implements [encoding.TextMarshaler].
+func (m Nullable) MarshalText() (text []byte, err error) { return m.AppendText(nil) }
+
+// AppendText implements [encoding.TextAppender].
+func (m Nullable) AppendText(b []byte) ([]byte, error) {
 	return append(b, string(m)...), nil
 }

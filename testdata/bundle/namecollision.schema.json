@@ -3,12 +3,24 @@
     "type": "object",
     "properties": {
         "dir1": {
-            "$ref": "dir1/namecollision-subschema.schema.json",
-            "type": "object"
+            "anyOf": [
+                {
+                    "type": "null"
+                },
+                {
+                    "$ref": "dir1/namecollision-subschema.schema.json"
+                }
+            ]
         },
         "dir2": {
-            "$ref": "dir2/namecollision-subschema.schema.json",
-            "type": "object"
+            "anyOf": [
+                {
+                    "type": "null"
+                },
+                {
+                    "$ref": "dir2/namecollision-subschema.schema.json"
+                }
+            ]
         }
     },
     "$defs": {

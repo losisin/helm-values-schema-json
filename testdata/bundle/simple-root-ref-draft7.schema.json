@@ -6,30 +6,39 @@
             "type": "object",
             "properties": {
                 "image": {
-                    "allOf": [
+                    "anyOf": [
                         {
-                            "type": "object",
-                            "properties": {
-                                "repository": {
-                                    "type": "string"
-                                },
-                                "pullPolicy": {
-                                    "type": "string"
-                                },
-                                "tag": {
-                                    "type": "string"
-                                }
-                            }
+                            "type": "null"
                         },
                         {
                             "$ref": "simple-subschema.schema.json"
                         }
-                    ]
+                    ],
+                    "properties": {
+                        "repository": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "pullPolicy": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "tag": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
                 },
                 "imageToo": {
-                    "allOf": [
+                    "anyOf": [
                         {
-                            "type": "object"
+                            "type": "null"
                         },
                         {
                             "$ref": "#/allOf/0/properties/image"

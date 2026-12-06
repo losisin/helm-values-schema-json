@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"text/template"
@@ -106,6 +107,8 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.Definitions = mergeSchemasOrderedMap(dest.Definitions, src.Definitions)
 
 	dest.RequiredByParent = dest.RequiredByParent || src.RequiredByParent
+	dest.Nullable = cmp.Or(src.Nullable, dest.Nullable)
+	dest.HasNonNullValue = dest.HasNonNullValue || src.HasNonNullValue
 	return dest
 }
 
@@ -272,6 +275,129 @@ func setNoAdditionalProperties(schema *Schema, draft int) {
 	if schema.AdditionalProperties == nil {
 		schema.AdditionalProperties = SchemaFalse()
 	}
+}
+
+// applyNullable adds or removes "null" on all subschemas that represent Helm values keys,
+// based on the "--nullable" setting and any explicit "# @schema nullable" annotation.
+// Setting a key to null is how Helm deletes it, so only object keys are affected.
+// The given schema itself is skipped, as the Helm values root is always an object.
+func applyNullable(schema *Schema, setting Nullable) {
+	for path, subSchema := range schema.Subschemas {
+		switch path.keyword {
+		case "properties", "patternProperties", "additionalProperties", "unevaluatedProperties":
+			// These represent object keys, which Helm allows deleting by setting to null
+			applyNullable(subSchema, setting)
+			required := path.keyword == "properties" && slices.Contains(schema.Required, path.prop)
+			applyNullablePropertyKey(subSchema, required, setting)
+		case "allOf", "anyOf", "oneOf", "then", "else", "$defs", "definitions":
+			// Not keys themselves, but their properties are. Nullability of
+			// in-place applicators is handled by their parent, and of $defs
+			// by wrapping the "$ref" that points to them.
+			applyNullable(subSchema, setting)
+		case "items", "prefixItems", "additionalItems", "unevaluatedItems":
+			// Helm doesn't delete nulls in arrays, so only apply
+			// explicit "# @schema nullable" annotations in here
+			applyNullable(subSchema, NullableNone)
+			applyNullablePropertyKey(subSchema, false, NullableNone)
+		default:
+			// Skip keywords that don't represent values keys,
+			// or where null would change the meaning, such as "not" and "if".
+		}
+	}
+}
+
+func applyNullablePropertyKey(schema *Schema, required bool, setting Nullable) {
+	nullable, ok := resolveNullable(schema, required, setting)
+	if !ok {
+		return
+	}
+	if !nullable {
+		schema.Type.Delete(TypeNull)
+		return
+	}
+
+	if len(schema.Enum) > 0 && !slices.Contains(schema.Enum, nil) {
+		schema.Enum = append(schema.Enum, nil)
+	}
+	// Wrapping moves the "anyOf", so only one of these may apply
+	if needsNullableWrap(schema) {
+		wrapNullable(schema)
+	} else if len(schema.AnyOf) > 0 {
+		schema.AnyOf = append(schema.AnyOf, &Schema{Type: TypeNull})
+	}
+	// Unset type means "allow any", so adding "null" would restrict it
+	if schema.Type != TypeUnset {
+		schema.Type.Add(TypeNull)
+	}
+}
+
+// resolveNullable returns the explicit nullable annotation if set,
+// or else the default from the setting. The ok result is false when
+// nothing should be changed.
+func resolveNullable(schema *Schema, required bool, setting Nullable) (nullable, ok bool) {
+	switch {
+	case schema.Nullable != nil:
+		return *schema.Nullable, true
+	case setting != NullableAll && setting != NullableAuto,
+		// Helm only deletes keys set to null when they have a non-null default
+		setting == NullableAuto && !schema.HasNonNullValue,
+		// Helm deletes keys set to null before validating, so required would fail anyway
+		required,
+		// Null would never match the const anyway
+		schema.Const != nil:
+		return false, false
+	default:
+		return true, true
+	}
+}
+
+// needsNullableWrap reports whether the schema has keywords that may reject null,
+// which a sibling "type" cannot override.
+func needsNullableWrap(schema *Schema) bool {
+	return schema.Ref != "" ||
+		schema.DynamicRef != "" ||
+		schema.RecursiveRef != "" ||
+		len(schema.AllOf) > 0 ||
+		len(schema.OneOf) > 0 ||
+		schema.If != nil ||
+		schema.Then != nil ||
+		schema.Else != nil ||
+		schema.Const != nil
+}
+
+// wrapNullable moves the keywords that may reject null into
+// "anyOf: [{type: null}, {...}]".
+func wrapNullable(schema *Schema) {
+	inner := &Schema{AnyOf: schema.AnyOf}
+	// Copied, as [ensureCompliant] drops "type" from the outer schema because of the "anyOf".
+	// Skipped for references, as the referenced schema knows the type better than the
+	// one inferred from the value, e.g. "type: null" from an empty value.
+	if schema.Ref == "" && schema.DynamicRef == "" && schema.RecursiveRef == "" {
+		inner.Type = schema.Type
+		// Already allowed by the outer "anyOf", and would otherwise
+		// make the inner schema only allow null for empty values
+		inner.Type.Delete(TypeNull)
+	}
+	// Type-specific keywords (e.g. "properties", "minLength") ignore null, so they stay.
+	// "not" may reject null, but that's left to the user.
+	move(&inner.Ref, &schema.Ref)
+	move(&inner.RefReferrer, &schema.RefReferrer)
+	move(&inner.DynamicRef, &schema.DynamicRef)
+	move(&inner.DynamicRefReferrer, &schema.DynamicRefReferrer)
+	move(&inner.RecursiveRef, &schema.RecursiveRef)
+	move(&inner.AllOf, &schema.AllOf)
+	move(&inner.OneOf, &schema.OneOf)
+	move(&inner.If, &schema.If)
+	move(&inner.Then, &schema.Then)
+	move(&inner.Else, &schema.Else)
+	move(&inner.Const, &schema.Const)
+	schema.AnyOf = []*Schema{{Type: TypeNull}, inner}
+}
+
+func move[T any](dst, src *T) {
+	*dst = *src
+	var zero T
+	*src = zero
 }
 
 func applyMarkdownDescription(schema *Schema, setting MarkdownDescription) {

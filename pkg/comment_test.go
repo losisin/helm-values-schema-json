@@ -821,46 +821,16 @@ func TestProcessComment(t *testing.T) {
 			wantSchema: &Schema{Const: "bar"},
 		},
 		{
-			name:       "nullable on inferred scalar type",
+			name:       "nullable true",
 			schema:     &Schema{Type: TypeString},
 			comment:    "# @schema nullable",
-			wantSchema: &Schema{Type: TypeString | TypeNull},
+			wantSchema: &Schema{Type: TypeString, Nullable: new(true)},
 		},
 		{
-			name:       "nullable without a type",
-			schema:     &Schema{},
-			comment:    "# @schema nullable",
-			wantSchema: &Schema{Type: TypeNull},
-		},
-		{
-			name:       "nullable on an already-null type",
-			schema:     &Schema{Type: TypeNull},
-			comment:    "# @schema nullable",
-			wantSchema: &Schema{Type: TypeNull},
-		},
-		{
-			name:       "nullable combined with explicit type",
-			schema:     &Schema{},
-			comment:    "# @schema nullable; type: integer",
-			wantSchema: &Schema{Type: TypeInteger | TypeNull},
-		},
-		{
-			name:       "nullable appends to a type list",
-			schema:     &Schema{},
-			comment:    "# @schema type:[string, integer]; nullable",
-			wantSchema: &Schema{Type: TypeString | TypeInteger | TypeNull},
-		},
-		{
-			name:       "nullable is idempotent when null already present",
-			schema:     &Schema{},
-			comment:    "# @schema type:[string, null]; nullable",
-			wantSchema: &Schema{Type: TypeString | TypeNull},
-		},
-		{
-			name:       "nullable false leaves the type untouched",
+			name:       "nullable false",
 			schema:     &Schema{Type: TypeString},
 			comment:    "# @schema nullable: false",
-			wantSchema: &Schema{Type: TypeString},
+			wantSchema: &Schema{Type: TypeString, Nullable: new(false)},
 		},
 		{
 			name:       "Set const shorthand from string value",
@@ -908,27 +878,6 @@ func TestProcessComment(t *testing.T) {
 			err := processComment(tt.schema, []string{tt.comment}, tt.valNode)
 			require.NoError(t, err)
 			testutil.Equal(t, tt.wantSchema, tt.schema)
-		})
-	}
-}
-
-func TestAppendNullType(t *testing.T) {
-	tests := []struct {
-		name string
-		in   any
-		want any
-	}{
-		{name: "nil", in: nil, want: "null"},
-		{name: "scalar string", in: "string", want: []any{"string", "null"}},
-		{name: "already null", in: "null", want: "null"},
-		{name: "list without null", in: []any{"string", "integer"}, want: []any{"string", "integer", "null"}},
-		{name: "list with null", in: []any{"string", "null"}, want: []any{"string", "null"}},
-		{name: "unsupported type is returned as-is", in: 42, want: 42},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			testutil.Equal(t, tt.want, appendNullType(tt.in))
 		})
 	}
 }

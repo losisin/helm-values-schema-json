@@ -3,11 +3,20 @@
     "type": "object",
     "properties": {
         "subchart": {
-            "$ref": "nested-subschema.schema.json",
-            "type": "object",
+            "anyOf": [
+                {
+                    "type": "null"
+                },
+                {
+                    "$ref": "nested-subschema.schema.json"
+                }
+            ],
             "properties": {
                 "replicas": {
-                    "type": "integer"
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
                 }
             }
         }

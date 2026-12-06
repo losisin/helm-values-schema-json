@@ -3,17 +3,32 @@
     "type": "object",
     "properties": {
         "image": {
-            "$ref": "yaml-subschema.schema.yaml",
-            "type": "object",
+            "anyOf": [
+                {
+                    "type": "null"
+                },
+                {
+                    "$ref": "yaml-subschema.schema.yaml"
+                }
+            ],
             "properties": {
                 "repository": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "pullPolicy": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "tag": {
-                    "type": "string"
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             }
         }
