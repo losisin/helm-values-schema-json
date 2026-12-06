@@ -24,6 +24,26 @@ type HTTPCache interface {
 	SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error)
 }
 
+// NewDefaultHTTPCache returns an [HTTPMemoryCache] in front of an [HTTPFileCache].
+// Create it once and share it between charts to avoid reading the same
+// cached responses from disk multiple times.
+func NewDefaultHTTPCache(minCacheDuration time.Duration) *HTTPMemoryCache {
+	return NewHTTPMemoryCache(NewHTTPFileCache(minCacheDuration))
+}
+
+// NopHTTPCache returns a [DummyHTTPCache] that has nothing cached,
+// and creates cached responses from the response headers without storing them.
+func NopHTTPCache(now time.Time) DummyHTTPCache {
+	return DummyHTTPCache{
+		LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
+			return CachedResponse{}, os.ErrNotExist
+		},
+		SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+			return newCachedResponse(resp, jsonBody, writtenBy, verbatim, now, 0), nil
+		},
+	}
+}
+
 type DummyHTTPCache struct {
 	LoadCacheFunc func(req *http.Request) (CachedResponse, error)
 	SaveCacheFunc func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error)
@@ -39,47 +59,100 @@ func (d DummyHTTPCache) SaveCache(req *http.Request, resp *http.Response, jsonBo
 	return d.SaveCacheFunc(req, resp, jsonBody, writtenBy, verbatim)
 }
 
-func NewHTTPMemoryCache() *HTTPMemoryCache {
+// NewHTTPMemoryCache returns an [HTTPMemoryCache] in front of the next [HTTPCache].
+func NewHTTPMemoryCache(next HTTPCache) *HTTPMemoryCache {
 	return &HTTPMemoryCache{
-		Map: map[string]CachedResponse{},
-		Now: time.Now,
+		next: next,
+		m:    map[string]CachedResponse{},
 	}
 }
 
+// HTTPMemoryCache is an [HTTPCache] that keeps cached responses in memory,
+// in front of another [HTTPCache] such as [HTTPFileCache].
+//
+// It mirrors the underlying cache: loads that miss the memory are passed on
+// to the underlying cache, and saves are written to both.
+// Expired responses are kept as well, so their ETag can still be revalidated.
+//
+// It is safe for concurrent use, which allows sharing it between multiple
+// loaders, e.g when bundling multiple charts.
+// The returned [CachedResponse.JSON] is shared and must not be modified.
 type HTTPMemoryCache struct {
-	Map map[string]CachedResponse
-	Now func() time.Time
+	next HTTPCache
 
-	// MinCacheDuration mirrors [HTTPFileCache.MinCacheDuration].
-	MinCacheDuration time.Duration
+	// using lock+map instead of sync.Map, as sync.Map is untyped and forces heap allocations
+	mu sync.RWMutex
+	m  map[string]CachedResponse
 }
 
 var _ HTTPCache = &HTTPMemoryCache{}
 
 func (h *HTTPMemoryCache) LoadCache(req *http.Request) (CachedResponse, error) {
-	if cached, ok := h.Map[req.URL.String()]; ok {
+	key := req.URL.String()
+	if cached, ok := h.get(key); ok {
 		return cached, nil
 	}
-	return CachedResponse{}, os.ErrNotExist
+	cached, err := h.next.LoadCache(req)
+	if err != nil {
+		return CachedResponse{}, err
+	}
+	return h.loadOrStore(key, cached), nil
 }
 
 func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+	cached, err := h.next.SaveCache(req, resp, jsonBody, writtenBy, verbatim)
+	if err != nil {
+		return CachedResponse{}, err
+	}
+	if cached.MaxAge > 0 {
+		// Uncacheable responses are not saved by the underlying cache either,
+		// so any previously cached response is kept to mirror it.
+		h.store(req.URL.String(), cached)
+	}
+	return cached, nil
+}
+
+func (h *HTTPMemoryCache) get(key string) (CachedResponse, bool) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	cached, ok := h.m[key]
+	return cached, ok
+}
+
+// loadOrStore only stores the cached response if there is none already,
+// so a response that was loaded from the underlying cache doesn't overwrite
+// a newer response that was saved concurrently.
+func (h *HTTPMemoryCache) loadOrStore(key string, cached CachedResponse) CachedResponse {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if existing, ok := h.m[key]; ok {
+		return existing
+	}
+	h.m[key] = cached
+	return cached
+}
+
+func (h *HTTPMemoryCache) store(key string, cached CachedResponse) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.m[key] = cached
+}
+
+// newCachedResponse returns the [CachedResponse] to save for the response,
+// or an empty [CachedResponse] if the response doesn't want to be cached.
+func newCachedResponse(resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, now time.Time, minCacheDuration time.Duration) CachedResponse {
 	maxAge := getCacheControlMaxAge(resp.Header.Get("Cache-Control"))
 	if maxAge <= 0 {
-		// Response doesn't want to be cached.
-		return CachedResponse{}, nil
+		return CachedResponse{}
 	}
-	maxAge = applyMinCacheDuration(maxAge, h.MinCacheDuration)
-	cached := CachedResponse{
+	return CachedResponse{
 		JSON:      jsonBody,
 		Verbatim:  verbatim,
 		WrittenBy: writtenBy,
-		CachedAt:  h.Now(),
-		MaxAge:    maxAge,
+		CachedAt:  now.UTC(),
+		MaxAge:    applyMinCacheDuration(maxAge, minCacheDuration),
 		ETag:      resp.Header.Get("ETag"),
 	}
-	h.Map[req.URL.String()] = cached
-	return cached, nil
 }
 
 type HTTPFileCache struct {
@@ -93,7 +166,7 @@ type HTTPFileCache struct {
 	MinCacheDuration time.Duration
 }
 
-func NewHTTPCache(minCacheDuration time.Duration) *HTTPFileCache {
+func NewHTTPFileCache(minCacheDuration time.Duration) *HTTPFileCache {
 	return &HTTPFileCache{
 		cacheDirFunc: sync.OnceValue(func() string {
 			dir, err := os.UserCacheDir()
@@ -146,20 +219,10 @@ func openCacheFile(path string) (io.ReadCloser, io.Closer, error) {
 }
 
 func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
-	maxAge := getCacheControlMaxAge(resp.Header.Get("Cache-Control"))
-	if maxAge <= 0 {
+	cached := newCachedResponse(resp, jsonBody, writtenBy, verbatim, h.now(), h.MinCacheDuration)
+	if cached.MaxAge <= 0 {
 		// Response doesn't want to be cached.
 		return CachedResponse{}, nil
-	}
-
-	maxAge = applyMinCacheDuration(maxAge, h.MinCacheDuration)
-	cached := CachedResponse{
-		JSON:      jsonBody,
-		Verbatim:  verbatim,
-		WrittenBy: writtenBy,
-		CachedAt:  h.now().UTC(),
-		MaxAge:    maxAge,
-		ETag:      resp.Header.Get("ETag"),
 	}
 	path := filepath.Join(h.cacheDirFunc(), urlToCachePath(req.URL)+".cbor")
 
