@@ -92,18 +92,18 @@ func cutSchemaComment(line string) (string, bool) {
 	return trimmed, true
 }
 
-func getScalarType(shortTag string) string {
+func getScalarType(shortTag string) Type {
 	switch shortTag {
 	case "!!int":
-		return "integer"
+		return TypeInteger
 	case "!!float":
-		return "number"
+		return TypeNumber
 	case "!!bool":
-		return "boolean"
+		return TypeBoolean
 	case "!!null":
-		return "null"
+		return TypeNull
 	default:
-		return "string"
+		return TypeString
 	}
 }
 
@@ -231,11 +231,11 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 				return fmt.Errorf("required: %w", err)
 			}
 		case "type":
-			list := processList(value, true)
-			schema.Type = list
-			if len(list) == 1 {
-				schema.Type = list[0]
+			typ, err := processTypeList(value)
+			if err != nil {
+				return fmt.Errorf("type: %w", err)
 			}
+			schema.Type = typ
 		case "nullable":
 			if err := processBoolComment(&nullable, value); err != nil {
 				return fmt.Errorf("nullable: %w", err)
@@ -266,11 +266,11 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 			if schema.Items == nil {
 				schema.Items = &Schema{}
 			}
-			list := processList(value, true)
-			schema.Items.Type = list
-			if len(list) == 1 {
-				schema.Items.Type = list[0]
+			typ, err := processTypeList(value)
+			if err != nil {
+				return fmt.Errorf("item: %w", err)
 			}
+			schema.Items.Type = typ
 		case "itemProperties":
 			if schema.Items == nil {
 				schema.Items = &Schema{}
@@ -392,10 +392,23 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 	}
 
 	if nullable {
-		schema.Type = appendNullType(schema.Type)
+		schema.Type.Add(TypeNull)
 	}
 
 	return nil
+}
+
+func processTypeList(value string) (Type, error) {
+	list := processList(value, true)
+	var typ Type
+	for _, v := range list {
+		parsed, err := ParseType(v.(string)) // guaranteed to be string thanks to processList
+		if err != nil {
+			return 0, err
+		}
+		typ |= parsed
+	}
+	return typ, nil
 }
 
 // decodeValueNode reads the value from the YAML node instead of from the

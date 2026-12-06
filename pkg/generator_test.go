@@ -498,6 +498,7 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 			config: &Config{
 				Values: []string{"../testdata/basic.yaml"},
 				Draft:  5,
+				Indent: 2,
 			},
 			expectedErr: errors.New("invalid draft version"),
 		},
@@ -655,7 +656,7 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 				},
 				Output: "../testdata/fail-type_output.json",
 			},
-			expectedErr: errors.New("/properties/nameOverride/type: invalid type \"foobar\", must be one of: array, boolean, integer, null, number, object, string"),
+			expectedErr: errors.New("/nameOverride: parse @schema comments: type: invalid type, must be one of: array, boolean, integer, null, number, object, string"),
 		},
 		{
 			name: "invalid helm-docs comment",
@@ -1076,6 +1077,14 @@ func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
 	}
 }
 
+func TestApplyPostProcessing_ErrorRecursive(t *testing.T) {
+	schema := &Schema{}
+	schema.Items = schema
+
+	_, err := applyPostProcessing(t.Context(), &DefaultConfig, schema)
+	require.EqualError(t, err, "/items: circular reference detected in schema")
+}
+
 func TestReadInputFile_ReadFile(t *testing.T) {
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
@@ -1145,11 +1154,11 @@ func TestReadInputFile_StdinCwdError(t *testing.T) {
 }
 
 func TestWriteOutput_JSONError(t *testing.T) {
-	schema := &Schema{Type: func() {}}
+	schema := &Schema{Const: func() {}}
 
 	ctx := ContextWithLogger(t.Context(), t)
 	err := WriteOutput(ctx, schema, os.DevNull, "  ")
-	require.ErrorContains(t, err, "marshal from Go func() within \"/type\"")
+	require.ErrorContains(t, err, "marshal from Go func() within \"/const\"")
 }
 
 func TestWriteOutputFile_WriteToFile(t *testing.T) {

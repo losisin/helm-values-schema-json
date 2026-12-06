@@ -90,12 +90,6 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 		return nil, errors.New("values flag must not contain multiple stdin (\"-f -\")")
 	}
 
-	// Determine the schema URL based on the draft version
-	schemaURL, err := getSchemaURL(config.Draft)
-	if err != nil {
-		return nil, err
-	}
-
 	// Validate the indentation
 	if config.Indent <= 0 {
 		return nil, errors.New("indentation must be a positive number")
@@ -150,7 +144,7 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 
 		// Create a temporary Schema to merge from the nodes
 		tempSchema := &Schema{
-			Type:        "object",
+			Type:        TypeObject,
 			Properties:  properties,
 			Required:    required,
 			Title:       config.SchemaRoot.Title,
@@ -175,35 +169,44 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 		mergedSchema.Required = uniqueStringAppend(mergedSchema.Required, required)
 	}
 
+	return applyPostProcessing(ctx, config, mergedSchema)
+}
+
+func applyPostProcessing(ctx context.Context, config *Config, schema *Schema) (*Schema, error) {
 	if config.Bundle {
 		cacheMinDuration, err := ParseCacheMinDuration(config.BundleCacheMin)
 		if err != nil {
 			return nil, err
 		}
 		httpCache := NewDefaultHTTPCache(cacheMinDuration)
-		if err := Bundle(ctx, mergedSchema, config.Output, config.BundleRoot, config.BundleWithoutID, config.K8sSchemaURL, config.K8sSchemaVersion, httpCache); err != nil {
+		if err := Bundle(ctx, schema, config.Output, config.BundleRoot, config.BundleWithoutID, config.K8sSchemaURL, config.K8sSchemaVersion, httpCache); err != nil {
 			return nil, err
 		}
 	}
 
 	if config.SchemaRoot.AdditionalProperties != nil {
-		mergedSchema.AdditionalProperties = SchemaBool(*config.SchemaRoot.AdditionalProperties)
+		schema.AdditionalProperties = SchemaBool(*config.SchemaRoot.AdditionalProperties)
 	} else if config.NoAdditionalProperties {
 		// The root carries a $ref of its own when --schema-root.ref is used, so it needs
 		// the same applicator-aware treatment as every node below it.
-		setNoAdditionalProperties(mergedSchema, config.Draft)
+		setNoAdditionalProperties(schema, config.Draft)
 	}
 
 	// Ensure merged Schema is JSON Schema compliant
-	if err := ensureCompliant(mergedSchema, config.NoAdditionalProperties, config.NoDefaultGlobal, config.Draft); err != nil {
+	if err := ensureCompliant(schema, config.NoAdditionalProperties, config.NoDefaultGlobal, config.Draft); err != nil {
 		return nil, err
 	}
-	mergedSchema.Schema = schemaURL // Include the schema draft version
-	mergedSchema.Type = "object"
 
-	applyMarkdownDescription(mergedSchema, config.MarkdownDescription)
+	// Determine the schema URL based on the draft version
+	schemaURL, err := getSchemaURL(config.Draft)
+	if err != nil {
+		return nil, err
+	}
+	schema.Schema = schemaURL // Include the schema draft version
+	schema.Type = TypeObject
 
-	return mergedSchema, nil
+	applyMarkdownDescription(schema, config.MarkdownDescription)
+	return schema, nil
 }
 
 // readInputFile reads the values file, or stdin if the path is "-".
