@@ -118,7 +118,8 @@ func NewCmd() *cobra.Command {
 	nullable := DefaultConfig.Nullable // don't want to update the default
 	cmd.Flags().Var(&nullable, "nullable", "Change nullable behavior. Explicit '# @schema nullable: true/false' is always kept intact.\n"+
 		"- \"none\" makes no changes, keeping explicit 'nullable' intact.\n"+
-		"- \"all\" make all object properties nullable by default, except for required or const properties.\n")
+		"- \"auto\" apply nullable to keys that Helm deletes when set to null.\n"+
+		"- \"all\" make all object properties nullable by default.\n")
 
 	// Nested SchemaRoot flags
 	cmd.Flags().String("schema-root.id", "", "JSON schema ID")
@@ -298,7 +299,7 @@ var DefaultConfig = Config{
 	Draft:               2020,
 	Indent:              4,
 	MarkdownDescription: MarkdownDescriptionKeep,
-	Nullable:            NullableAll,
+	Nullable:            NullableAuto,
 
 	K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 }
@@ -456,6 +457,9 @@ type Nullable string
 const (
 	// Don't change anything. Keep explicit '# @schema nullable: ...'
 	NullableNone Nullable = "none"
+	// Apply nullable by default on object properties that have a non-null value in the values files,
+	// as that is where Helm deletes keys set to null before validating.
+	NullableAuto Nullable = "auto"
 	// Apply nullable by default on all object properties, including in bundled schemas.
 	NullableAll Nullable = "all"
 )
@@ -471,11 +475,11 @@ var (
 func (m *Nullable) Set(text string) error {
 	value := Nullable(strings.ToLower(strings.TrimSpace(text)))
 	switch value {
-	case NullableNone, NullableAll:
+	case NullableNone, NullableAuto, NullableAll:
 		*m = value
 		return nil
 	default:
-		return fmt.Errorf("must be one of: none, all; but got %q", text)
+		return fmt.Errorf("must be one of: none, auto, all; but got %q", text)
 	}
 }
 

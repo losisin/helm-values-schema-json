@@ -595,7 +595,7 @@ func TestParseNode(t *testing.T) {
 				yamlutil.String("value"),
 			),
 			expectedType:  TypeObject,
-			expectedProps: omap.Of(omap.E("key", &Schema{Type: TypeString})),
+			expectedProps: omap.Of(omap.E("key", &Schema{HasNonNullValue: true, Type: TypeString})),
 			expectedReq:   nil,
 		},
 		{
@@ -604,7 +604,7 @@ func TestParseNode(t *testing.T) {
 				yamlutil.String("value"),
 			),
 			expectedType:  TypeArray,
-			expectedItems: &Schema{Type: TypeString},
+			expectedItems: &Schema{HasNonNullValue: true, Type: TypeString},
 		},
 		{
 			name:         "parse scalar node",
@@ -626,6 +626,15 @@ func TestParseNode(t *testing.T) {
 			expectedType: TypeString,
 		},
 		{
+			name: "parse object node with null value",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"},
+			),
+			expectedType:  TypeObject,
+			expectedProps: omap.Of(omap.E("key", &Schema{Type: TypeNull})),
+		},
+		{
 			name: "parse object node with skipProperties:true",
 			valNode: yamlutil.Map(
 				yamlutil.String("key"),
@@ -635,7 +644,7 @@ func TestParseNode(t *testing.T) {
 				), yamlutil.WithLineComment("# @schema skipProperties:true")),
 			),
 			expectedType:  TypeObject,
-			expectedProps: omap.Of(omap.E("key", &Schema{Type: TypeObject, Properties: nil, SkipProperties: true})),
+			expectedProps: omap.Of(omap.E("key", &Schema{HasNonNullValue: true, Type: TypeObject, Properties: nil, SkipProperties: true})),
 			expectedReq:   nil,
 		},
 		{
@@ -658,12 +667,14 @@ func TestParseNode(t *testing.T) {
 			expectedType: TypeObject,
 			expectedProps: omap.Of(
 				omap.E("key", &Schema{
-					Type: TypeObject,
+					Type:            TypeObject,
+					HasNonNullValue: true,
 					AdditionalProperties: &Schema{
-						Type: TypeObject,
+						Type:            TypeObject,
+						HasNonNullValue: true,
 						Properties: omap.Of(
-							omap.E("foo", &Schema{Type: TypeBoolean}),
-							omap.E("bar", &Schema{Type: TypeInteger}),
+							omap.E("foo", &Schema{HasNonNullValue: true, Type: TypeBoolean}),
+							omap.E("bar", &Schema{HasNonNullValue: true, Type: TypeInteger}),
 						),
 					},
 					MergeProperties: true,
@@ -684,9 +695,10 @@ func TestParseNode(t *testing.T) {
 			),
 			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:       TypeObject,
-				Properties: omap.Of(omap.E("x", &Schema{Type: TypeInteger})),
-				Default:    map[string]any{"x": 1},
+				Type:            TypeObject,
+				HasNonNullValue: true,
+				Properties:      omap.Of(omap.E("x", &Schema{HasNonNullValue: true, Type: TypeInteger})),
+				Default:         map[string]any{"x": 1},
 			})),
 			expectedReq: nil,
 		},
@@ -701,9 +713,10 @@ func TestParseNode(t *testing.T) {
 			),
 			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:    TypeArray,
-				Items:   &Schema{Type: TypeString},
-				Default: []any{"a", "b"},
+				Type:            TypeArray,
+				HasNonNullValue: true,
+				Items:           &Schema{HasNonNullValue: true, Type: TypeString},
+				Default:         []any{"a", "b"},
 			})),
 			expectedReq: nil,
 		},
@@ -714,7 +727,7 @@ func TestParseNode(t *testing.T) {
 				yamlutil.String("foo", yamlutil.WithLineComment("# @schema const; default")),
 			),
 			expectedType:  TypeObject,
-			expectedProps: omap.Of(omap.E("key", &Schema{Type: TypeString, Const: "foo", Default: "foo"})),
+			expectedProps: omap.Of(omap.E("key", &Schema{HasNonNullValue: true, Type: TypeString, Const: "foo", Default: "foo"})),
 			expectedReq:   nil,
 		},
 		{
@@ -732,9 +745,10 @@ func TestParseNode(t *testing.T) {
 			),
 			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:       TypeObject,
-				Properties: omap.Of(omap.E("keep", &Schema{Type: TypeString})),
-				Default:    map[string]any{"keep": "ok"},
+				Type:            TypeObject,
+				HasNonNullValue: true,
+				Properties:      omap.Of(omap.E("keep", &Schema{HasNonNullValue: true, Type: TypeString})),
+				Default:         map[string]any{"keep": "ok"},
 			})),
 			expectedReq: nil,
 		},
@@ -752,10 +766,11 @@ func TestParseNode(t *testing.T) {
 			),
 			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:           TypeObject,
-				Properties:     nil,
-				SkipProperties: true,
-				Default:        map[string]any{"x": 1},
+				Type:            TypeObject,
+				HasNonNullValue: true,
+				Properties:      nil,
+				SkipProperties:  true,
+				Default:         map[string]any{"x": 1},
 			})),
 			expectedReq: nil,
 		},

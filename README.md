@@ -162,8 +162,9 @@ Flags:
       --no-default-global[=true|false]                   Disable automatic injection of 'global' property when schema root does not allow it
       --nullable enum                                    Change nullable behavior. Explicit '# @schema nullable: true/false' is always kept intact.
                                                          - "none" makes no changes, keeping explicit 'nullable' intact.
-                                                         - "all" make all object properties nullable by default, except for required or const properties.
-                                                          (default all)
+                                                         - "auto" apply nullable to keys that Helm deletes when set to null.
+                                                         - "all" make all object properties nullable by default.
+                                                          (default auto)
   -o, --output string                                    Output file path (default "values.schema.json")
   -r, --recursive[=true|false]                           Look for chart directories recursively inside the current or provided directories,
                                                          i.e directories that contain all of the '--recursive-markers' files.

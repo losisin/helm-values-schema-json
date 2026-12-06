@@ -108,6 +108,7 @@ func mergeSchemas(dest, src *Schema) *Schema {
 
 	dest.RequiredByParent = dest.RequiredByParent || src.RequiredByParent
 	dest.Nullable = cmp.Or(src.Nullable, dest.Nullable)
+	dest.HasNonNullValue = dest.HasNonNullValue || src.HasNonNullValue
 	return dest
 }
 
@@ -337,7 +338,9 @@ func resolveNullable(schema *Schema, required bool, setting Nullable) (nullable,
 	switch {
 	case schema.Nullable != nil:
 		return *schema.Nullable, true
-	case setting != NullableAll,
+	case setting != NullableAll && setting != NullableAuto,
+		// Helm only deletes keys set to null when they have a non-null default
+		setting == NullableAuto && !schema.HasNonNullValue,
 		// Helm deletes keys set to null before validating, so required would fail anyway
 		required,
 		// Null would never match the const anyway

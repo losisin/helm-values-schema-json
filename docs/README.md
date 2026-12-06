@@ -187,8 +187,9 @@ app: &app
 
 ### Nullable
 
-All properties are made `nullable` by default, to match Helm's coalescing
-feature: <https://github.com/helm/helm/blob/v4.3.2/pkg/chart/common/util/coalesce.go>
+By default, properties that have a non-null value in your values files are made `nullable`,
+to match Helm's coalescing feature: <https://github.com/helm/helm/blob/v4.3.2/pkg/chart/common/util/coalesce.go>
+When a key with a non-null default is set to `null`, Helm deletes it before validating the values.
 
 The `nullable` annotation is a shorthand that adds or removes `null` from the value's type.
 It is semantically identical to listing or omitting `null` in [Multiple types](#multiple-types):
@@ -236,10 +237,15 @@ replicaCount: 3 # @schema nullable: false
 You can control the default behavior with the `--nullable` flag or `nullable` config.
 The flag/config value must be one of:
 
-- `all`: add in `null` to all object properties, except where you specify `nullable: false` (default).
+- `auto`: add in `null` to object properties that have a non-null value in the values files,
+  except where you specify `nullable: false` (default).
+  Helm keeps `null` on other keys and validates it against the schema.
+  The rules may change in future versions to better follow Helm's behavior.
+- `all`: add in `null` to all object properties, except where you specify `nullable: false`.
+  This also includes properties without a value, such as inside bundled schemas.
 - `none`: only keep `null` in the type when set explicitly.
 
-As Helm only deletes object keys set to `null`, the `all` setting only applies to
+As Helm only deletes object keys set to `null`, the `auto` and `all` settings only apply to
 `properties`, `patternProperties`, `additionalProperties`, and `unevaluatedProperties`.
 It does not apply to:
 
@@ -249,8 +255,8 @@ It does not apply to:
 - schemas inside `not`, `if`, `contains`, `propertyNames`, `dependentSchemas`,
   or `contentSchema`, as `null` would change their meaning.
 - non-bundled referenced schemas, as they are not part of the generated schema
-  When using [bundling](#bundling), the properties inside the bundled schemas
-  are made nullable too, following the same rules.
+  When using [bundling](#bundling) with the `all` setting, the properties inside
+  the bundled schemas are made nullable too, following the same rules.
 
 In special cases, such as when using `$ref`, `allOf`, `if`/`then`/`else`, etc,
 then we wrap it in `anyOf: [{type: null}, {...}]` to preserve the nullability:

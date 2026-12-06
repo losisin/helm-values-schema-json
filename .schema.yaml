@@ -74,11 +74,12 @@ markdownDescription: keep # @schema enum: [keep, copy, only, drop]; default: kee
 # -- Change nullable behavior
 #
 # One of:
-#   "all": make all object properties nullable by default, except for required or const properties (default).
+#   "auto": apply nullable to keys that Helm deletes when set to null (default).
+#   "all": make all object properties nullable by default.
 #   "none": makes no changes, keeping explicit 'nullable' intact.
 #
 # Flag: --nullable
-nullable: none # @schema enum: [all, none]; default: all
+nullable: none # @schema enum: [auto, all, none]; default: auto
 
 # -- Default additionalProperties to false for all objects in the schema.
 # Objects that also get properties from an in-place applicator ("$ref", "allOf",

@@ -253,6 +253,12 @@ func TestMergeSchemas(t *testing.T) {
 			want: &Schema{Nullable: new(true)},
 		},
 		{
+			name: "HasNonNullValue",
+			dest: &Schema{HasNonNullValue: true},
+			src:  &Schema{HasNonNullValue: false},
+			want: &Schema{HasNonNullValue: true},
+		},
+		{
 			name: "merge enum no collisions",
 			dest: &Schema{Enum: []any{1, 2, 3}},
 			src:  &Schema{Enum: []any{4, 5, 6}},
@@ -1127,6 +1133,24 @@ func TestApplyNullable(t *testing.T) {
 			setting: "",
 			schema:  nullableTestProp(&Schema{Type: TypeString | TypeNull}),
 			want:    nullableTestProp(&Schema{Type: TypeString | TypeNull}),
+		},
+		{
+			name:    "auto adds null to properties with values",
+			setting: NullableAuto,
+			schema:  nullableTestProp(&Schema{Type: TypeString, HasNonNullValue: true}),
+			want:    nullableTestProp(&Schema{Type: TypeString | TypeNull, HasNonNullValue: true}),
+		},
+		{
+			name:    "auto skips properties without values",
+			setting: NullableAuto,
+			schema:  nullableTestProp(&Schema{Type: TypeString}),
+			want:    nullableTestProp(&Schema{Type: TypeString}),
+		},
+		{
+			name:    "auto keeps explicit nullable",
+			setting: NullableAuto,
+			schema:  nullableTestProp(&Schema{Type: TypeString, Nullable: new(true)}),
+			want:    nullableTestProp(&Schema{Type: TypeString | TypeNull, Nullable: new(true)}),
 		},
 		{
 			name:    "all skips root",

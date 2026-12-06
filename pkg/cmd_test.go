@@ -103,7 +103,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 		{
@@ -117,7 +117,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -132,7 +132,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -147,7 +147,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -162,7 +162,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -177,7 +177,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 				SchemaRoot: SchemaRoot{
 					ID:          "http://example.com/schema",
 					Ref:         "schema/product.json",
@@ -201,7 +201,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          "/foo/bar",
 				BundleWithoutID:     true,
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 		{
@@ -217,7 +217,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          "/foo/bar",
 				BundleWithoutID:     true,
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 		{
@@ -233,7 +233,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleRoot:          ".",
 				BundleWithoutID:     false,
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 
@@ -249,7 +249,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				UseHelmDocs:         true,
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 		{
@@ -264,7 +264,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				UseHelmDocs:         false,
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 	}
@@ -383,7 +383,7 @@ schemaRoot:
 				BundleRoot:          ".",
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
-				Nullable:            NullableAll,
+				Nullable:            NullableAuto,
 			},
 		},
 	}
@@ -973,7 +973,7 @@ func TestNullableOption(t *testing.T) {
 	})
 	t.Run("set error", func(t *testing.T) {
 		var val Nullable
-		require.EqualError(t, val.Set("foo"), "must be one of: none, all; but got \"foo\"")
+		require.EqualError(t, val.Set("foo"), "must be one of: none, auto, all; but got \"foo\"")
 	})
 	t.Run("marshal", func(t *testing.T) {
 		b, err := NullableAll.MarshalText()
