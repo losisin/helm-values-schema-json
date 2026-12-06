@@ -4,14 +4,8 @@
     "type": "object",
     "properties": {
         "image": {
-            "anyOf": [
-                {
-                    "type": "null"
-                },
-                {
-                    "$ref": "simple-subschema.schema.json"
-                }
-            ]
+            "$ref": "simple-subschema.schema.json",
+            "type": "null"
         },
         "resources": {
             "type": [
@@ -70,22 +64,15 @@
             "type": "object",
             "properties": {
                 "repository": {
-                    "type": [
-                        "string",
-                        "null"
-                    ]
+                    "type": "string"
                 },
                 "pullPolicy": {
                     "description": "This sets the pull policy for images.",
-                    "type": [
-                        "string",
-                        "null"
-                    ],
+                    "type": "string",
                     "enum": [
                         "IfNotPresent",
                         "Always",
-                        "Never",
-                        null
+                        "Never"
                     ]
                 },
                 "tag": {

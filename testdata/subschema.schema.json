@@ -15,19 +15,12 @@
                     ]
                 },
                 "version": {
-                    "anyOf": [
+                    "oneOf": [
                         {
-                            "type": "null"
+                            "type": "string"
                         },
                         {
-                            "oneOf": [
-                                {
-                                    "type": "string"
-                                },
-                                {
-                                    "type": "number"
-                                }
-                            ]
+                            "type": "number"
                         }
                     ]
                 }
