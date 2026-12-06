@@ -728,6 +728,37 @@ f: 4`)
 		}
 		testutil.Equal(t, want, omap)
 	})
+
+	t.Run("merge", func(t *testing.T) {
+		var omap Map[string, int]
+		b := []byte(`
+x: 0
+<<: [&s {a: 1, x: 1}, {a: 2, b: 2, <<: *s}]
+y: 3`)
+		require.NoError(t, yaml.Unmarshal(b, &omap))
+
+		// explicit keys and earlier merge sources take precedence,
+		// and merged keys are placed where the merge key is
+		want := Map[string, int]{
+			keys:   []string{"x", "a", "b", "y"},
+			values: []int{0, 1, 2, 3},
+		}
+		testutil.Equal(t, want, omap)
+	})
+
+	t.Run("null keeps existing value", func(t *testing.T) {
+		omap := Of(E("a", 5))
+		require.NoError(t, yaml.Unmarshal([]byte(`{a: null, b: null}`), omap))
+
+		want := Of(E("a", 5), E("b", 0))
+		testutil.Equal(t, want, omap)
+	})
+
+	t.Run("null overwrites nullable value", func(t *testing.T) {
+		omap := Of(E("a", []int{1}))
+		require.NoError(t, yaml.Unmarshal([]byte(`{a: null}`), omap))
+		require.Nil(t, omap.Get("a"))
+	})
 }
 
 func TestYAMLUnmarshal_Error(t *testing.T) {
@@ -738,8 +769,10 @@ func TestYAMLUnmarshal_Error(t *testing.T) {
 	}{
 		{name: "string", yaml: `hello`, wantErr: "cannot unmarshal YAML !!str"},
 		{name: "bool", yaml: `true`, wantErr: "cannot unmarshal YAML !!bool"},
-		{name: "bad key", yaml: `{foo: 1}`, wantErr: "key: yaml:"},
-		{name: "bad value", yaml: `{1: foo}`, wantErr: "value: yaml:"},
+		{name: "bad key", yaml: `{foo: 1}`, wantErr: "line 1: cannot unmarshal !!str `foo` into int"},
+		{name: "bad value", yaml: `{1: foo}`, wantErr: "line 1: cannot unmarshal !!str `foo` into int"},
+		{name: "duplicate key", yaml: "1: 1\n1: 2", wantErr: `line 2: mapping key "1" already defined at line 1`},
+		{name: "merge scalar", yaml: `{<<: 1}`, wantErr: "map merge requires map or sequence of maps"},
 	}
 
 	for _, test := range tests {

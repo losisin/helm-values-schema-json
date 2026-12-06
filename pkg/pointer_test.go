@@ -100,32 +100,32 @@ func TestParsePtr(t *testing.T) {
 		{
 			name: "single prop",
 			path: "/foo",
-			want: NewPtr("foo"),
+			want: Ptr{"foo"},
 		},
 		{
 			name: "multiple props",
 			path: "/foo/bar/12/lorem",
-			want: NewPtr("foo", "bar").Item(12).Prop("lorem"),
+			want: Ptr{"foo", "bar"}.Item(12).Prop("lorem"),
 		},
 		{
 			name: "special chars",
 			path: "/foo~1bar/moo~0doo",
-			want: NewPtr("foo/bar", "moo~doo"),
+			want: Ptr{"foo/bar", "moo~doo"},
 		},
 		{
 			name: "invalid syntax",
 			path: "/foo~bar",
-			want: NewPtr("foo~bar"),
+			want: Ptr{"foo~bar"},
 		},
 		{
 			name: "with pound prefix",
 			path: "#/foo",
-			want: NewPtr("foo"),
+			want: Ptr{"foo"},
 		},
 		{
 			name: "without slash prefix",
 			path: "foo/bar",
-			want: NewPtr("foo", "bar"),
+			want: Ptr{"foo", "bar"},
 		},
 	}
 
@@ -162,51 +162,51 @@ func TestPtr_HasPrefix(t *testing.T) {
 		{
 			name:      "empty ptr",
 			ptr:       nil,
-			prefix:    NewPtr("foo"),
+			prefix:    Ptr{"foo"},
 			want:      false,
 			wantAfter: nil,
 		},
 		{
 			name:      "longer prefix than ptr",
-			ptr:       NewPtr("foo"),
-			prefix:    NewPtr("foo", "bar"),
+			ptr:       Ptr{"foo"},
+			prefix:    Ptr{"foo", "bar"},
 			want:      false,
-			wantAfter: NewPtr("foo"),
+			wantAfter: Ptr{"foo"},
 		},
 		{
 			name:      "match",
-			ptr:       NewPtr("foo", "bar"),
-			prefix:    NewPtr("foo"),
+			ptr:       Ptr{"foo", "bar"},
+			prefix:    Ptr{"foo"},
 			want:      true,
-			wantAfter: NewPtr("bar"),
+			wantAfter: Ptr{"bar"},
 		},
 		{
 			name:      "match plain",
-			ptr:       NewPtr("foo", "bar"),
-			prefix:    NewPtr("foo"),
+			ptr:       Ptr{"foo", "bar"},
+			prefix:    Ptr{"foo"},
 			want:      true,
-			wantAfter: NewPtr("bar"),
+			wantAfter: Ptr{"bar"},
 		},
 		{
 			name:      "match with special chars",
-			ptr:       NewPtr("foo/bar"),
-			prefix:    NewPtr("foo/bar"),
+			ptr:       Ptr{"foo/bar"},
+			prefix:    Ptr{"foo/bar"},
 			want:      true,
 			wantAfter: nil,
 		},
 		{
 			name:      "no match because of special chars in ptr",
-			ptr:       NewPtr("foo/bar"),
-			prefix:    NewPtr("foo"),
+			ptr:       Ptr{"foo/bar"},
+			prefix:    Ptr{"foo"},
 			want:      false,
-			wantAfter: NewPtr("foo/bar"),
+			wantAfter: Ptr{"foo/bar"},
 		},
 		{
 			name:      "no match because of special chars in prefix",
-			ptr:       NewPtr("foo", "bar"),
-			prefix:    NewPtr("foo/bar"),
+			ptr:       Ptr{"foo", "bar"},
+			prefix:    Ptr{"foo/bar"},
 			want:      false,
-			wantAfter: NewPtr("foo", "bar"),
+			wantAfter: Ptr{"foo", "bar"},
 		},
 	}
 
@@ -241,19 +241,19 @@ func TestPtr_Equals(t *testing.T) {
 		},
 		{
 			name:  "empty both",
-			ptr:   NewPtr(),
-			other: NewPtr(),
+			ptr:   Ptr{},
+			other: Ptr{},
 			want:  true,
 		},
 		{
 			name:  "nil lhs",
 			ptr:   nil,
-			other: NewPtr(),
+			other: Ptr{},
 			want:  true,
 		},
 		{
 			name:  "nil rhs",
-			ptr:   NewPtr(),
+			ptr:   Ptr{},
 			other: nil,
 			want:  true,
 		},
@@ -271,20 +271,20 @@ func TestPtr_Equals(t *testing.T) {
 		},
 		{
 			name:  "longer other than ptr",
-			ptr:   NewPtr("foo"),
-			other: NewPtr("foo", "bar"),
+			ptr:   Ptr{"foo"},
+			other: Ptr{"foo", "bar"},
 			want:  false,
 		},
 		{
 			name:  "match with special chars",
-			ptr:   NewPtr("foo/bar"),
-			other: NewPtr("foo/bar"),
+			ptr:   Ptr{"foo/bar"},
+			other: Ptr{"foo/bar"},
 			want:  true,
 		},
 		{
 			name:  "no match because of special chars in ptr",
-			ptr:   NewPtr("foo/bar"),
-			other: NewPtr("foo", "bar"),
+			ptr:   Ptr{"foo/bar"},
+			other: Ptr{"foo", "bar"},
 			want:  false,
 		},
 	}
@@ -330,11 +330,11 @@ func TestPtr_Resolve(t *testing.T) {
 					omap.E("foo.json", &Schema{ID: "foo.json"}),
 				),
 			},
-			ptr: NewPtr("$defs", "foo.json"),
+			ptr: Ptr{"$defs", "foo.json"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("$defs", "foo.json"), schema.Defs.Get("foo.json")},
+					{Ptr{}, schema},
+					{Ptr{"$defs", "foo.json"}, schema.Defs.Get("foo.json")},
 				}
 			},
 		},
@@ -345,11 +345,11 @@ func TestPtr_Resolve(t *testing.T) {
 					omap.E("foo.json", &Schema{ID: "foo.json"}),
 				),
 			},
-			ptr: NewPtr("definitions", "foo.json"),
+			ptr: Ptr{"definitions", "foo.json"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("definitions", "foo.json"), schema.Definitions.Get("foo.json")},
+					{Ptr{}, schema},
+					{Ptr{"definitions", "foo.json"}, schema.Definitions.Get("foo.json")},
 				}
 			},
 		},
@@ -358,11 +358,11 @@ func TestPtr_Resolve(t *testing.T) {
 			schema: &Schema{PatternProperties: omap.Of(
 				omap.E("foo", &Schema{ID: "foo"}),
 			)},
-			ptr: NewPtr("patternProperties", "foo"),
+			ptr: Ptr{"patternProperties", "foo"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("patternProperties", "foo"), schema.PatternProperties.Get("foo")},
+					{Ptr{}, schema},
+					{Ptr{"patternProperties", "foo"}, schema.PatternProperties.Get("foo")},
 				}
 			},
 		},
@@ -371,11 +371,24 @@ func TestPtr_Resolve(t *testing.T) {
 			schema: &Schema{Properties: omap.Of(
 				omap.E("foo", &Schema{ID: "foo"}),
 			)},
-			ptr: NewPtr("properties", "foo"),
+			ptr: Ptr{"properties", "foo"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("properties", "foo"), schema.Properties.Get("foo")},
+					{Ptr{}, schema},
+					{Ptr{"properties", "foo"}, schema.Properties.Get("foo")},
+				}
+			},
+		},
+		{
+			name: "find in properties with special chars",
+			schema: &Schema{Properties: omap.Of(
+				omap.E("app.kubernetes.io/name", &Schema{ID: "foo"}),
+			)},
+			ptr: ParsePtr("/properties/app.kubernetes.io~1name"),
+			want: func(schema *Schema) []ResolvedSchema {
+				return []ResolvedSchema{
+					{Ptr{}, schema},
+					{Ptr{"properties", "app.kubernetes.io/name"}, schema.Properties.Get("app.kubernetes.io/name")},
 				}
 			},
 		},
@@ -383,33 +396,33 @@ func TestPtr_Resolve(t *testing.T) {
 		{
 			name:   "find in allOf",
 			schema: &Schema{AllOf: []*Schema{{ID: "foo"}}},
-			ptr:    NewPtr("allOf", "0"),
+			ptr:    Ptr{"allOf", "0"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("allOf", "0"), schema.AllOf[0]},
+					{Ptr{}, schema},
+					{Ptr{"allOf", "0"}, schema.AllOf[0]},
 				}
 			},
 		},
 		{
 			name:   "find in anyOf",
 			schema: &Schema{AnyOf: []*Schema{{ID: "foo"}}},
-			ptr:    NewPtr("anyOf", "0"),
+			ptr:    Ptr{"anyOf", "0"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("anyOf", "0"), schema.AnyOf[0]},
+					{Ptr{}, schema},
+					{Ptr{"anyOf", "0"}, schema.AnyOf[0]},
 				}
 			},
 		},
 		{
 			name:   "find in oneOf",
 			schema: &Schema{OneOf: []*Schema{{ID: "foo"}}},
-			ptr:    NewPtr("oneOf", "0"),
+			ptr:    Ptr{"oneOf", "0"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("oneOf", "0"), schema.OneOf[0]},
+					{Ptr{}, schema},
+					{Ptr{"oneOf", "0"}, schema.OneOf[0]},
 				}
 			},
 		},
@@ -426,12 +439,12 @@ func TestPtr_Resolve(t *testing.T) {
 					}),
 				),
 			},
-			ptr: NewPtr("$defs", "foo.json", "definitions", "bar.json"),
+			ptr: Ptr{"$defs", "foo.json", "definitions", "bar.json"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("$defs", "foo.json"), schema.Defs.Get("foo.json")},
-					{NewPtr("$defs", "foo.json", "definitions", "bar.json"), schema.Defs.Get("foo.json").Definitions.Get("bar.json")},
+					{Ptr{}, schema},
+					{Ptr{"$defs", "foo.json"}, schema.Defs.Get("foo.json")},
+					{Ptr{"$defs", "foo.json", "definitions", "bar.json"}, schema.Defs.Get("foo.json").Definitions.Get("bar.json")},
 				}
 			},
 		},
@@ -439,33 +452,33 @@ func TestPtr_Resolve(t *testing.T) {
 		{
 			name:   "find additionalItems",
 			schema: &Schema{AdditionalItems: &Schema{ID: "additionalItems"}},
-			ptr:    NewPtr("additionalItems"),
+			ptr:    Ptr{"additionalItems"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("additionalItems"), schema.AdditionalItems},
+					{Ptr{}, schema},
+					{Ptr{"additionalItems"}, schema.AdditionalItems},
 				}
 			},
 		},
 		{
 			name:   "find additionalProperties",
 			schema: &Schema{AdditionalProperties: &Schema{ID: "additionalProperties"}},
-			ptr:    NewPtr("additionalProperties"),
+			ptr:    Ptr{"additionalProperties"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("additionalProperties"), schema.AdditionalProperties},
+					{Ptr{}, schema},
+					{Ptr{"additionalProperties"}, schema.AdditionalProperties},
 				}
 			},
 		},
 		{
 			name:   "find items",
 			schema: &Schema{Items: &Schema{ID: "items"}},
-			ptr:    NewPtr("items"),
+			ptr:    Ptr{"items"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("items"), schema.Items},
+					{Ptr{}, schema},
+					{Ptr{"items"}, schema.Items},
 				}
 			},
 		},
@@ -476,23 +489,23 @@ func TestPtr_Resolve(t *testing.T) {
 					omap.E("foo", &Schema{Items: &Schema{ID: "items"}}),
 				),
 			},
-			ptr: NewPtr("$defs", "foo", "items"),
+			ptr: Ptr{"$defs", "foo", "items"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("$defs", "foo"), schema.Defs.Get("foo")},
-					{NewPtr("$defs", "foo", "items"), schema.Defs.Get("foo").Items},
+					{Ptr{}, schema},
+					{Ptr{"$defs", "foo"}, schema.Defs.Get("foo")},
+					{Ptr{"$defs", "foo", "items"}, schema.Defs.Get("foo").Items},
 				}
 			},
 		},
 		{
 			name:   "find not",
 			schema: &Schema{Not: &Schema{ID: "not"}},
-			ptr:    NewPtr("not"),
+			ptr:    Ptr{"not"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("not"), schema.Not},
+					{Ptr{}, schema},
+					{Ptr{"not"}, schema.Not},
 				}
 			},
 		},
@@ -502,9 +515,9 @@ func TestPtr_Resolve(t *testing.T) {
 			schema: &Schema{
 				Defs: omap.Of(omap.E("foo.json", &Schema{ID: "foo.json"})),
 			},
-			ptr: NewPtr("foobar", "moodoo"),
+			ptr: Ptr{"foobar", "moodoo"},
 			want: func(schema *Schema) []ResolvedSchema {
-				return []ResolvedSchema{{NewPtr(), schema}}
+				return []ResolvedSchema{{Ptr{}, schema}}
 			},
 		},
 		{
@@ -512,9 +525,9 @@ func TestPtr_Resolve(t *testing.T) {
 			schema: &Schema{
 				Defs: omap.Of(omap.E("foo.json", &Schema{ID: "foo.json"})),
 			},
-			ptr: NewPtr("foobar", "0"),
+			ptr: Ptr{"foobar", "0"},
 			want: func(schema *Schema) []ResolvedSchema {
-				return []ResolvedSchema{{NewPtr(), schema}}
+				return []ResolvedSchema{{Ptr{}, schema}}
 			},
 		},
 		{
@@ -529,18 +542,18 @@ func TestPtr_Resolve(t *testing.T) {
 					}),
 				),
 			},
-			ptr: NewPtr("$defs", "foo.json", "definitions", "moo.json"),
+			ptr: Ptr{"$defs", "foo.json", "definitions", "moo.json"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return []ResolvedSchema{
-					{NewPtr(), schema},
-					{NewPtr("$defs", "foo.json"), schema.Defs.Get("foo.json")},
+					{Ptr{}, schema},
+					{Ptr{"$defs", "foo.json"}, schema.Defs.Get("foo.json")},
 				}
 			},
 		},
 		{
 			name:   "nil schema",
 			schema: nil,
-			ptr:    NewPtr("foo"),
+			ptr:    Ptr{"foo"},
 			want: func(schema *Schema) []ResolvedSchema {
 				return nil
 			},
