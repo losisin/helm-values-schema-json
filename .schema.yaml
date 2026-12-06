@@ -74,7 +74,7 @@ markdownDescription: keep # @schema enum: [keep, copy, only, drop]; default: kee
 # -- Change nullable behavior
 #
 # One of:
-#   "all": make all types nullable by default in generated schema, including in bundled schemas (default).
+#   "all": make all object properties nullable by default, except for required or const properties (default).
 #   "none": makes no changes, keeping explicit 'nullable' intact.
 #
 # Flag: --nullable

@@ -103,7 +103,7 @@
             ]
         },
         "nullable": {
-            "description": "Change nullable behavior  One of: \"all\": make all types nullable by default in generated schema, including in bundled schemas (default). \"none\": makes no changes, keeping explicit 'nullable' intact.  Flag: --nullable",
+            "description": "Change nullable behavior  One of: \"all\": make all object properties nullable by default, except for required or const properties (default). \"none\": makes no changes, keeping explicit 'nullable' intact.  Flag: --nullable",
             "default": "all",
             "type": "string",
             "enum": [

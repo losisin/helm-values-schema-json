@@ -118,7 +118,7 @@ func NewCmd() *cobra.Command {
 	nullable := DefaultConfig.Nullable // don't want to update the default
 	cmd.Flags().Var(&nullable, "nullable", "Change nullable behavior. Explicit '# @schema nullable: true/false' is always kept intact.\n"+
 		"- \"none\" makes no changes, keeping explicit 'nullable' intact.\n"+
-		"- \"all\" make all types nullable by default in generated schema, including in bundled schemas.\n")
+		"- \"all\" make all object properties nullable by default, except for required or const properties.\n")
 
 	// Nested SchemaRoot flags
 	cmd.Flags().String("schema-root.id", "", "JSON schema ID")

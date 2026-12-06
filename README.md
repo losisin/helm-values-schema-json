@@ -160,6 +160,10 @@ Flags:
                                                           (default keep)
       --no-additional-properties[=true|false]            Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf
       --no-default-global[=true|false]                   Disable automatic injection of 'global' property when schema root does not allow it
+      --nullable enum                                    Change nullable behavior. Explicit '# @schema nullable: true/false' is always kept intact.
+                                                         - "none" makes no changes, keeping explicit 'nullable' intact.
+                                                         - "all" make all object properties nullable by default, except for required or const properties.
+                                                          (default all)
   -o, --output string                                    Output file path (default "values.schema.json")
   -r, --recursive[=true|false]                           Look for chart directories recursively inside the current or provided directories,
                                                          i.e directories that contain all of the '--recursive-markers' files.

@@ -236,12 +236,41 @@ replicaCount: 3 # @schema nullable: false
 You can control the default behavior with the `--nullable` flag or `nullable` config.
 The flag/config value must be one of:
 
-- `all`: add in `null` to all types, except where you specify `nullable: false` (default).
+- `all`: add in `null` to all object properties, except where you specify `nullable: false` (default).
 - `none`: only keep `null` in the type when set explicitly.
 
-This will then apply to all subschemas across the entire generated schema file,
-including bundled schemas. However, we cannot change nullable on `$ref` when
-no using bundling.
+As Helm only deletes object keys set to `null`, the `all` setting only applies to
+`properties`, `patternProperties`, `additionalProperties`, and `unevaluatedProperties`.
+It does not apply to:
+
+- `items` or `additionalItems`, as Helm keeps `null` values inside arrays
+- properties that are `required`
+- properties with `const`
+- schemas inside `not`, `if`, `contains`, `propertyNames`, `dependentSchemas`,
+  or `contentSchema`, as `null` would change their meaning.
+- non-bundled referenced schemas, as they are not part of the generated schema
+  When using [bundling](#bundling), the properties inside the bundled schemas
+  are made nullable too, following the same rules.
+
+In special cases, such as when using `$ref`, `allOf`, `if`/`then`/`else`, etc,
+then we wrap it in `anyOf: [{type: null}, {...}]` to preserve the nullablility:
+
+```yaml
+resources: {} # @schema $ref: $k8s/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements
+```
+
+```json
+"resources": {
+  "anyOf": [
+    {
+      "type": "null"
+    },
+    {
+      "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.1/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements"
+    }
+  ]
+}
+```
 
 ### Enum
 

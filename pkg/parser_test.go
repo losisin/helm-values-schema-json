@@ -1091,6 +1091,10 @@ func TestApplyMarkdownDescription(t *testing.T) {
 	}
 }
 
+func nullableTestProp(schema *Schema) *Schema {
+	return &Schema{Properties: omap.Of(omap.E("a", schema))}
+}
+
 func TestApplyNullable(t *testing.T) {
 	t.Parallel()
 
@@ -1103,14 +1107,14 @@ func TestApplyNullable(t *testing.T) {
 		{
 			name:    "none keeps types",
 			setting: NullableNone,
-			schema:  &Schema{Items: &Schema{Type: TypeString}},
-			want:    &Schema{Items: &Schema{Type: TypeString}},
+			schema:  nullableTestProp(&Schema{Type: TypeString}),
+			want:    nullableTestProp(&Schema{Type: TypeString}),
 		},
 		{
 			name:    "unset setting keeps types",
 			setting: "",
-			schema:  &Schema{Items: &Schema{Type: TypeString | TypeNull}},
-			want:    &Schema{Items: &Schema{Type: TypeString | TypeNull}},
+			schema:  nullableTestProp(&Schema{Type: TypeString | TypeNull}),
+			want:    nullableTestProp(&Schema{Type: TypeString | TypeNull}),
 		},
 		{
 			name:    "all skips root",
@@ -1119,67 +1123,184 @@ func TestApplyNullable(t *testing.T) {
 			want:    &Schema{Type: TypeObject, Ref: "root.json"},
 		},
 		{
-			name:    "all adds null",
+			name:    "all adds null to properties",
 			setting: NullableAll,
-			schema:  &Schema{Items: &Schema{Type: TypeString}},
-			want:    &Schema{Items: &Schema{Type: TypeString | TypeNull}},
+			schema:  nullableTestProp(&Schema{Type: TypeString}),
+			want:    nullableTestProp(&Schema{Type: TypeString | TypeNull}),
+		},
+		{
+			name:    "all adds null to other object keys",
+			setting: NullableAll,
+			schema: &Schema{
+				PatternProperties:     omap.Of(omap.E(".*", &Schema{Type: TypeString})),
+				AdditionalProperties:  &Schema{Type: TypeString},
+				UnevaluatedProperties: &Schema{Type: TypeString},
+			},
+			want: &Schema{
+				PatternProperties:     omap.Of(omap.E(".*", &Schema{Type: TypeString | TypeNull})),
+				AdditionalProperties:  &Schema{Type: TypeString | TypeNull},
+				UnevaluatedProperties: &Schema{Type: TypeString | TypeNull},
+			},
 		},
 		{
 			name:    "all keeps unset type",
 			setting: NullableAll,
-			schema:  &Schema{Items: &Schema{Description: "any"}},
-			want:    &Schema{Items: &Schema{Description: "any"}},
+			schema:  nullableTestProp(&Schema{Description: "any"}),
+			want:    nullableTestProp(&Schema{Description: "any"}),
 		},
 		{
 			name:    "explicit false removes null",
 			setting: NullableAll,
-			schema:  &Schema{Items: &Schema{Type: TypeString | TypeNull, Nullable: new(false)}},
-			want:    &Schema{Items: &Schema{Type: TypeString, Nullable: new(false)}},
+			schema:  nullableTestProp(&Schema{Type: TypeString | TypeNull, Nullable: new(false)}),
+			want:    nullableTestProp(&Schema{Type: TypeString, Nullable: new(false)}),
 		},
 		{
 			name:    "explicit true adds null",
 			setting: NullableNone,
-			schema:  &Schema{Items: &Schema{Type: TypeString, Nullable: new(true)}},
-			want:    &Schema{Items: &Schema{Type: TypeString | TypeNull, Nullable: new(true)}},
+			schema:  nullableTestProp(&Schema{Type: TypeString, Nullable: new(true)}),
+			want:    nullableTestProp(&Schema{Type: TypeString | TypeNull, Nullable: new(true)}),
 		},
 		{
 			name:    "enum adds null",
 			setting: NullableAll,
-			schema:  &Schema{Items: &Schema{Enum: []any{"a"}}, AdditionalItems: &Schema{Enum: []any{"a", nil}}},
-			want:    &Schema{Items: &Schema{Enum: []any{"a", nil}}, AdditionalItems: &Schema{Enum: []any{"a", nil}}},
+			schema: &Schema{Properties: omap.Of(
+				omap.E("a", &Schema{Enum: []any{"a"}}),
+				omap.E("b", &Schema{Enum: []any{"a", nil}}),
+			)},
+			want: &Schema{Properties: omap.Of(
+				omap.E("a", &Schema{Enum: []any{"a", nil}}),
+				omap.E("b", &Schema{Enum: []any{"a", nil}}),
+			)},
 		},
 		{
-			name:    "skips not",
+			name:    "skips non-key keywords",
 			setting: NullableAll,
-			schema:  &Schema{Items: &Schema{Not: &Schema{Type: TypeString, Items: &Schema{Type: TypeString}}}},
-			want:    &Schema{Items: &Schema{Not: &Schema{Type: TypeString, Items: &Schema{Type: TypeString}}}},
+			schema: &Schema{
+				Not:              nullableTestProp(&Schema{Type: TypeString}),
+				If:               nullableTestProp(&Schema{Type: TypeString}),
+				Items:            nullableTestProp(&Schema{Type: TypeString}),
+				PrefixItems:      []*Schema{nullableTestProp(&Schema{Type: TypeString})},
+				Contains:         nullableTestProp(&Schema{Type: TypeString}),
+				PropertyNames:    &Schema{Type: TypeString},
+				DependentSchemas: omap.Of(omap.E("a", nullableTestProp(&Schema{Type: TypeString}))),
+			},
+			want: &Schema{
+				Not:              nullableTestProp(&Schema{Type: TypeString}),
+				If:               nullableTestProp(&Schema{Type: TypeString}),
+				Items:            nullableTestProp(&Schema{Type: TypeString}),
+				PrefixItems:      []*Schema{nullableTestProp(&Schema{Type: TypeString})},
+				Contains:         nullableTestProp(&Schema{Type: TypeString}),
+				PropertyNames:    &Schema{Type: TypeString},
+				DependentSchemas: omap.Of(omap.E("a", nullableTestProp(&Schema{Type: TypeString}))),
+			},
 		},
 		{
-			name:    "ref without type",
+			name:    "bundled defs make properties nullable",
 			setting: NullableAll,
-			schema:  &Schema{Items: &Schema{Ref: "foo.json", Description: "foo"}},
-			want: &Schema{Items: &Schema{
+			schema: &Schema{
+				Defs:        omap.Of(omap.E("a", &Schema{Type: TypeObject, Properties: omap.Of(omap.E("b", &Schema{Type: TypeString}))})),
+				Definitions: omap.Of(omap.E("a", &Schema{Type: TypeObject, Properties: omap.Of(omap.E("b", &Schema{Type: TypeString}))})),
+			},
+			want: &Schema{
+				Defs:        omap.Of(omap.E("a", &Schema{Type: TypeObject, Properties: omap.Of(omap.E("b", &Schema{Type: TypeString | TypeNull}))})),
+				Definitions: omap.Of(omap.E("a", &Schema{Type: TypeObject, Properties: omap.Of(omap.E("b", &Schema{Type: TypeString | TypeNull}))})),
+			},
+		},
+		{
+			name:    "required skips null",
+			setting: NullableAll,
+			schema: &Schema{Required: []string{"a"}, Properties: omap.Of(
+				omap.E("a", &Schema{Type: TypeString}),
+				omap.E("b", &Schema{Type: TypeString}),
+				omap.E("c", &Schema{Type: TypeString, Nullable: new(true)}),
+			)},
+			want: &Schema{Required: []string{"a"}, Properties: omap.Of(
+				omap.E("a", &Schema{Type: TypeString}),
+				omap.E("b", &Schema{Type: TypeString | TypeNull}),
+				omap.E("c", &Schema{Type: TypeString | TypeNull, Nullable: new(true)}),
+			)},
+		},
+		{
+			name:    "required only applies to properties",
+			setting: NullableAll,
+			schema:  &Schema{Required: []string{".*"}, PatternProperties: omap.Of(omap.E(".*", &Schema{Type: TypeString}))},
+			want:    &Schema{Required: []string{".*"}, PatternProperties: omap.Of(omap.E(".*", &Schema{Type: TypeString | TypeNull}))},
+		},
+		{
+			name:    "const skips null",
+			setting: NullableAll,
+			schema:  nullableTestProp(&Schema{Type: TypeString, Const: "x"}),
+			want:    nullableTestProp(&Schema{Type: TypeString, Const: "x"}),
+		},
+		{
+			name:    "const with explicit true wraps",
+			setting: NullableAll,
+			schema:  nullableTestProp(&Schema{Type: TypeString, Const: "x", Nullable: new(true)}),
+			want: nullableTestProp(&Schema{
+				Type:     TypeString | TypeNull,
+				Nullable: new(true),
+				AnyOf:    []*Schema{{Type: TypeNull}, {Type: TypeString, Const: "x"}},
+			}),
+		},
+		{
+			name:    "ref wraps",
+			setting: NullableAll,
+			schema:  nullableTestProp(&Schema{Ref: "foo.json", Type: TypeObject, Description: "foo"}),
+			want: nullableTestProp(&Schema{
+				Type:        TypeObject | TypeNull,
 				Description: "foo",
 				AnyOf:       []*Schema{{Type: TypeNull}, {Ref: "foo.json"}},
-			}},
+			}),
 		},
 		{
-			name:    "ref with null type",
+			name:    "wrap drops null type",
 			setting: NullableAll,
-			schema:  &Schema{Items: &Schema{Ref: "foo.json", Type: TypeNull}},
-			want: &Schema{Items: &Schema{
+			schema:  nullableTestProp(&Schema{Type: TypeNull, If: &Schema{}}),
+			want: nullableTestProp(&Schema{
 				Type:  TypeNull,
-				AnyOf: []*Schema{{Type: TypeNull}, {Ref: "foo.json"}},
-			}},
+				AnyOf: []*Schema{{Type: TypeNull}, {If: &Schema{}}},
+			}),
 		},
 		{
-			name:    "ref with anyOf",
+			name:    "anyOf adds null branch",
 			setting: NullableAll,
-			schema:  &Schema{Items: &Schema{Ref: "foo.json", AnyOf: []*Schema{{Type: TypeString}}}},
-			want: &Schema{Items: &Schema{
-				AnyOf: []*Schema{{Type: TypeString | TypeNull}},
-				AllOf: []*Schema{{AnyOf: []*Schema{{Type: TypeNull}, {Ref: "foo.json"}}}},
-			}},
+			schema:  nullableTestProp(&Schema{AnyOf: []*Schema{nullableTestProp(&Schema{Type: TypeString})}}),
+			want: nullableTestProp(&Schema{AnyOf: []*Schema{
+				nullableTestProp(&Schema{Type: TypeString | TypeNull}),
+				{Type: TypeNull},
+			}}),
+		},
+		{
+			name:    "oneOf wraps",
+			setting: NullableAll,
+			schema:  nullableTestProp(&Schema{OneOf: []*Schema{{Type: TypeString}, nullableTestProp(&Schema{Type: TypeString})}}),
+			want: nullableTestProp(&Schema{AnyOf: []*Schema{
+				{Type: TypeNull},
+				{OneOf: []*Schema{{Type: TypeString}, nullableTestProp(&Schema{Type: TypeString | TypeNull})}},
+			}}),
+		},
+		{
+			name:    "all applicators wrap together",
+			setting: NullableAll,
+			schema: nullableTestProp(&Schema{
+				Ref:   "foo.json",
+				AllOf: []*Schema{{Type: TypeString}},
+				AnyOf: []*Schema{{Type: TypeString}},
+				If:    nullableTestProp(&Schema{Type: TypeString}),
+				Then:  nullableTestProp(&Schema{Type: TypeString}),
+				Else:  nullableTestProp(&Schema{Type: TypeString}),
+			}),
+			want: nullableTestProp(&Schema{AnyOf: []*Schema{
+				{Type: TypeNull},
+				{
+					Ref:   "foo.json",
+					AllOf: []*Schema{{Type: TypeString}},
+					AnyOf: []*Schema{{Type: TypeString}},
+					If:    nullableTestProp(&Schema{Type: TypeString}),
+					Then:  nullableTestProp(&Schema{Type: TypeString | TypeNull}),
+					Else:  nullableTestProp(&Schema{Type: TypeString | TypeNull}),
+				},
+			}}),
 		},
 	}
 
