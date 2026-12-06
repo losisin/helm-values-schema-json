@@ -156,15 +156,7 @@ func mergeSchemasOrderedMap(dest, src *omap.Map[string, *Schema]) *omap.Map[stri
 	return dest
 }
 
-// only used in testing to achieve better test coverage
-var failEnsureCompliant bool
-
 func ensureCompliant(schema *Schema, noAdditionalProperties, noDefaultGlobal bool, draft int) error {
-	if failEnsureCompliant {
-		// ensureCompliant only fails on recursive schemas currently,
-		// so we have to induce a fake failure via [failEnsureCompliant]
-		return fmt.Errorf("test error")
-	}
 	sc := schemaCompliance{
 		visited:                map[*Schema]struct{}{},
 		noAdditionalProperties: noAdditionalProperties,
