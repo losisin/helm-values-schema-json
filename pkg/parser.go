@@ -107,6 +107,7 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.Definitions = mergeSchemasOrderedMap(dest.Definitions, src.Definitions)
 
 	dest.RequiredByParent = dest.RequiredByParent || src.RequiredByParent
+	dest.Nullable = cmp.Or(src.Nullable, dest.Nullable)
 	return dest
 }
 
@@ -292,10 +293,14 @@ func applyNullable(schema *Schema, setting Nullable) {
 			// in-place applicators is handled by their parent, and of $defs
 			// by wrapping the "$ref" that points to them.
 			applyNullable(subSchema, setting)
+		case "items", "prefixItems", "additionalItems", "unevaluatedItems":
+			// Helm doesn't delete nulls in arrays, so only apply
+			// explicit "# @schema nullable" annotations in here
+			applyNullable(subSchema, NullableNone)
+			applyNullablePropertyKey(subSchema, false, NullableNone)
 		default:
-			// Skip keywords that don't represent values keys, such as "items"
-			// (Helm doesn't delete nulls in arrays), or where null would
-			// change the meaning, such as "not" and "if".
+			// Skip keywords that don't represent values keys,
+			// or where null would change the meaning, such as "not" and "if".
 		}
 	}
 }

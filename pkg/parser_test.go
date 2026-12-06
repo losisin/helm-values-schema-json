@@ -241,6 +241,18 @@ func TestMergeSchemas(t *testing.T) {
 			want: &Schema{RequiredByParent: true},
 		},
 		{
+			name: "Nullable from src",
+			dest: &Schema{Nullable: new(true)},
+			src:  &Schema{Nullable: new(false)},
+			want: &Schema{Nullable: new(false)},
+		},
+		{
+			name: "Nullable kept when src unset",
+			dest: &Schema{Nullable: new(true)},
+			src:  &Schema{},
+			want: &Schema{Nullable: new(true)},
+		},
+		{
 			name: "merge enum no collisions",
 			dest: &Schema{Enum: []any{1, 2, 3}},
 			src:  &Schema{Enum: []any{4, 5, 6}},
@@ -1193,6 +1205,26 @@ func TestApplyNullable(t *testing.T) {
 				PropertyNames:    &Schema{Type: TypeString},
 				DependentSchemas: omap.Of(omap.E("a", nullableTestProp(&Schema{Type: TypeString}))),
 			},
+		},
+		{
+			name:    "array items only apply explicit nullable",
+			setting: NullableAll,
+			schema: &Schema{Items: &Schema{
+				Type:     TypeObject,
+				Nullable: new(true),
+				Properties: omap.Of(
+					omap.E("a", &Schema{Type: TypeString}),
+					omap.E("b", &Schema{Type: TypeString | TypeNull, Nullable: new(false)}),
+				),
+			}},
+			want: &Schema{Items: &Schema{
+				Type:     TypeObject | TypeNull,
+				Nullable: new(true),
+				Properties: omap.Of(
+					omap.E("a", &Schema{Type: TypeString}),
+					omap.E("b", &Schema{Type: TypeString, Nullable: new(false)}),
+				),
+			}},
 		},
 		{
 			name:    "bundled defs make properties nullable",
