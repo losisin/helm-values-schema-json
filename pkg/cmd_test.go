@@ -2,11 +2,14 @@ package pkg
 
 import (
 	"bytes"
+	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
@@ -809,6 +812,46 @@ func TestRegisterParseArgsFlags(t *testing.T) {
 			registerParseArgsFlags(fs, &opts)
 			require.NoError(t, fs.Parse(tt.args))
 			testutil.Equal(t, tt.want, opts)
+		})
+	}
+}
+
+func TestConfigureLogger(t *testing.T) {
+	t.Run("no logger", func(t *testing.T) {
+		require.NotPanics(t, func() { configureLogger(NewCmd()) })
+	})
+	t.Run("wrong handler", func(t *testing.T) {
+		logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+		ctx := clilog.WithContext(context.Background(), logger)
+		cmd := NewCmd()
+		cmd.SetContext(ctx)
+		require.NotPanics(t, func() { configureLogger(cmd) })
+	})
+
+	tests := []struct {
+		name      string
+		args      []string
+		wantLevel slog.Level
+		wantGroup bool
+	}{
+		{name: "defaults", args: []string{}, wantLevel: slog.LevelInfo, wantGroup: false},
+		{name: "verbose", args: []string{"--verbose"}, wantLevel: slog.LevelDebug, wantGroup: true},
+		{name: "quiet", args: []string{"--quiet"}, wantLevel: slog.LevelError, wantGroup: false},
+		{name: "both", args: []string{"--verbose", "--quiet"}, wantLevel: slog.LevelError, wantGroup: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handler := clilog.NewHandler(nil, nil)
+			logger := slog.New(handler)
+			ctx := clilog.WithContext(context.Background(), logger)
+			cmd := NewCmd()
+			cmd.SetContext(ctx)
+			require.NoError(t, cmd.ParseFlags(test.args))
+			configureLogger(cmd)
+
+			assert.Equal(t, test.wantLevel, handler.Level())
+			assert.Equal(t, test.wantGroup, handler.Group())
 		})
 	}
 }

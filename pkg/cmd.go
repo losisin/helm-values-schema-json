@@ -2,8 +2,11 @@ package pkg
 
 import (
 	"cmp"
+	"context"
 	"encoding"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,10 +15,15 @@ import (
 	"github.com/knadh/koanf/providers/posflag"
 	"github.com/knadh/koanf/providers/structs"
 	"github.com/knadh/koanf/v2"
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"go.yaml.in/yaml/v3"
 )
+
+// ErrExit is a sentinel error, meaning "the called function already printed
+// the error to the user, no need to show it again. Just exit with non-zero"
+var ErrExit = errors.New("exit")
 
 func NewCmd() *cobra.Command {
 	var argsOpts ParseArgsOptions
@@ -80,6 +88,10 @@ func NewCmd() *cobra.Command {
 		Annotations: map[string]string{
 			cobra.CommandDisplayNameAnnotation: "helm schema",
 		},
+
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			configureLogger(cmd)
+		},
 	}
 
 	versionCmd := &cobra.Command{
@@ -96,6 +108,8 @@ func NewCmd() *cobra.Command {
 	cmd.AddCommand(newBundleCmd())
 
 	cmd.PersistentFlags().String("config", DefaultConfigFileName, "Config file for setting defaults.\nWhen not set, each chart directory uses its own '"+DefaultConfigFileName+"' file, if it exists.\nWhen set, the same config file is used for all chart directories.")
+	cmd.PersistentFlags().BoolP("verbose", "v", false, "Show more information in log output (all logs, including debug logs)")
+	cmd.PersistentFlags().BoolP("quiet", "q", false, "Show less information in log output (error logs only)")
 
 	cmd.Flags().StringSliceP("values", "f", DefaultConfig.Values, "One or more YAML files as inputs. Use comma-separated list or supply flag multiple times")
 	cmd.Flags().StringP("output", "o", DefaultConfig.Output, "Output file path")
@@ -124,6 +138,23 @@ func NewCmd() *cobra.Command {
 	cmd.Flags().Bool("schema-root.additional-properties", false, "Allow additional properties")
 
 	return cmd
+}
+
+func configureLogger(cmd *cobra.Command) {
+	ctx := cmp.Or(cmd.Context(), context.Background())
+	handler, ok := clilog.FromContext(ctx).Handler().(*clilog.Handler)
+	if !ok {
+		return
+	}
+	// ignore errors, as these flags were already parsed by now
+	verbose, _ := cmd.Flags().GetBool("verbose")
+	quiet, _ := cmd.Flags().GetBool("quiet")
+	handler.SetGroup(verbose && !quiet)
+	if quiet {
+		handler.SetLevel(slog.LevelError)
+	} else if verbose {
+		handler.SetLevel(slog.LevelDebug)
+	}
 }
 
 // Flags are only used in testing to achieve better test coverage
