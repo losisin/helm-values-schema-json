@@ -11,14 +11,14 @@ import (
 // The type is meant to be used in an immutable way, where all methods
 // return a new pointer with the appropriate changes.
 //
-// You don't have to initialize this struct with the [NewPtr] function.
 // A nil value is equivalent to an empty path: "/"
+//
+// Each slice element is an unescaped segment. It is therefore fully valid to
+// construct a Ptr literal:
+//
+//	Ptr{"foo", "bar"}.String() => "/foo/bar"
+//	Ptr{"foo/bar"}.String() => "/foo~1bar"
 type Ptr []string
-
-// NewPtr returns a new [Ptr] with optionally provided property names
-func NewPtr(name ...string) Ptr {
-	return (Ptr{}).Prop(name...)
-}
 
 func ParsePtr(path string) Ptr {
 	path = strings.TrimPrefix(path, "#")
@@ -31,7 +31,7 @@ func ParsePtr(path string) Ptr {
 	if strings.Contains(path, "~") {
 		for i := range split {
 			if strings.Contains(split[i], "~") {
-				split[i] = pointerReplacer.Replace(pointerReplacerReverse.Replace(split[i]))
+				split[i] = pointerReplacerReverse.Replace(split[i])
 			}
 		}
 	}
@@ -50,17 +50,7 @@ var pointerReplacerReverse = strings.NewReplacer(
 )
 
 func (p Ptr) Prop(name ...string) Ptr {
-	for _, s := range name {
-		p = append(p, toPtrProp(s))
-	}
-	return p
-}
-
-func toPtrProp(s string) string {
-	if strings.ContainsAny(s, "~/") {
-		return pointerReplacer.Replace(s)
-	}
-	return s
+	return append(p, name...)
 }
 
 func (p Ptr) Item(index ...int) Ptr {
@@ -80,8 +70,7 @@ func (p Ptr) Add(other ...Ptr) Ptr {
 func (p Ptr) AddSmall(small SmallPtr) Ptr {
 	switch small.kind {
 	case smallPtrProp:
-		// passing keyword as-is, as it's only meant to be used for static keywords
-		return append(p, small.keyword, toPtrProp(small.prop))
+		return append(p, small.keyword, small.prop)
 	case smallPtrItem:
 		return append(p, small.keyword, strconv.Itoa(small.item))
 	default:
@@ -110,14 +99,27 @@ func (p Ptr) Equals(other Ptr) bool {
 	return slices.Equal(p, other)
 }
 
-// String returns a slash-delimited string of the pointer.
+// String returns a slash-delimited string of the pointer,
+// where each segment is escaped according to RFC 6901.
 //
 // Example:
 //
-//	NewPtr("foo", "bar").String()
+//	Ptr{"foo", "bar"}.String()
 //	// => "/foo/bar"
+//	Ptr{"foo/bar", "moo~doo"}.String()
+//	// => "/foo~1bar/moo~0doo"
 func (p Ptr) String() string {
-	return "/" + strings.Join(p, "/")
+	if len(p) == 0 {
+		return "/"
+	}
+	var sb strings.Builder
+	for _, s := range p {
+		sb.WriteByte('/')
+		// strings.Replacer.WriteString doesn't allocate when there's nothing to replace,
+		// and writing to a strings.Builder never returns an error
+		_, _ = pointerReplacer.WriteString(&sb, s)
+	}
+	return sb.String()
 }
 
 type ResolvedSchema struct {
@@ -130,7 +132,7 @@ type ResolvedSchema struct {
 //
 // For example:
 //
-//	Resolve(schema, NewPtr("/$defs/foo/items/type"))
+//	Resolve(schema, ParsePtr("/$defs/foo/items/type"))
 //	// => []*Schema{ "/$defs", "/$defs/foo", "/$defs/foo/items" }
 func (ptr Ptr) Resolve(schema *Schema) []ResolvedSchema {
 	if schema == nil {

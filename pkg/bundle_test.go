@@ -95,21 +95,21 @@ func TestRefRelativeToNearestID(t *testing.T) {
 	}{
 		{
 			name:   "nil schema",
-			ptr:    NewPtr(),
+			ptr:    Ptr{},
 			schema: nil,
 			want:   "",
 			wantOk: false,
 		},
 		{
 			name:   "empty ptr",
-			ptr:    NewPtr(),
+			ptr:    Ptr{},
 			schema: &Schema{},
 			want:   "",
 			wantOk: false,
 		},
 		{
 			name: "invalid path",
-			ptr:  NewPtr("foo", "bar"),
+			ptr:  Ptr{"foo", "bar"},
 			schema: &Schema{
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{ID: "hello"}),
@@ -120,7 +120,7 @@ func TestRefRelativeToNearestID(t *testing.T) {
 		},
 		{
 			name: "no schemas with id",
-			ptr:  NewPtr("$defs", "foo.json"),
+			ptr:  Ptr{"$defs", "foo.json"},
 			schema: &Schema{
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{}),
@@ -131,7 +131,7 @@ func TestRefRelativeToNearestID(t *testing.T) {
 		},
 		{
 			name: "match by id, but remaining no fragment",
-			ptr:  NewPtr("$defs", "foo.json"),
+			ptr:  Ptr{"$defs", "foo.json"},
 			schema: &Schema{
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{ID: "hello"}),
@@ -142,7 +142,7 @@ func TestRefRelativeToNearestID(t *testing.T) {
 		},
 		{
 			name: "match by id and keep fragment",
-			ptr:  NewPtr("$defs", "foo.json", "items"),
+			ptr:  Ptr{"$defs", "foo.json", "items"},
 			schema: &Schema{
 				Defs: omap.Of(
 					omap.E("foo.json", &Schema{ID: "hello", Items: &Schema{}}),

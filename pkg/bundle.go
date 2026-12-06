@@ -163,7 +163,7 @@ func bundleSchemaRec(ctx context.Context, ptr Ptr, loader Loader, root, schema *
 	// The moved defs are no longer reachable from the loaded schema, and
 	// may not be reached by any ongoing iteration of the root $defs either.
 	for _, name := range moved {
-		if err := bundleSchemaRec(ctx, NewPtr("$defs", name), loader, root, root.Defs.Get(name), basePathForIDs); err != nil {
+		if err := bundleSchemaRec(ctx, Ptr{"$defs", name}, loader, root, root.Defs.Get(name), basePathForIDs); err != nil {
 			return err
 		}
 	}
@@ -339,9 +339,9 @@ func bundleChangeRefsRec(parentDefPtr, ptr Ptr, root, schema *Schema) error {
 	}
 
 	if ref.Fragment != "" {
-		schema.Ref = fmt.Sprintf("#%s/%s", NewPtr("$defs", name), strings.TrimPrefix(ref.Fragment, "/"))
+		schema.Ref = fmt.Sprintf("#%s/%s", Ptr{"$defs", name}, strings.TrimPrefix(ref.Fragment, "/"))
 	} else {
-		schema.Ref = fmt.Sprintf("#%s", NewPtr("$defs", name))
+		schema.Ref = fmt.Sprintf("#%s", Ptr{"$defs", name})
 	}
 
 	return nil

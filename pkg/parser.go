@@ -234,7 +234,7 @@ func (sc *schemaCompliance) ensureCompliantRec(ptr Ptr, schema *Schema, appliedI
 			schemaClone.Definitions = nil
 
 			// Update internal references in the clone to point to the new location
-			updateInternalRefsForDraft7(&schemaClone, NewPtr("allOf", "0"))
+			updateInternalRefsForDraft7(&schemaClone, Ptr{"allOf", "0"})
 
 			*schema = Schema{
 				AllOf: []*Schema{
