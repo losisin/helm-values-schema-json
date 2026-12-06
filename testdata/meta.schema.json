@@ -1,54 +1,81 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "fullnameOverride": {
-            "title": "Full name override",
-            "default": "baz",
-            "type": "string"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "fullnameOverride": {
+      "title": "Full name override",
+      "default": "baz",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "image": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "repository": {
+          "default": "nginx",
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "image": {
-            "type": "object",
-            "properties": {
-                "repository": {
-                    "default": "nginx",
-                    "type": "string"
-                },
-                "tag": {
-                    "readOnly": true,
-                    "type": "string"
-                }
-            }
-        },
-        "metrics": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "default": true,
-                    "type": "boolean"
-                }
-            }
-        },
-        "replicas": {
-            "default": 2,
-            "type": "integer"
-        },
-        "tolerations": {
-            "default": [
-                {
-                    "effect": "NoSchedule",
-                    "key": "foo",
-                    "operator": "Equal",
-                    "value": "bar"
-                }
-            ],
-            "type": "array"
-        },
-        "nodeSelector": {
-            "default": {
-                "cloud.google.com/gke-nodepool": "e2-standard-8-spot"
-            },
-            "type": "object"
+        "tag": {
+          "readOnly": true,
+          "type": [
+            "string",
+            "null"
+          ]
         }
+      }
+    },
+    "metrics": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "replicas": {
+      "default": 2,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "tolerations": {
+      "default": [
+        {
+          "effect": "NoSchedule",
+          "key": "foo",
+          "operator": "Equal",
+          "value": "bar"
+        }
+      ],
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "nodeSelector": {
+      "default": {
+        "cloud.google.com/gke-nodepool": "e2-standard-8-spot"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
     }
+  }
 }

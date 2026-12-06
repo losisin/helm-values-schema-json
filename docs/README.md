@@ -187,35 +187,94 @@ app: &app
 
 ### Nullable
 
-The `nullable` annotation is a shorthand that adds `null` to the value's type, so the value may also be omitted or set to `null`. It is semantically identical to listing `null` in [Multiple types](#multiple-types), but reuses the type inferred from the value instead of repeating it.
+By default, properties that have a non-null value in your values files are made `nullable`,
+to match Helm's coalescing feature: <https://github.com/helm/helm/blob/v4.3.2/pkg/chart/common/util/coalesce.go>
+When a key with a non-null default is set to `null`, Helm deletes it before validating the values.
+
+The `nullable` annotation is a shorthand that adds or removes `null` from the value's type.
+It is semantically identical to listing or omitting `null` in [Multiple types](#multiple-types):
 
 ```yaml
-# These two are equivalent:
-replicaCount: # @schema type:[integer, null]
-replicaCount: # @schema type: integer; nullable
+# These are equivalent:
+replicaCount1: # @schema type: [integer, null]
+replicaCount2: # @schema type: integer; nullable
+replicaCount3: 3 # @schema nullable
+```
+
+```json
+"replicaCount1": {
+  "type": [
+    "integer",
+    "null"
+  ]
+},
+"replicaCount2": {
+  "type": [
+    "integer",
+    "null"
+  ]
+},
+"replicaCount3": {
+  "type": [
+    "integer",
+    "null"
+  ]
+}
+```
+
+When nullable is turned on globally, you can opt out by setting `nullable: false`:
+
+```yaml
+replicaCount: 3 # @schema nullable: false
 ```
 
 ```json
 "replicaCount": {
-    "type": [
-        "integer",
-        "null"
-    ]
+  "type": "integer"
 }
 ```
 
-When no explicit `type` is given, `nullable` appends `null` to the type inferred from the YAML value:
+You can control the default behavior with the `--nullable` flag or `nullable` config.
+The flag/config value must be one of:
+
+- `auto`: add in `null` to object properties that have a non-null value in the values files,
+  except where you specify `nullable: false` (default).
+  Helm keeps `null` on other keys and validates it against the schema.
+  The rules may change in future versions to better follow Helm's behavior.
+- `all`: add in `null` to all object properties, except where you specify `nullable: false`.
+  This also includes properties without a value, such as inside bundled schemas.
+- `none`: only keep `null` in the type when set explicitly.
+
+As Helm only deletes object keys set to `null`, the `auto` and `all` settings only apply to
+`properties`, `patternProperties`, `additionalProperties`, and `unevaluatedProperties`.
+It does not apply to:
+
+- `items` or `additionalItems`, as Helm keeps `null` values inside arrays
+- properties that are `required`
+- properties with `const`
+- schemas inside `not`, `if`, `contains`, `propertyNames`, `dependentSchemas`,
+  or `contentSchema`, as `null` would change their meaning.
+- non-bundled referenced schemas, as they are not part of the generated schema
+  When using [bundling](#bundling) with the `all` setting, the properties inside
+  the bundled schemas are made nullable too, following the same rules.
+
+In special cases, such as when using `$ref`, `allOf`, `if`/`then`/`else`, etc,
+then we wrap it in `anyOf: [{type: null}, {...}]` to preserve the nullability:
 
 ```yaml
-nameOverride: "" # @schema nullable
+resources: {} # @schema $ref: $k8s/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements
 ```
 
 ```json
-"nameOverride": {
-    "type": [
-        "string",
-        "null"
-    ]
+"resources": {
+  "anyOf": [
+    {
+      "type": "null"
+    },
+    {
+      "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.1/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements"
+    }
+  ]
 }
 ```
 

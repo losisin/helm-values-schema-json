@@ -1,25 +1,46 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "image": {
-            "$ref": "./simple-subschema.schema.json",
-            "type": "object",
-            "properties": {
-                "repository": {
-                    "type": "string"
-                },
-                "pullPolicy": {
-                    "type": "string"
-                },
-                "tag": {
-                    "type": "string"
-                }
-            }
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "image": {
+      "anyOf": [
+        {
+          "type": "null"
         },
-        "imageToo": {
-            "$ref": "#/properties/image",
-            "type": "object"
+        {
+          "$ref": "./simple-subschema.schema.json"
         }
+      ],
+      "properties": {
+        "repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pullPolicy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "imageToo": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/properties/image"
+        }
+      ]
     }
+  }
 }

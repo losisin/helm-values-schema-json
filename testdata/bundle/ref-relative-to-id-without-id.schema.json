@@ -1,17 +1,23 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "foo": {
-            "$ref": "#/$defs/hello/items",
-            "type": "integer"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "foo": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/hello/items"
         }
-    },
-    "$defs": {
-        "hello": {
-            "items": {
-                "description": "hello world"
-            }
-        }
+      ]
     }
+  },
+  "$defs": {
+    "hello": {
+      "items": {
+        "description": "hello world"
+      }
+    }
+  }
 }

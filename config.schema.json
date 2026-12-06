@@ -102,6 +102,16 @@
                 "drop"
             ]
         },
+        "nullable": {
+            "description": "Change nullable behavior  One of: \"auto\": apply nullable to keys that Helm deletes when set to null (default). \"all\": make all object properties nullable by default. \"none\": makes no changes, keeping explicit 'nullable' intact.  Flag: --nullable",
+            "default": "auto",
+            "type": "string",
+            "enum": [
+                "auto",
+                "all",
+                "none"
+            ]
+        },
         "noAdditionalProperties": {
             "description": "Default additionalProperties to false for all objects in the schema. Objects that also get properties from an in-place applicator (\"$ref\", \"allOf\", \"anyOf\", \"oneOf\", \"if\"/\"then\"/\"else\", \"dependentSchemas\") get \"unevaluatedProperties\" instead on draft 2019-09 and later, because \"additionalProperties\" cannot see those properties and would reject them. Flag: --no-additional-properties",
             "default": false,

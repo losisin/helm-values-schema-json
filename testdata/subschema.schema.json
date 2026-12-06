@@ -1,67 +1,95 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "MY_SECRET": {
-            "type": "object",
-            "properties": {
-                "ref": {
-                    "type": "string"
-                },
-                "version": {
-                    "oneOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "number"
-                        }
-                    ]
-                }
-            }
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "MY_SECRET": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "ref": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "image": {
-            "type": "object",
-            "properties": {
-                "repository": {
-                    "type": "string"
-                },
-                "tag": {
-                    "not": {
-                        "type": "object"
-                    }
-                },
-                "digest": {
-                    "allOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "minLength": 14
-                        }
-                    ]
-                }
+        "version": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
             }
-        },
-        "cluster": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                },
-                "nodes": {
-                    "anyOf": [
-                        {
-                            "type": "number",
-                            "multipleOf": 3
-                        },
-                        {
-                            "type": "number",
-                            "multipleOf": 5
-                        }
-                    ]
-                }
-            }
+          ]
         }
+      }
+    },
+    "image": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tag": {
+          "not": {
+            "type": "object"
+          }
+        },
+        "digest": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "allOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "minLength": 14
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "cluster": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "nodes": {
+          "anyOf": [
+            {
+              "type": "number",
+              "multipleOf": 3
+            },
+            {
+              "type": "number",
+              "multipleOf": 5
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     }
+  }
 }

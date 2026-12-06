@@ -160,6 +160,11 @@ Flags:
                                                           (default keep)
       --no-additional-properties[=true|false]            Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf
       --no-default-global[=true|false]                   Disable automatic injection of 'global' property when schema root does not allow it
+      --nullable enum                                    Change nullable behavior. Explicit '# @schema nullable: true/false' is always kept intact.
+                                                         - "none" makes no changes, keeping explicit 'nullable' intact.
+                                                         - "auto" apply nullable to keys that Helm deletes when set to null.
+                                                         - "all" make all object properties nullable by default.
+                                                          (default auto)
   -o, --output string                                    Output file path (default "values.schema.json")
   -r, --recursive[=true|false]                           Look for chart directories recursively inside the current or provided directories,
                                                          i.e directories that contain all of the '--recursive-markers' files.
@@ -455,59 +460,59 @@ Output will be something like this:
 
 ```json
 {
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "type": "object",
-    "properties": {
-        "deep": {
-            "type": "object",
-            "properties": {
-                "deep1": {
-                    "type": "object",
-                    "properties": {
-                        "deep2": {
-                            "type": "object",
-                            "properties": {
-                                "deep3": {
-                                    "type": "object",
-                                    "properties": {
-                                        "deep4": {
-                                            "type": "string"
-                                        }
-                                    }
-                                }
-                            }
-                        }
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "deep": {
+      "type": "object",
+      "properties": {
+        "deep1": {
+          "type": "object",
+          "properties": {
+            "deep2": {
+              "type": "object",
+              "properties": {
+                "deep3": {
+                  "type": "object",
+                  "properties": {
+                    "deep4": {
+                      "type": "string"
                     }
+                  }
                 }
+              }
             }
-        },
-        "dummyList": {
-            "type": "array",
-            "items": {
-                "type": "string"
-            }
-        },
-        "key1": {
-            "type": "string"
-        },
-        "key2": {
-            "type": "integer"
-        },
-        "key3": {
-            "type": "object"
-        },
-        "key4": {
-            "type": "array"
-        },
-        "nodeSelector": {
-            "type": "object",
-            "properties": {
-                "kubernetes.io/hostname": {
-                    "type": "string"
-                }
-            }
+          }
         }
+      }
+    },
+    "dummyList": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "key1": {
+      "type": "string"
+    },
+    "key2": {
+      "type": "integer"
+    },
+    "key3": {
+      "type": "object"
+    },
+    "key4": {
+      "type": "array"
+    },
+    "nodeSelector": {
+      "type": "object",
+      "properties": {
+        "kubernetes.io/hostname": {
+          "type": "string"
+        }
+      }
     }
+  }
 }
 ```
 
@@ -535,29 +540,29 @@ Generated schema will be:
 
 ```json
 {
-    "$id": "https://example.com/schema",
-    "$ref": "schema/product.json",
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "additionalProperties": true,
-    "description": "This is my schema",
-    "properties": {
-        "image": {
-            "properties": {
-                "pullPolicy": {
-                    "type": "string"
-                },
-                "repository": {
-                    "type": "string"
-                },
-                "tag": {
-                    "type": "string"
-                }
-            },
-            "type": "object"
+  "$id": "https://example.com/schema",
+  "$ref": "schema/product.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "This is my schema",
+  "properties": {
+    "image": {
+      "properties": {
+        "pullPolicy": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
         }
-    },
-    "title": "My schema",
-    "type": "object"
+      },
+      "type": "object"
+    }
+  },
+  "title": "My schema",
+  "type": "object"
 }
 ```
 

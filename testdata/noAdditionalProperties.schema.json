@@ -1,43 +1,55 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "object": {
-            "type": "object",
-            "additionalProperties": false
-        },
-        "objectWithAdditionalPropertiesAllowed": {
-            "type": "object",
-            "additionalProperties": true
-        },
-        "objectOfObjects": {
-            "type": "object",
-            "patternProperties": {
-                "^.*$": {
-                    "type": "object",
-                    "additionalProperties": false
-                }
-            },
-            "additionalProperties": false
-        },
-        "objectOfObjectsWithInnerAdditionalPropertiesAllowed": {
-            "type": "object",
-            "patternProperties": {
-                "^.*$": {
-                    "type": "object",
-                    "additionalProperties": true
-                }
-            },
-            "additionalProperties": false
-        },
-        "global": {
-            "description": "Global values shared between all subcharts",
-            "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
-            "type": [
-                "object",
-                "null"
-            ]
-        }
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "object": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false
     },
-    "additionalProperties": false
+    "objectWithAdditionalPropertiesAllowed": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
+    },
+    "objectOfObjects": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "patternProperties": {
+        "^.*$": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "objectOfObjectsWithInnerAdditionalPropertiesAllowed": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "patternProperties": {
+        "^.*$": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "global": {
+      "description": "Global values shared between all subcharts",
+      "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
 }

@@ -1,18 +1,30 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "resources": {
-            "$ref": "foo.json",
-            "type": "object",
-            "properties": {
-                "limits": {
-                    "type": "object"
-                },
-                "requests": {
-                    "type": "object"
-                }
-            }
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "resources": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "foo.json"
         }
+      ],
+      "properties": {
+        "limits": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "requests": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
     }
+  }
 }

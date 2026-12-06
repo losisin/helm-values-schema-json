@@ -157,6 +157,9 @@ type Schema struct {
 	Hidden           bool  `json:"-" yaml:"-"`
 	RequiredByParent bool  `json:"-" yaml:"-"`
 	Nullable         *bool `json:"-" yaml:"-"`
+	// HasNonNullValue is set when the schema comes from a non-null value in a values file,
+	// meaning Helm deletes the key when a user sets it to null.
+	HasNonNullValue bool `json:"-" yaml:"-"`
 }
 
 func (s *Schema) IsZero() bool {
@@ -349,7 +352,7 @@ func getSchemaURL(draft int) (string, error) {
 }
 
 func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema, error) {
-	schema := &Schema{}
+	schema := &Schema{HasNonNullValue: !isNullNode(valNode)}
 
 	var orderedMapProperties []*Schema
 
@@ -408,7 +411,12 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 		}
 
 	case yaml.ScalarNode:
-		schema.Type = getScalarType(valNode.ShortTag())
+		typ := getScalarType(valNode.ShortTag())
+		// treat "foo: null" as "allow any value" instead of "only allow null"
+		// using "!=" instead of "![Type.IsNull]" to avoid filtering out potential multi-type
+		if typ != TypeNull {
+			schema.Type = typ
+		}
 	}
 
 	schemaComments, helmDocsComments := getComments(keyNode, valNode, useHelmDocs)
@@ -439,6 +447,11 @@ func parseNode(ptr Ptr, keyNode, valNode *yaml.Node, useHelmDocs bool) (*Schema,
 	}
 
 	return schema, nil
+}
+
+// isNullNode reports whether the YAML node is a null value, such as "null", "~", or empty.
+func isNullNode(node *yaml.Node) bool {
+	return node.Kind == yaml.ScalarNode && node.ShortTag() == "!!null"
 }
 
 // Subschemas iterates through all [Schema] fields on schema.
@@ -708,6 +721,8 @@ const (
 	TypeNumber
 	TypeObject
 	TypeString
+
+	TypeAny = TypeArray | TypeBoolean | TypeInteger | TypeNull | TypeNumber | TypeObject | TypeString
 )
 
 var ErrInvalidType = errors.New("invalid type, must be one of: array, boolean, integer, null, number, object, string")
@@ -754,7 +769,7 @@ func (t *Type) Add(typ Type) bool {
 	if t.Contains(typ) {
 		return false
 	}
-	*t |= typ
+	*t = t.With(typ)
 	return true
 }
 
@@ -762,9 +777,12 @@ func (t *Type) Delete(typ Type) bool {
 	if !t.Contains(typ) {
 		return false
 	}
-	*t &= ^typ
+	*t = t.Without(typ)
 	return true
 }
+
+func (t Type) With(typ Type) Type    { return t | typ }
+func (t Type) Without(typ Type) Type { return t & (^typ) }
 
 func (t Type) Len() int {
 	return bits.OnesCount8(uint8(t))

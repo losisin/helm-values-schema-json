@@ -1,22 +1,31 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "app": {
-            "type": "object",
-            "properties": {
-                "settings": {
-                    "type": "object",
-                    "properties": {
-                        "namespace": {
-                            "type": "array",
-                            "items": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "app": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "settings": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "namespace": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
+          }
         }
+      }
     }
+  }
 }
