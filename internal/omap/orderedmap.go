@@ -7,7 +7,7 @@ import (
 	"iter"
 	"slices"
 
-	"github.com/losisin/helm-values-schema-json/v2/internal/yamlutil"
+	"github.com/losisin/helm-values-schema-json/v3/internal/yamlutil"
 	"go.yaml.in/yaml/v3"
 )
 

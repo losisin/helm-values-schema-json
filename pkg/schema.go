@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
+	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 	"go.yaml.in/yaml/v3"
 )
 

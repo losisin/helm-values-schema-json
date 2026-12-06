@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/losisin/helm-values-schema-json/v2/internal/omap"
+	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 )
 
 // Bundle will use default loader settings to bundle all $ref into $defs
