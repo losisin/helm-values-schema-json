@@ -15,17 +15,18 @@
                     ]
                 },
                 "version": {
-                    "oneOf": [
+                    "anyOf": [
                         {
-                            "type": [
-                                "string",
-                                "null"
-                            ]
+                            "type": "null"
                         },
                         {
-                            "type": [
-                                "number",
-                                "null"
+                            "oneOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "number"
+                                }
                             ]
                         }
                     ]
@@ -50,15 +51,19 @@
                     }
                 },
                 "digest": {
-                    "allOf": [
+                    "anyOf": [
                         {
-                            "type": [
-                                "string",
-                                "null"
-                            ]
+                            "type": "null"
                         },
                         {
-                            "minLength": 14
+                            "allOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "minLength": 14
+                                }
+                            ]
                         }
                     ]
                 }
@@ -79,18 +84,15 @@
                 "nodes": {
                     "anyOf": [
                         {
-                            "type": [
-                                "number",
-                                "null"
-                            ],
+                            "type": "number",
                             "multipleOf": 3
                         },
                         {
-                            "type": [
-                                "number",
-                                "null"
-                            ],
+                            "type": "number",
                             "multipleOf": 5
+                        },
+                        {
+                            "type": "null"
                         }
                     ]
                 }

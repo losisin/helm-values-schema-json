@@ -19,10 +19,7 @@
             ],
             "properties": {
                 "repository": {
-                    "type": [
-                        "string",
-                        "null"
-                    ]
+                    "type": "string"
                 },
                 "tag": {
                     "readOnly": true,
@@ -42,10 +39,7 @@
             }
         },
         "nameOverride": {
-            "type": [
-                "string",
-                "null"
-            ]
+            "type": "string"
         },
         "service": {
             "type": [
@@ -93,16 +87,10 @@
                 "null"
             ],
             "items": {
-                "type": [
-                    "object",
-                    "null"
-                ],
+                "type": "object",
                 "properties": {
                     "key": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                        "type": "string"
                     }
                 }
             }
@@ -116,34 +104,19 @@
             "minItems": 1,
             "uniqueItems": true,
             "items": {
-                "type": [
-                    "object",
-                    "null"
-                ],
+                "type": "object",
                 "properties": {
                     "key": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                        "type": "string"
                     },
                     "operator": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                        "type": "string"
                     },
                     "value": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                        "type": "string"
                     },
                     "effect": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                        "type": "string"
                     }
                 }
             }
@@ -181,48 +154,27 @@
                                         "null"
                                     ],
                                     "items": {
-                                        "type": [
-                                            "object",
-                                            "null"
-                                        ],
+                                        "type": "object",
                                         "properties": {
                                             "matchExpressions": {
-                                                "type": [
-                                                    "array",
-                                                    "null"
-                                                ],
+                                                "type": "array",
                                                 "items": {
-                                                    "type": [
-                                                        "object",
-                                                        "null"
-                                                    ],
+                                                    "type": "object",
                                                     "properties": {
                                                         "key": {
                                                             "examples": [
                                                                 "topology.kubernetes.io/zone",
                                                                 "kubernetes.io/hostname"
                                                             ],
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "operator": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "values": {
-                                                            "type": [
-                                                                "array",
-                                                                "null"
-                                                            ],
+                                                            "type": "array",
                                                             "items": {
-                                                                "type": [
-                                                                    "string",
-                                                                    "null"
-                                                                ]
+                                                                "type": "string"
                                                             }
                                                         }
                                                     }
@@ -239,57 +191,30 @@
                                 "null"
                             ],
                             "items": {
-                                "type": [
-                                    "object",
-                                    "null"
-                                ],
+                                "type": "object",
                                 "properties": {
                                     "weight": {
-                                        "type": [
-                                            "integer",
-                                            "null"
-                                        ]
+                                        "type": "integer"
                                     },
                                     "preference": {
                                         "$id": "https://example.com/schema.json",
-                                        "type": [
-                                            "object",
-                                            "null"
-                                        ],
+                                        "type": "object",
                                         "properties": {
                                             "matchExpressions": {
-                                                "type": [
-                                                    "array",
-                                                    "null"
-                                                ],
+                                                "type": "array",
                                                 "items": {
-                                                    "type": [
-                                                        "object",
-                                                        "null"
-                                                    ],
+                                                    "type": "object",
                                                     "properties": {
                                                         "key": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "operator": {
-                                                            "type": [
-                                                                "string",
-                                                                "null"
-                                                            ]
+                                                            "type": "string"
                                                         },
                                                         "values": {
-                                                            "type": [
-                                                                "array",
-                                                                "null"
-                                                            ],
+                                                            "type": "array",
                                                             "items": {
-                                                                "type": [
-                                                                    "string",
-                                                                    "null"
-                                                                ]
+                                                                "type": "string"
                                                             }
                                                         }
                                                     }
@@ -298,10 +223,7 @@
                                         },
                                         "patternProperties": {
                                             "^[a-z]$": {
-                                                "type": [
-                                                    "string",
-                                                    "null"
-                                                ]
+                                                "type": "string"
                                             }
                                         }
                                     }
@@ -428,10 +350,7 @@
                         "null"
                     ],
                     "items": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                        "type": "string"
                     }
                 },
                 "resources": {
