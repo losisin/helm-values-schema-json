@@ -456,7 +456,7 @@ type Nullable string
 const (
 	// Don't change anything. Keep explicit '# @schema nullable: ...'
 	NullableNone Nullable = "none"
-	// Apply nullable by default on all schemas, including chart values and any bundled schemas.
+	// Apply nullable by default on all object properties, including in bundled schemas.
 	NullableAll Nullable = "all"
 )
 

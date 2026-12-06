@@ -191,7 +191,7 @@ All properties are made `nullable` by default, to match Helm's coalescing
 feature: <https://github.com/helm/helm/blob/v4.3.2/pkg/chart/common/util/coalesce.go>
 
 The `nullable` annotation is a shorthand that adds or removes `null` from the value's type.
-It is semantically identical to listing or omitting `null` in [Multiple types](#multiple-types),
+It is semantically identical to listing or omitting `null` in [Multiple types](#multiple-types):
 
 ```yaml
 # These are equivalent:
@@ -221,14 +221,14 @@ replicaCount3: 3 # @schema nullable
 }
 ```
 
-When nullable is turned on by globally, you can opt-out by setting `nullable: false`
+When nullable is turned on globally, you can opt out by setting `nullable: false`:
 
 ```yaml
 replicaCount: 3 # @schema nullable: false
 ```
 
 ```json
-"replicaCount1": {
+"replicaCount": {
   "type": "integer"
 }
 ```
@@ -253,7 +253,7 @@ It does not apply to:
   are made nullable too, following the same rules.
 
 In special cases, such as when using `$ref`, `allOf`, `if`/`then`/`else`, etc,
-then we wrap it in `anyOf: [{type: null}, {...}]` to preserve the nullablility:
+then we wrap it in `anyOf: [{type: null}, {...}]` to preserve the nullability:
 
 ```yaml
 resources: {} # @schema $ref: $k8s/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements
