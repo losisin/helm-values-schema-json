@@ -1091,6 +1091,106 @@ func TestApplyMarkdownDescription(t *testing.T) {
 	}
 }
 
+func TestApplyNullable(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		setting Nullable
+		schema  *Schema
+		want    *Schema
+	}{
+		{
+			name:    "none keeps types",
+			setting: NullableNone,
+			schema:  &Schema{Items: &Schema{Type: TypeString}},
+			want:    &Schema{Items: &Schema{Type: TypeString}},
+		},
+		{
+			name:    "unset setting keeps types",
+			setting: "",
+			schema:  &Schema{Items: &Schema{Type: TypeString | TypeNull}},
+			want:    &Schema{Items: &Schema{Type: TypeString | TypeNull}},
+		},
+		{
+			name:    "all skips root",
+			setting: NullableAll,
+			schema:  &Schema{Type: TypeObject, Ref: "root.json"},
+			want:    &Schema{Type: TypeObject, Ref: "root.json"},
+		},
+		{
+			name:    "all adds null",
+			setting: NullableAll,
+			schema:  &Schema{Items: &Schema{Type: TypeString}},
+			want:    &Schema{Items: &Schema{Type: TypeString | TypeNull}},
+		},
+		{
+			name:    "all keeps unset type",
+			setting: NullableAll,
+			schema:  &Schema{Items: &Schema{Description: "any"}},
+			want:    &Schema{Items: &Schema{Description: "any"}},
+		},
+		{
+			name:    "explicit false removes null",
+			setting: NullableAll,
+			schema:  &Schema{Items: &Schema{Type: TypeString | TypeNull, Nullable: new(false)}},
+			want:    &Schema{Items: &Schema{Type: TypeString, Nullable: new(false)}},
+		},
+		{
+			name:    "explicit true adds null",
+			setting: NullableNone,
+			schema:  &Schema{Items: &Schema{Type: TypeString, Nullable: new(true)}},
+			want:    &Schema{Items: &Schema{Type: TypeString | TypeNull, Nullable: new(true)}},
+		},
+		{
+			name:    "enum adds null",
+			setting: NullableAll,
+			schema:  &Schema{Items: &Schema{Enum: []any{"a"}}, AdditionalItems: &Schema{Enum: []any{"a", nil}}},
+			want:    &Schema{Items: &Schema{Enum: []any{"a", nil}}, AdditionalItems: &Schema{Enum: []any{"a", nil}}},
+		},
+		{
+			name:    "skips not",
+			setting: NullableAll,
+			schema:  &Schema{Items: &Schema{Not: &Schema{Type: TypeString, Items: &Schema{Type: TypeString}}}},
+			want:    &Schema{Items: &Schema{Not: &Schema{Type: TypeString, Items: &Schema{Type: TypeString}}}},
+		},
+		{
+			name:    "ref without type",
+			setting: NullableAll,
+			schema:  &Schema{Items: &Schema{Ref: "foo.json", Description: "foo"}},
+			want: &Schema{Items: &Schema{
+				Description: "foo",
+				AnyOf:       []*Schema{{Type: TypeNull}, {Ref: "foo.json"}},
+			}},
+		},
+		{
+			name:    "ref with null type",
+			setting: NullableAll,
+			schema:  &Schema{Items: &Schema{Ref: "foo.json", Type: TypeNull}},
+			want: &Schema{Items: &Schema{
+				Type:  TypeNull,
+				AnyOf: []*Schema{{Type: TypeNull}, {Ref: "foo.json"}},
+			}},
+		},
+		{
+			name:    "ref with anyOf",
+			setting: NullableAll,
+			schema:  &Schema{Items: &Schema{Ref: "foo.json", AnyOf: []*Schema{{Type: TypeString}}}},
+			want: &Schema{Items: &Schema{
+				AnyOf: []*Schema{{Type: TypeString | TypeNull}},
+				AllOf: []*Schema{{AnyOf: []*Schema{{Type: TypeNull}, {Ref: "foo.json"}}}},
+			}},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			applyNullable(test.schema, test.setting)
+			testutil.Equal(t, test.want, test.schema)
+		})
+	}
+}
+
 func TestIsAppliedInPlace(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

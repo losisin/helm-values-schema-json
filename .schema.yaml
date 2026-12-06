@@ -71,6 +71,15 @@ useHelmDocs: true # @schema default: false
 # Flag: --markdown-description
 markdownDescription: keep # @schema enum: [keep, copy, only, drop]; default: keep
 
+# -- Change nullable behavior
+#
+# One of:
+#   "all": make all types nullable by default in generated schema, including in bundled schemas (default).
+#   "none": makes no changes, keeping explicit 'nullable' intact.
+#
+# Flag: --nullable
+nullable: none # @schema enum: [all, none]; default: all
+
 # -- Default additionalProperties to false for all objects in the schema.
 # Objects that also get properties from an in-place applicator ("$ref", "allOf",
 # "anyOf", "oneOf", "if"/"then"/"else", "dependentSchemas") get

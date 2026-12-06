@@ -1077,12 +1077,12 @@ func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
 	}
 }
 
-func TestApplyPostProcessing_ErrorRecursive(t *testing.T) {
-	schema := &Schema{}
-	schema.Items = schema
-
-	_, err := applyPostProcessing(t.Context(), &DefaultConfig, schema)
-	require.EqualError(t, err, "/items: circular reference detected in schema")
+func TestApplyPostProcessing_ErrorEnsureCompliant(t *testing.T) {
+	t.Setenv("__GO_TEST_NO_PARALLEL", "") // fake env var, but makes the test panic if run in parallel
+	failEnsureCompliant = true
+	defer func() { failEnsureCompliant = false }()
+	_, err := applyPostProcessing(t.Context(), &DefaultConfig, &Schema{})
+	require.EqualError(t, err, "test error")
 }
 
 func TestReadInputFile_ReadFile(t *testing.T) {

@@ -187,37 +187,61 @@ app: &app
 
 ### Nullable
 
-The `nullable` annotation is a shorthand that adds `null` to the value's type, so the value may also be omitted or set to `null`. It is semantically identical to listing `null` in [Multiple types](#multiple-types), but reuses the type inferred from the value instead of repeating it.
+All properties are made `nullable` by default, to match Helm's coalescing
+feature: <https://github.com/helm/helm/blob/v4.3.2/pkg/chart/common/util/coalesce.go>
+
+The `nullable` annotation is a shorthand that adds or removes `null` from the value's type.
+It is semantically identical to listing or omitting `null` in [Multiple types](#multiple-types),
 
 ```yaml
-# These two are equivalent:
-replicaCount: # @schema type:[integer, null]
-replicaCount: # @schema type: integer; nullable
+# These are equivalent:
+replicaCount1: # @schema type: [integer, null]
+replicaCount2: # @schema type: integer; nullable
+replicaCount3: 3 # @schema nullable
 ```
 
 ```json
-"replicaCount": {
-    "type": [
-        "integer",
-        "null"
-    ]
+"replicaCount1": {
+  "type": [
+    "integer",
+    "null"
+  ]
+},
+"replicaCount2": {
+  "type": [
+    "integer",
+    "null"
+  ]
+},
+"replicaCount3": {
+  "type": [
+    "integer",
+    "null"
+  ]
 }
 ```
 
-When no explicit `type` is given, `nullable` appends `null` to the type inferred from the YAML value:
+When nullable is turned on by globally, you can opt-out by setting `nullable: false`
 
 ```yaml
-nameOverride: "" # @schema nullable
+replicaCount: 3 # @schema nullable: false
 ```
 
 ```json
-"nameOverride": {
-    "type": [
-        "string",
-        "null"
-    ]
+"replicaCount1": {
+  "type": "integer"
 }
 ```
+
+You can control the default behavior with the `--nullable` flag or `nullable` config.
+The flag/config value must be one of:
+
+- `all`: add in `null` to all types, except where you specify `nullable: false` (default).
+- `none`: only keep `null` in the type when set explicitly.
+
+This will then apply to all subschemas across the entire generated schema file,
+including bundled schemas. However, we cannot change nullable on `$ref` when
+no using bundling.
 
 ### Enum
 

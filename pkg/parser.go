@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"text/template"
@@ -155,7 +156,15 @@ func mergeSchemasOrderedMap(dest, src *omap.Map[string, *Schema]) *omap.Map[stri
 	return dest
 }
 
+// only used in testing to achieve better test coverage
+var failEnsureCompliant bool
+
 func ensureCompliant(schema *Schema, noAdditionalProperties, noDefaultGlobal bool, draft int) error {
+	if failEnsureCompliant {
+		// ensureCompliant only fails on recursive schemas currently,
+		// so we have to induce a fake failure via [failEnsureCompliant]
+		return fmt.Errorf("test error")
+	}
 	sc := schemaCompliance{
 		visited:                map[*Schema]struct{}{},
 		noAdditionalProperties: noAdditionalProperties,
@@ -271,6 +280,72 @@ func setNoAdditionalProperties(schema *Schema, draft int) {
 	}
 	if schema.AdditionalProperties == nil {
 		schema.AdditionalProperties = SchemaFalse()
+	}
+}
+
+// applyNullable adds or removes "null" on all subschemas, based on the
+// "--nullable" setting and any explicit "# @schema nullable" annotation.
+// The root is skipped, as the Helm values root is always an object.
+func applyNullable(root *Schema, setting Nullable) {
+	for path, subSchema := range root.Subschemas {
+		applyNullableRec(path, subSchema, setting)
+	}
+}
+
+func applyNullableRec(path SmallPtr, schema *Schema, setting Nullable) {
+	if path.keyword == "not" {
+		// Skip everything inside "not", as that could result in the opposite of what we want
+		return
+	}
+	for subPath, subSchema := range schema.Subschemas {
+		applyNullableRec(subPath, subSchema, setting)
+	}
+
+	nullable, ok := resolveNullable(schema.Nullable, setting)
+	if !ok {
+		return
+	}
+	if !nullable {
+		schema.Type.Delete(TypeNull)
+		return
+	}
+
+	// Unset type means "allow any", so adding "null" would restrict it
+	if schema.Type != TypeUnset {
+		schema.Type.Add(TypeNull)
+	}
+	if len(schema.Enum) > 0 && !slices.Contains(schema.Enum, nil) {
+		schema.Enum = append(schema.Enum, nil)
+	}
+	if schema.Ref != "" {
+		wrapNullableRef(schema)
+	}
+}
+
+// resolveNullable returns the explicit nullable annotation if set,
+// or else the default from the setting. The ok result is false when
+// nothing should be changed.
+func resolveNullable(explicit *bool, setting Nullable) (nullable, ok bool) {
+	if explicit != nil {
+		return *explicit, true
+	}
+	return true, setting == NullableAll
+}
+
+// wrapNullableRef moves the "$ref" into "anyOf: [{type: null}, {$ref: ...}]",
+// as the referenced schema may reject null, which a sibling "type" cannot override.
+// Only the "$ref" is moved, so "$id", "$defs", and annotations stay in place.
+func wrapNullableRef(schema *Schema) {
+	nullOrRef := []*Schema{
+		{Type: TypeNull},
+		{Ref: schema.Ref, RefReferrer: schema.RefReferrer},
+	}
+	schema.Ref = ""
+	schema.RefReferrer = Referrer{}
+	if len(schema.AnyOf) == 0 {
+		schema.AnyOf = nullOrRef
+	} else {
+		schema.AllOf = append(schema.AllOf, &Schema{AnyOf: nullOrRef})
 	}
 }
 

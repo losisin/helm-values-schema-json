@@ -192,6 +192,8 @@ func applyPostProcessing(ctx context.Context, config *Config, schema *Schema) (*
 		setNoAdditionalProperties(schema, config.Draft)
 	}
 
+	applyNullable(schema, config.Nullable)
+
 	// Ensure merged Schema is JSON Schema compliant
 	if err := ensureCompliant(schema, config.NoAdditionalProperties, config.NoDefaultGlobal, config.Draft); err != nil {
 		return nil, err

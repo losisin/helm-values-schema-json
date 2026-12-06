@@ -155,9 +155,6 @@ func convertScalarsToString(slice []any) {
 }
 
 func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) error {
-	// nullable is applied after the loop so it merges "null" into the final
-	// type regardless of the order keywords appear in the comment.
-	var nullable bool
 	// Same for the const/default shorthands: they read the YAML node, and
 	// skipProperties changes what that node contributes, so they cannot be
 	// resolved until every annotation in the comment has been seen.
@@ -237,7 +234,8 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 			}
 			schema.Type = typ
 		case "nullable":
-			if err := processBoolComment(&nullable, value); err != nil {
+			schema.Nullable = new(bool)
+			if err := processBoolComment(schema.Nullable, value); err != nil {
 				return fmt.Errorf("nullable: %w", err)
 			}
 		case "title":
@@ -390,11 +388,6 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 			schema.Default = value
 		}
 	}
-
-	if nullable {
-		schema.Type.Add(TypeNull)
-	}
-
 	return nil
 }
 
@@ -486,33 +479,6 @@ func valueNodeFlags(keyNode, valNode *yaml.Node) (hidden bool, err error) {
 		}
 	}
 	return hidden, nil
-}
-
-// appendNullType adds "null" to the schema type, turning a single type into a
-// list and leaving an existing "null" untouched. It backs the `nullable`
-// annotation, e.g. `# @schema nullable` on a string value yields
-// `"type": ["string", "null"]`.
-func appendNullType(t any) any {
-	switch v := t.(type) {
-	case nil:
-		return "null"
-	case string:
-		if v == "null" {
-			return v
-		}
-		return []any{v, "null"}
-	case []any:
-		// v is the freshly built type list owned solely by schema.Type, so
-		// appending in place is safe.
-		for _, item := range v {
-			if s, ok := item.(string); ok && s == "null" {
-				return v
-			}
-		}
-		return append(v, "null")
-	default:
-		return t
-	}
 }
 
 func processObjectComment[T any](dest *T, comment string) error {
