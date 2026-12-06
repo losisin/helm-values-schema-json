@@ -1285,6 +1285,24 @@ func TestApplyNullable(t *testing.T) {
 			}),
 		},
 		{
+			name:    "dynamicRef wraps",
+			setting: NullableAll,
+			schema:  nullableTestProp(&Schema{DynamicRef: "#meta", DynamicRefReferrer: ReferrerDir("foo"), Type: TypeObject}),
+			want: nullableTestProp(&Schema{
+				Type:  TypeObject | TypeNull,
+				AnyOf: []*Schema{{Type: TypeNull}, {DynamicRef: "#meta", DynamicRefReferrer: ReferrerDir("foo")}},
+			}),
+		},
+		{
+			name:    "recursiveRef wraps",
+			setting: NullableAll,
+			schema:  nullableTestProp(&Schema{RecursiveRef: "#", Type: TypeObject}),
+			want: nullableTestProp(&Schema{
+				Type:  TypeObject | TypeNull,
+				AnyOf: []*Schema{{Type: TypeNull}, {RecursiveRef: "#"}},
+			}),
+		},
+		{
 			name:    "wrap drops null type",
 			setting: NullableAll,
 			schema:  nullableTestProp(&Schema{Type: TypeNull, If: &Schema{}}),

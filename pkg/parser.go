@@ -352,6 +352,8 @@ func resolveNullable(schema *Schema, required bool, setting Nullable) (nullable,
 // which a sibling "type" cannot override.
 func needsNullableWrap(schema *Schema) bool {
 	return schema.Ref != "" ||
+		schema.DynamicRef != "" ||
+		schema.RecursiveRef != "" ||
 		len(schema.AllOf) > 0 ||
 		len(schema.OneOf) > 0 ||
 		schema.If != nil ||
@@ -365,9 +367,9 @@ func needsNullableWrap(schema *Schema) bool {
 func wrapNullable(schema *Schema) {
 	inner := &Schema{AnyOf: schema.AnyOf}
 	// Copied, as [ensureCompliant] drops "type" from the outer schema because of the "anyOf".
-	// Skipped for "$ref", as the referenced schema knows the type better than the
+	// Skipped for references, as the referenced schema knows the type better than the
 	// one inferred from the value, e.g. "type: null" from an empty value.
-	if schema.Ref == "" {
+	if schema.Ref == "" && schema.DynamicRef == "" && schema.RecursiveRef == "" {
 		inner.Type = schema.Type
 		// Already allowed by the outer "anyOf", and would otherwise
 		// make the inner schema only allow null for empty values
@@ -377,6 +379,9 @@ func wrapNullable(schema *Schema) {
 	// "not" may reject null, but that's left to the user.
 	move(&inner.Ref, &schema.Ref)
 	move(&inner.RefReferrer, &schema.RefReferrer)
+	move(&inner.DynamicRef, &schema.DynamicRef)
+	move(&inner.DynamicRefReferrer, &schema.DynamicRefReferrer)
+	move(&inner.RecursiveRef, &schema.RecursiveRef)
 	move(&inner.AllOf, &schema.AllOf)
 	move(&inner.OneOf, &schema.OneOf)
 	move(&inner.If, &schema.If)
