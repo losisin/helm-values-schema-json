@@ -460,59 +460,59 @@ Output will be something like this:
 
 ```json
 {
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "type": "object",
-    "properties": {
-        "deep": {
-            "type": "object",
-            "properties": {
-                "deep1": {
-                    "type": "object",
-                    "properties": {
-                        "deep2": {
-                            "type": "object",
-                            "properties": {
-                                "deep3": {
-                                    "type": "object",
-                                    "properties": {
-                                        "deep4": {
-                                            "type": "string"
-                                        }
-                                    }
-                                }
-                            }
-                        }
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "deep": {
+      "type": "object",
+      "properties": {
+        "deep1": {
+          "type": "object",
+          "properties": {
+            "deep2": {
+              "type": "object",
+              "properties": {
+                "deep3": {
+                  "type": "object",
+                  "properties": {
+                    "deep4": {
+                      "type": "string"
                     }
+                  }
                 }
+              }
             }
-        },
-        "dummyList": {
-            "type": "array",
-            "items": {
-                "type": "string"
-            }
-        },
-        "key1": {
-            "type": "string"
-        },
-        "key2": {
-            "type": "integer"
-        },
-        "key3": {
-            "type": "object"
-        },
-        "key4": {
-            "type": "array"
-        },
-        "nodeSelector": {
-            "type": "object",
-            "properties": {
-                "kubernetes.io/hostname": {
-                    "type": "string"
-                }
-            }
+          }
         }
+      }
+    },
+    "dummyList": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "key1": {
+      "type": "string"
+    },
+    "key2": {
+      "type": "integer"
+    },
+    "key3": {
+      "type": "object"
+    },
+    "key4": {
+      "type": "array"
+    },
+    "nodeSelector": {
+      "type": "object",
+      "properties": {
+        "kubernetes.io/hostname": {
+          "type": "string"
+        }
+      }
     }
+  }
 }
 ```
 
@@ -540,29 +540,29 @@ Generated schema will be:
 
 ```json
 {
-    "$id": "https://example.com/schema",
-    "$ref": "schema/product.json",
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "additionalProperties": true,
-    "description": "This is my schema",
-    "properties": {
-        "image": {
-            "properties": {
-                "pullPolicy": {
-                    "type": "string"
-                },
-                "repository": {
-                    "type": "string"
-                },
-                "tag": {
-                    "type": "string"
-                }
-            },
-            "type": "object"
+  "$id": "https://example.com/schema",
+  "$ref": "schema/product.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "This is my schema",
+  "properties": {
+    "image": {
+      "properties": {
+        "pullPolicy": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
         }
-    },
-    "title": "My schema",
-    "type": "object"
+      },
+      "type": "object"
+    }
+  },
+  "title": "My schema",
+  "type": "object"
 }
 ```
 

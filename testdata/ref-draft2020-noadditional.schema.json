@@ -1,42 +1,42 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-        "resources": {
-            "anyOf": [
-                {
-                    "type": "null"
-                },
-                {
-                    "$ref": "foo.json"
-                }
-            ],
-            "properties": {
-                "limits": {
-                    "type": [
-                        "object",
-                        "null"
-                    ],
-                    "additionalProperties": false
-                },
-                "requests": {
-                    "type": [
-                        "object",
-                        "null"
-                    ],
-                    "additionalProperties": false
-                }
-            },
-            "unevaluatedProperties": false
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "resources": {
+      "anyOf": [
+        {
+          "type": "null"
         },
-        "global": {
-            "description": "Global values shared between all subcharts",
-            "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
-            "type": [
-                "object",
-                "null"
-            ]
+        {
+          "$ref": "foo.json"
         }
+      ],
+      "properties": {
+        "limits": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false
+        },
+        "requests": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "unevaluatedProperties": false
     },
-    "additionalProperties": false
+    "global": {
+      "description": "Global values shared between all subcharts",
+      "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
 }

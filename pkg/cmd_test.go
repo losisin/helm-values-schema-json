@@ -98,7 +98,7 @@ func TestParseFlagsPass(t *testing.T) {
 				Values:              []string{"values.yaml"},
 				Output:              "values.schema.json",
 				Draft:               2020,
-				Indent:              4,
+				Indent:              2,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				BundleRoot:          ".",
 				BaseDir:             ".",
@@ -112,7 +112,7 @@ func TestParseFlagsPass(t *testing.T) {
 				Values:              []string{"values.yaml"},
 				Output:              "values.schema.json",
 				Draft:               2020,
-				Indent:              4,
+				Indent:              2,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				BundleRoot:          ".",
 				BaseDir:             ".",
@@ -122,12 +122,12 @@ func TestParseFlagsPass(t *testing.T) {
 		},
 
 		{
-			[]string{"--values", "values1.yaml values2.yaml", "--indent", "2"},
+			[]string{"--values", "values1.yaml values2.yaml", "--indent", "8"},
 			Config{
 				Values:              []string{"values1.yaml values2.yaml"},
 				Output:              "values.schema.json",
 				Draft:               2020,
-				Indent:              2,
+				Indent:              8,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				BundleRoot:          ".",
 				BaseDir:             ".",
@@ -137,12 +137,12 @@ func TestParseFlagsPass(t *testing.T) {
 		},
 
 		{
-			[]string{"--values", "values.yaml", "--output", "my.schema.json", "--draft", "2019", "--indent", "2"},
+			[]string{"--values", "values.yaml", "--output", "my.schema.json", "--draft", "2019", "--indent", "8"},
 			Config{
 				Values:              []string{"values.yaml"},
 				Output:              "my.schema.json",
 				Draft:               2019,
-				Indent:              2,
+				Indent:              8,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				BundleRoot:          ".",
 				BaseDir:             ".",
@@ -157,7 +157,7 @@ func TestParseFlagsPass(t *testing.T) {
 				Values:              []string{"values.yaml"},
 				Output:              "my.schema.json",
 				Draft:               2019,
-				Indent:              4,
+				Indent:              2,
 				K8sSchemaURL:        "foobar",
 				BundleRoot:          ".",
 				BaseDir:             ".",
@@ -172,7 +172,7 @@ func TestParseFlagsPass(t *testing.T) {
 				Values:              []string{"values.yaml"},
 				Output:              "values.schema.json",
 				Draft:               2020,
-				Indent:              4,
+				Indent:              2,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				BundleRoot:          ".",
 				BaseDir:             ".",
@@ -192,7 +192,7 @@ func TestParseFlagsPass(t *testing.T) {
 			[]string{"--bundle", "--bundle-root", "/foo/bar", "--bundle-without-id"},
 			Config{
 				Values:              []string{"values.yaml"},
-				Indent:              4,
+				Indent:              2,
 				Output:              "values.schema.json",
 				Draft:               2020,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
@@ -208,7 +208,7 @@ func TestParseFlagsPass(t *testing.T) {
 			[]string{"--bundle=true", "--bundle-root", "/foo/bar", "--bundle-without-id=true"},
 			Config{
 				Values:              []string{"values.yaml"},
-				Indent:              4,
+				Indent:              2,
 				Output:              "values.schema.json",
 				Draft:               2020,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
@@ -224,7 +224,7 @@ func TestParseFlagsPass(t *testing.T) {
 			[]string{"--bundle=false", "--bundle-root", "", "--bundle-without-id=false"},
 			Config{
 				Values:              []string{"values.yaml"},
-				Indent:              4,
+				Indent:              2,
 				Output:              "values.schema.json",
 				Draft:               2020,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
@@ -241,7 +241,7 @@ func TestParseFlagsPass(t *testing.T) {
 			[]string{"--use-helm-docs"},
 			Config{
 				Values:              []string{"values.yaml"},
-				Indent:              4,
+				Indent:              2,
 				Output:              "values.schema.json",
 				Draft:               2020,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
@@ -256,7 +256,7 @@ func TestParseFlagsPass(t *testing.T) {
 			[]string{"--use-helm-docs=false"},
 			Config{
 				Values:              []string{"values.yaml"},
-				Indent:              4,
+				Indent:              2,
 				Output:              "values.schema.json",
 				Draft:               2020,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
@@ -325,7 +325,7 @@ values:
   - testdata/meta.yaml
 output: values.schema.json
 draft: 2020
-indent: 2
+indent: 8
 bundle: true
 bundleRoot: ./
 bundleWithoutID: true
@@ -352,7 +352,7 @@ schemaRoot:
 				},
 				Output:              "values.schema.json",
 				Draft:               2020,
-				Indent:              2,
+				Indent:              8,
 				Bundle:              true,
 				BundleRoot:          ".",
 				BundleWithoutID:     true,
@@ -378,7 +378,7 @@ schemaRoot:
 				Values:              []string{"values.yaml"},
 				Output:              "values.schema.json",
 				Draft:               2020,
-				Indent:              4,
+				Indent:              2,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				BundleRoot:          ".",
 				BaseDir:             ".",
@@ -580,7 +580,7 @@ schemaRoot:
 				"--values=flagInput.yaml",
 				"--output=flagOutput.json",
 				"--draft=2019",
-				"--indent=2",
+				"--indent=8",
 				"--no-additional-properties=false",
 				"--no-default-global=false",
 				"--k8s-schema-url=flagURL",
@@ -598,7 +598,7 @@ schemaRoot:
 				Values:                 []string{"flagInput.yaml"},
 				Output:                 "flagOutput.json",
 				Draft:                  2019,
-				Indent:                 2,
+				Indent:                 8,
 				NoAdditionalProperties: false,
 				K8sSchemaURL:           "flagURL",
 				BundleRoot:             ".",
@@ -623,7 +623,7 @@ schemaRoot:
 values: [fileInput.yaml]
 output: fileOutput.json
 draft: 2020
-indent: 4
+indent: 8
 noAdditionalProperties: true
 noDefaultGlobal: true
 k8sSchemaURL: fileURL
@@ -643,7 +643,7 @@ schemaRoot:
 				Values:                 []string{"fileInput.yaml"},
 				Output:                 "fileOutput.json",
 				Draft:                  2020,
-				Indent:                 4,
+				Indent:                 8,
 				K8sSchemaURL:           "fileURL",
 				BundleRoot:             ".",
 				BaseDir:                ".",
@@ -718,7 +718,7 @@ schemaRoot:
 				"--values=flagInput.yaml",
 				"--output=flagOutput.json",
 				"--draft=2019",
-				"--indent=2",
+				"--indent=8",
 				"--no-additional-properties=false",
 				"--no-default-global=false",
 				"--k8s-schema-url=flagURL",
@@ -736,7 +736,7 @@ schemaRoot:
 				Values:              []string{"flagInput.yaml"},
 				Output:              "flagOutput.json",
 				Draft:               2019,
-				Indent:              2,
+				Indent:              8,
 				K8sSchemaURL:        "flagURL",
 				BundleRoot:          ".",
 				BaseDir:             ".",

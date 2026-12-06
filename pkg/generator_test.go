@@ -33,7 +33,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				},
 				Output:   "../testdata/output.json",
 				Draft:    2020,
-				Indent:   4,
+				Indent:   2,
 				Nullable: NullableAuto,
 				SchemaRoot: SchemaRoot{
 					ID:                   "https://example.com/schema",
@@ -49,7 +49,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "noAdditionalProperties",
 			config: &Config{
 				Draft:                  2020,
-				Indent:                 4,
+				Indent:                 2,
 				NoAdditionalProperties: true,
 				Nullable:               NullableAuto,
 				Values: []string{
@@ -64,7 +64,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "k8s ref alias",
 			config: &Config{
 				Draft:            2020,
-				Indent:           4,
+				Indent:           2,
 				K8sSchemaURL:     "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				K8sSchemaVersion: "v1.33.1",
 				Nullable:         NullableAuto,
@@ -80,7 +80,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "ref draft 7",
 			config: &Config{
 				Draft:    7,
-				Indent:   4,
+				Indent:   2,
 				Nullable: NullableAuto,
 				Values: []string{
 					"../testdata/ref.yaml",
@@ -93,7 +93,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "ref draft 2020",
 			config: &Config{
 				Draft:    2020,
-				Indent:   4,
+				Indent:   2,
 				Nullable: NullableAuto,
 				Values: []string{
 					"../testdata/ref.yaml",
@@ -111,7 +111,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "ref draft 2020 noAdditionalProperties",
 			config: &Config{
 				Draft:                  2020,
-				Indent:                 4,
+				Indent:                 2,
 				NoAdditionalProperties: true,
 				Nullable:               NullableAuto,
 				Values: []string{
@@ -129,7 +129,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "root ref draft 2020 noAdditionalProperties",
 			config: &Config{
 				Draft:                  2020,
-				Indent:                 4,
+				Indent:                 2,
 				NoAdditionalProperties: true,
 				Nullable:               NullableAuto,
 				Values: []string{
@@ -147,7 +147,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/simple",
 			config: &Config{
 				Draft:      2020,
-				Indent:     4,
+				Indent:     2,
 				Bundle:     true,
 				BundleRoot: "../",
 				Nullable:   NullableAuto,
@@ -162,7 +162,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/simple-disabled",
 			config: &Config{
 				Draft:    2020,
-				Indent:   4,
+				Indent:   2,
 				Bundle:   false,
 				Nullable: NullableAuto,
 				Values: []string{
@@ -176,7 +176,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/without-id",
 			config: &Config{
 				Draft:           2020,
-				Indent:          4,
+				Indent:          2,
 				Bundle:          true,
 				BundleWithoutID: true,
 				BundleRoot:      "../",
@@ -192,7 +192,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/nested",
 			config: &Config{
 				Draft:      2020,
-				Indent:     4,
+				Indent:     2,
 				Bundle:     true,
 				BundleRoot: "..",
 				Nullable:   NullableAuto,
@@ -207,7 +207,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/nested-without-id",
 			config: &Config{
 				Draft:           2020,
-				Indent:          4,
+				Indent:          2,
 				Bundle:          true,
 				BundleWithoutID: true,
 				BundleRoot:      "..",
@@ -223,7 +223,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/fragment",
 			config: &Config{
 				Draft:      2020,
-				Indent:     4,
+				Indent:     2,
 				Bundle:     true,
 				BundleRoot: "..",
 				Nullable:   NullableAuto,
@@ -238,7 +238,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/fragment-without-id",
 			config: &Config{
 				Draft:           2020,
-				Indent:          4,
+				Indent:          2,
 				Bundle:          true,
 				BundleWithoutID: true,
 				BundleRoot:      "..",
@@ -254,7 +254,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/namecollision",
 			config: &Config{
 				Draft:      2020,
-				Indent:     4,
+				Indent:     2,
 				Bundle:     true,
 				BundleRoot: "..",
 				Nullable:   NullableAuto,
@@ -269,7 +269,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/yaml",
 			config: &Config{
 				Draft:      2020,
-				Indent:     4,
+				Indent:     2,
 				Bundle:     true,
 				BundleRoot: "..",
 				Nullable:   NullableAuto,
@@ -285,7 +285,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/root-ref",
 			config: &Config{
 				Draft:      2020,
-				Indent:     4,
+				Indent:     2,
 				Bundle:     true,
 				BundleRoot: "..",
 				SchemaRoot: SchemaRoot{
@@ -311,7 +311,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/root-ref-noAdditionalProperties",
 			config: &Config{
 				Draft:                  2020,
-				Indent:                 4,
+				Indent:                 2,
 				Bundle:                 true,
 				BundleRoot:             "..",
 				NoAdditionalProperties: true,
@@ -332,7 +332,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/root-ref-draft7",
 			config: &Config{
 				Draft:      7,
-				Indent:     4,
+				Indent:     2,
 				Bundle:     true,
 				BundleRoot: "..",
 				SchemaRoot: SchemaRoot{
@@ -351,7 +351,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/absolute path",
 			config: &Config{
 				Draft:      2020,
-				Indent:     4,
+				Indent:     2,
 				Bundle:     true,
 				BundleRoot: filepath.Clean("/"),
 				Nullable:   NullableAuto,
@@ -367,7 +367,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/multiple-values-with-id",
 			config: &Config{
 				Draft:           2020,
-				Indent:          4,
+				Indent:          2,
 				Bundle:          true,
 				BundleRoot:      "..",
 				BundleWithoutID: false,
@@ -389,7 +389,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/multiple-values-without-id",
 			config: &Config{
 				Draft:           2020,
-				Indent:          4,
+				Indent:          2,
 				Bundle:          true,
 				BundleRoot:      "..",
 				BundleWithoutID: true,
@@ -412,7 +412,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/ref-relative-to-id",
 			config: &Config{
 				Draft:      2020,
-				Indent:     4,
+				Indent:     2,
 				Bundle:     true,
 				BundleRoot: "..",
 				Nullable:   NullableAuto,
@@ -428,7 +428,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "bundle/ref-relative-to-id-without-id",
 			config: &Config{
 				Draft:           2020,
-				Indent:          4,
+				Indent:          2,
 				Bundle:          true,
 				BundleRoot:      "..",
 				BundleWithoutID: true, // <!>
@@ -445,7 +445,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			name: "helm-docs",
 			config: &Config{
 				Draft:       2020,
-				Indent:      4,
+				Indent:      2,
 				UseHelmDocs: true,
 				Nullable:    NullableAuto,
 				Values: []string{

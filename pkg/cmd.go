@@ -297,7 +297,7 @@ var DefaultConfig = Config{
 	Values:              []string{"values.yaml"},
 	Output:              "values.schema.json",
 	Draft:               2020,
-	Indent:              4,
+	Indent:              2,
 	MarkdownDescription: MarkdownDescriptionKeep,
 	Nullable:            NullableAuto,
 

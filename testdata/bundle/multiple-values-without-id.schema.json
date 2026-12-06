@@ -1,88 +1,88 @@
 {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$ref": "#/$defs/simple-subschema.schema.json",
-    "type": "object",
-    "properties": {
-        "image": {
-            "$ref": "#/$defs/simple-subschema.schema.json",
-            "type": "null"
-        },
-        "resources": {
-            "type": [
-                "object",
-                "null"
-            ],
-            "properties": {
-                "requests": {
-                    "type": [
-                        "object",
-                        "null"
-                    ],
-                    "properties": {
-                        "cpu": {
-                            "type": [
-                                "string",
-                                "null"
-                            ]
-                        },
-                        "memory": {
-                            "type": [
-                                "string",
-                                "null"
-                            ]
-                        }
-                    }
-                },
-                "limits": {
-                    "type": [
-                        "object",
-                        "null"
-                    ],
-                    "properties": {
-                        "cpu": {
-                            "type": [
-                                "string",
-                                "null"
-                            ]
-                        },
-                        "memory": {
-                            "type": [
-                                "string",
-                                "null"
-                            ]
-                        }
-                    }
-                }
-            }
-        }
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/simple-subschema.schema.json",
+  "type": "object",
+  "properties": {
+    "image": {
+      "$ref": "#/$defs/simple-subschema.schema.json",
+      "type": "null"
     },
-    "$defs": {
-        "simple-subschema.schema.json": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
-            "type": "object",
-            "properties": {
-                "repository": {
-                    "type": "string"
-                },
-                "pullPolicy": {
-                    "description": "This sets the pull policy for images.",
-                    "type": "string",
-                    "enum": [
-                        "IfNotPresent",
-                        "Always",
-                        "Never"
-                    ]
-                },
-                "tag": {
-                    "description": "Overrides the image tag whose default is the chart appVersion.",
-                    "type": [
-                        "string",
-                        "null"
-                    ]
-                }
+    "resources": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "requests": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "cpu": {
+              "type": [
+                "string",
+                "null"
+              ]
             },
-            "additionalProperties": false
+            "memory": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "limits": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "cpu": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "memory": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
         }
+      }
     }
+  },
+  "$defs": {
+    "simple-subschema.schema.json": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "description": "This sets the pull policy for images.",
+          "type": "string",
+          "enum": [
+            "IfNotPresent",
+            "Always",
+            "Never"
+          ]
+        },
+        "tag": {
+          "description": "Overrides the image tag whose default is the chart appVersion.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }
