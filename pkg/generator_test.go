@@ -1284,3 +1284,44 @@ func TestWriteOutputFile_WriteToStdoutError(t *testing.T) {
 		_ = os.Remove("-")
 	}()
 }
+
+func TestCheckForCharts(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-check-*")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "values.yaml"), []byte("foo: bar\n"), 0o644))
+	output := filepath.Join(dir, "values.schema.json")
+
+	cmd := NewCmd()
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+	ctx := ContextWithLogger(t.Context(), t)
+
+	err = CheckForCharts(ctx, []string{dir}, cb, false)
+	require.ErrorContains(t, err, "schema is out of date")
+	assert.NoFileExists(t, output)
+
+	require.NoError(t, GenerateForCharts(ctx, []string{dir}, cb, false))
+	require.NoError(t, CheckForCharts(ctx, []string{dir}, cb, false))
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "values.yaml"), []byte("foo: 123\n"), 0o644))
+	before, err := os.ReadFile(output)
+	require.NoError(t, err)
+	err = CheckForCharts(ctx, []string{dir}, cb, false)
+	require.ErrorContains(t, err, "schema is out of date")
+	after, err := os.ReadFile(output)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+}
+
+func TestCheckForCharts_Errors(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-check-*")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "values.yaml"), []byte("foo: bar\n"), 0o644))
+
+	cmd := NewCmd()
+	require.NoError(t, cmd.Flags().Set("output", "-"))
+	cb, err := NewConfigBuilder(cmd)
+	require.NoError(t, err)
+	ctx := ContextWithLogger(t.Context(), t)
+
+	err = CheckForCharts(ctx, []string{dir}, cb, false)
+	require.ErrorContains(t, err, `--check cannot be combined with --output="-"`)
+}

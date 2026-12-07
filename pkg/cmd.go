@@ -72,6 +72,9 @@ func NewCmd() *cobra.Command {
 				return err
 			}
 			multipleCharts := argsOpts.Recursive || len(dirs) > 1
+			if check, _ := cmd.Flags().GetBool("check"); check {
+				return CheckForCharts(cmd.Context(), dirs, cb, multipleCharts)
+			}
 			return GenerateForCharts(cmd.Context(), dirs, cb, multipleCharts)
 		},
 		SilenceErrors: true,
@@ -99,6 +102,7 @@ func NewCmd() *cobra.Command {
 
 	cmd.Flags().StringSliceP("values", "f", DefaultConfig.Values, "One or more YAML files as inputs. Use comma-separated list or supply flag multiple times")
 	cmd.Flags().StringP("output", "o", DefaultConfig.Output, "Output file path")
+	cmd.Flags().Bool("check", false, "Do not write the schema. Exit with an error if the existing output file is missing or differs from the generated schema")
 	cmd.Flags().Int("draft", DefaultConfig.Draft, "Draft version (4, 6, 7, 2019, or 2020)")
 	cmd.Flags().Bool("no-additional-properties", false, "Default additionalProperties to false for all objects in the schema, or unevaluatedProperties where properties also come from a $ref or allOf")
 	cmd.Flags().Bool("no-default-global", false, "Disable automatic injection of 'global' property when schema root does not allow it")
