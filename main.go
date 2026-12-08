@@ -1,12 +1,17 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"runtime/debug"
 	"strings"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/losisin/helm-values-schema-json/v3/pkg"
+	"github.com/mattn/go-colorable"
 )
 
 // This is set by goreleaser using ldflags
@@ -23,8 +28,25 @@ func main() {
 
 	cmd.SetOut(os.Stdout)
 	cmd.SetErr(os.Stderr)
-	if err := cmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, "Error:", err)
+
+	logger := slog.New(clilog.NewHandler(colorable.NewColorableStderr(), &clilog.HandlerOptions{
+		Level: slog.LevelInfo,
+		Color: false, // TODO: will enable colors in future PR
+		ReplaceAttr: func(a slog.Attr) slog.Attr {
+			switch a.Key {
+			case "took", "size", "url", "path", "source", "err", "error":
+				a.Key = ""
+			}
+			return a
+		},
+	}))
+	slog.SetDefault(logger)
+	ctx := clilog.WithContext(context.Background(), logger)
+
+	if err := cmd.ExecuteContext(ctx); err != nil {
+		if !errors.Is(err, pkg.ErrExit) {
+			logger.Error("Error", "error", err)
+		}
 		osExit(1)
 	}
 }
