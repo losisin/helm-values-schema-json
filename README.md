@@ -140,6 +140,7 @@ Flags:
       --bundle-cache-min string                          Minimum cache duration for downloaded schemas, e.g. 24h or 30m. Raises short server Cache-Control max-age values; empty follows the server
       --bundle-root string                               Root directory to allow local referenced files to be loaded from (default current working directory)
       --bundle-without-id[=true|false]                   Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension
+      --check[=true|false]                               Do not write the schema. Exit with an error if the existing output file is missing or differs from the generated schema
       --config string                                    Config file for setting defaults.
                                                          When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
                                                          When set, the same config file is used for all chart directories. (default ".schema.yaml")

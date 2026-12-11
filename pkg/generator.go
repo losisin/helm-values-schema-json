@@ -45,6 +45,67 @@ func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder, mu
 	return nil
 }
 
+func CheckForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder, multipleCharts bool) error {
+	configs := make([]*Config, len(dirs))
+	for i, dir := range dirs {
+		config, err := cb.Build(dir)
+		if err != nil {
+			return chartError("load config", dir, multipleCharts, err)
+		}
+		if err := assertStdioUsage(config, multipleCharts); err != nil {
+			return chartError("load config", dir, multipleCharts, err)
+		}
+		if config.Output == "-" {
+			return chartError("check schema", dir, multipleCharts, errors.New(`--check cannot be combined with --output="-"`))
+		}
+		configs[i] = config
+	}
+	var outdated []string
+	for i, dir := range dirs {
+		upToDate, err := CheckJsonSchema(ctx, configs[i])
+		if err != nil {
+			return chartError("check schema", dir, multipleCharts, err)
+		}
+		if !upToDate {
+			outdated = append(outdated, filepath.FromSlash(configs[i].Output))
+		}
+	}
+	if len(outdated) > 0 {
+		return fmt.Errorf("schema is out of date, re-generate it: %s", strings.Join(outdated, ", "))
+	}
+	LoggerFromContext(ctx).Log("JSON schema is up to date")
+	return nil
+}
+
+func CheckJsonSchema(ctx context.Context, config *Config) (bool, error) {
+	mergedSchema, err := buildJSONSchema(ctx, config)
+	if err != nil {
+		return false, err
+	}
+	jsonBytes, err := marshalSchema(mergedSchema, strings.Repeat(" ", config.Indent))
+	if err != nil {
+		return false, err
+	}
+	existing, err := os.ReadFile(filepath.Clean(filepath.FromSlash(config.Output)))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("read output schema: %w", err)
+	}
+	return bytes.Equal(existing, jsonBytes), nil
+}
+
+func marshalSchema(schema *Schema, indent string) ([]byte, error) {
+	jsonBytes, err := json.Marshal(schema,
+		jsontext.WithIndent(indent),
+		json.Deterministic(true))
+	if err != nil {
+		return nil, err
+	}
+	return append(jsonBytes, '\n'), nil
+}
+
 func assertStdioUsage(config *Config, multipleCharts bool) error {
 	if !multipleCharts {
 		return nil // allowed
@@ -245,13 +306,10 @@ func WriteOutput(ctx context.Context, mergedSchema *Schema, outputPath, indent s
 	logger := LoggerFromContext(ctx)
 
 	// If validation is successful, marshal the schema and save to the file
-	jsonBytes, err := json.Marshal(mergedSchema,
-		jsontext.WithIndent(indent),
-		json.Deterministic(true))
+	jsonBytes, err := marshalSchema(mergedSchema, indent)
 	if err != nil {
 		return err
 	}
-	jsonBytes = append(jsonBytes, '\n')
 
 	// Write the JSON schema to the output file
 	if err := writeOutputFile(os.Stdout, outputPath, jsonBytes); err != nil {
