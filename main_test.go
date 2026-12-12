@@ -14,6 +14,8 @@ import (
 )
 
 func TestMain(t *testing.T) {
+	t.Setenv("NO_COLOR", "1") // in case FORCE_COLOR is set, e.g. by CI
+
 	tests := []struct {
 		name             string
 		args             []string
@@ -48,7 +50,7 @@ func TestMain(t *testing.T) {
 				"--output", "testdata/main/values.schema.json",
 				"--values", "testdata/basic.yaml",
 			},
-			expectedOut:   "JSON schema successfully generated",
+			expectedOut:   "✓ values.schema.json",
 			expectedError: "",
 		},
 		{
@@ -79,7 +81,7 @@ func TestMain(t *testing.T) {
 			args: []string{
 				"schema",
 			},
-			expectedOut: "JSON schema successfully generated",
+			expectedOut: "✓ config.schema.json",
 		},
 	}
 

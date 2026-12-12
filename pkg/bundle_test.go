@@ -32,7 +32,7 @@ func TestBundleWithLoader_RemoveIDsError(t *testing.T) {
 		withoutIDs   = true
 	)
 
-	ctx := ContextWithLogger(t.Context(), t)
+	ctx := contextWithTestLogger(t)
 	err := bundleWithLoader(ctx, loader, schema, absOutputDir, withoutIDs)
 	assert.ErrorContains(t, err, "remove bundled $id: /$ref: no $defs found that matches $ref=\"foo.json\"")
 }
@@ -74,7 +74,7 @@ func TestBundleWithLoader_RelativeRefInCachedHTTPSchema(t *testing.T) {
 			omap.E("deploy", &Schema{Ref: server.URL + "/v1/deployment.json"}),
 		)}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		require.NoError(t, bundleWithLoader(ctx, loader, schema, dir, false), run)
 		assert.Equal(t, 2, schema.Defs.Len(), run)
 	}
@@ -593,7 +593,7 @@ func TestBundle(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 			err := BundleSchema(ctx, tt.loader, tt.schema, "/")
 			require.NoError(t, err)
 			testutil.Equal(t, tt.want, tt.schema)
@@ -687,7 +687,7 @@ func TestBundle_Errors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 			err := BundleSchema(ctx, tt.loader, tt.schema, "/")
 			assert.EqualError(t, err, tt.wantErr)
 		})
@@ -1268,7 +1268,7 @@ func TestK8sAliasLoader(t *testing.T) {
 			),
 		}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		require.NoError(t, bundleWithLoader(ctx, loader, root, "/", false))
 		// Both local.json and the k8s schema should have been loaded and bundled.
 		assert.NotNil(t, root.Defs)
