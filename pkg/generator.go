@@ -13,9 +13,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
-	"go.yaml.in/yaml/v3"
 )
 
 // GenerateForCharts generates a JSON schema for each chart directory.
@@ -98,78 +95,12 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 		return nil, errors.New("indentation must be an even number")
 	}
 
-	// Initialize a Schema to hold the merged YAML data
-	mergedSchema := &Schema{}
-
-	// Iterate over the input YAML files
-	for _, filePath := range config.Values {
-		fileReferrer, content, err := readInputFile(os.Stdin, filePath, config.BaseDir)
-		if err != nil {
-			return nil, fmt.Errorf("read --values=%q: %w", filePath, err)
-		}
-
-		// Change Window's CRLF to LF line endings
-		// as the YAML parser incorrectly includes them in comments otherwise
-		content = bytes.ReplaceAll(content, []byte("\r\n"), []byte("\n"))
-
-		var node yaml.Node
-		if err := yaml.Unmarshal(content, &node); err != nil {
-			return nil, errors.New("error unmarshalling YAML")
-		}
-
-		if len(node.Content) == 0 {
-			continue // Skip empty files
-		}
-
-		rootNode := node.Content[0]
-		properties := new(omap.Map[string, *Schema])
-		required := []string{}
-
-		for i := 0; i < len(rootNode.Content); i += 2 {
-			keyNode := rootNode.Content[i]
-			valNode := rootNode.Content[i+1]
-			schema, err := parseNode(Ptr{keyNode.Value}, keyNode, valNode, config.UseHelmDocs)
-			if err != nil {
-				return nil, fmt.Errorf("parse schema: %w", err)
-			}
-
-			// Exclude hidden nodes
-			if schema != nil && !schema.Hidden {
-				properties.Set(keyNode.Value, schema)
-				if schema.RequiredByParent {
-					required = append(required, keyNode.Value)
-				}
-			}
-		}
-
-		// Create a temporary Schema to merge from the nodes
-		tempSchema := &Schema{
-			Type:        TypeObject,
-			Properties:  properties,
-			Required:    required,
-			Title:       config.SchemaRoot.Title,
-			Description: config.SchemaRoot.Description,
-			ID:          config.SchemaRoot.ID,
-		}
-
-		tempSchema.SetReferrer(fileReferrer)
-		// Set root $ref after updating the referrer on all other $refs
-		if config.SchemaRoot.Ref != "" {
-			tempSchema.Ref = config.SchemaRoot.Ref
-			tempSchema.RefReferrer = config.SchemaRoot.RefReferrer
-		}
-
-		// Apply "$ref: $k8s/..." transformation
-		if err := updateRefK8sAlias(tempSchema, config.K8sSchemaURL, config.K8sSchemaVersion); err != nil {
-			return nil, fmt.Errorf("%s: %w", filePath, err)
-		}
-
-		// Merge with existing data
-		mergedSchema = mergeSchemas(mergedSchema, tempSchema)
-		mergedSchema.Required = uniqueStringAppend(mergedSchema.Required, required)
+	p := newParser(config)
+	if err := p.ParseFiles(ctx, config.Values...); err != nil {
+		return nil, err
 	}
 
-	return applyPostProcessing(ctx, config, mergedSchema)
+	return applyPostProcessing(ctx, config, p.Finish())
 }
 
 func applyPostProcessing(ctx context.Context, config *Config, schema *Schema) (*Schema, error) {
