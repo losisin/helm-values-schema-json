@@ -31,7 +31,7 @@ func main() {
 
 	logger := slog.New(clilog.NewHandler(colorable.NewColorableStderr(), &clilog.HandlerOptions{
 		Level: slog.LevelInfo,
-		Color: false, // TODO: will enable colors in future PR
+		Color: clilog.ShouldColor(os.Getenv, os.Stderr.Fd()), // can be overridden by --color flag
 		ReplaceAttr: func(a slog.Attr) slog.Attr {
 			switch a.Key {
 			case "took", "size", "url", "path", "source", "err", "error":

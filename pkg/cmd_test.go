@@ -852,20 +852,29 @@ func TestConfigureLogger(t *testing.T) {
 	})
 
 	tests := []struct {
-		name      string
-		args      []string
-		wantLevel slog.Level
-		wantGroup bool
+		name       string
+		args       []string
+		forceColor string
+		wantLevel  slog.Level
+		wantGroup  bool
+		wantColor  bool
 	}{
 		{name: "defaults", args: []string{}, wantLevel: slog.LevelInfo, wantGroup: false},
 		{name: "verbose", args: []string{"--verbose"}, wantLevel: slog.LevelDebug, wantGroup: true},
 		{name: "quiet", args: []string{"--quiet"}, wantLevel: slog.LevelError, wantGroup: false},
 		{name: "both", args: []string{"--verbose", "--quiet"}, wantLevel: slog.LevelError, wantGroup: false},
+		{name: "color auto", args: []string{"--color=auto"}, forceColor: "1", wantLevel: slog.LevelInfo, wantColor: true},
+		{name: "color always", args: []string{"--color=always"}, wantLevel: slog.LevelInfo, wantColor: true},
+		{name: "color never", args: []string{"--color=never"}, forceColor: "1", wantLevel: slog.LevelInfo, wantColor: false},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			handler := clilog.NewHandler(nil, nil)
+			t.Setenv("NO_COLOR", "")
+			t.Setenv("FORCE_COLOR", test.forceColor)
+			t.Setenv("TERM", "dumb") // make "auto" deterministic: no color unless FORCE_COLOR
+
+			handler := clilog.NewHandler(nil, &clilog.HandlerOptions{Color: !test.wantColor})
 			logger := slog.New(handler)
 			ctx := clilog.WithContext(context.Background(), logger)
 			cmd := NewCmd()
@@ -875,6 +884,7 @@ func TestConfigureLogger(t *testing.T) {
 
 			assert.Equal(t, test.wantLevel, handler.Level())
 			assert.Equal(t, test.wantGroup, handler.Group())
+			assert.Equal(t, test.wantColor, handler.Color())
 		})
 	}
 }
@@ -1005,6 +1015,36 @@ func TestMarkdownDescription(t *testing.T) {
 		b, err := MarkdownDescriptionDrop.MarshalText()
 		require.NoError(t, err)
 		require.Equal(t, "drop", string(b))
+	})
+}
+
+func TestColorMode(t *testing.T) {
+	t.Run("set ok", func(t *testing.T) {
+		var val ColorMode
+		require.NoError(t, val.Set(" NEVER "))
+		require.Equal(t, ColorNever, val)
+	})
+	t.Run("set error", func(t *testing.T) {
+		var val ColorMode
+		require.EqualError(t, val.Set("foo"), "must be one of: auto, always, never; but got \"foo\"")
+	})
+	t.Run("enabled", func(t *testing.T) {
+		forceColor := func(key string) string {
+			if key == "FORCE_COLOR" {
+				return "1"
+			}
+			return ""
+		}
+		noColor := func(key string) string {
+			if key == "NO_COLOR" {
+				return "1"
+			}
+			return ""
+		}
+		assert.True(t, ColorAlways.Enabled(noColor, 0))
+		assert.False(t, ColorNever.Enabled(forceColor, 0))
+		assert.True(t, ColorAuto.Enabled(forceColor, 0))
+		assert.False(t, ColorAuto.Enabled(noColor, 0))
 	})
 }
 
