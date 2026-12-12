@@ -118,7 +118,8 @@ func GenerateJsonSchema(ctx context.Context, config *Config) error {
 	}
 
 	logger := clilog.FromContext(ctx)
-	logger.InfoContext(ctx, styledOutput(config.Output),
+	logger.InfoContext(ctx, "",
+		slog.Any("", styledOutput(config.Output)),
 		"size", clilog.Styled(formatSizeBytes(after), clilog.Muted),
 		"diff", styledSizeDiff(before, after),
 		"took", time.Since(start),
@@ -126,11 +127,11 @@ func GenerateJsonSchema(ctx context.Context, config *Config) error {
 	return nil
 }
 
-func styledOutput(output string) string {
+func styledOutput(output string) any {
 	if output == "-" {
-		return "<stdout>"
+		return clilog.Unstyled("<stdout>")
 	}
-	return filepath.Base(output)
+	return clilog.Unstyled(filepath.Base(output)).FileLink(output)
 }
 
 func styledSizeDiff(before, after int) any {

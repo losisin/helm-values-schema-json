@@ -29,9 +29,13 @@ func main() {
 	cmd.SetOut(os.Stdout)
 	cmd.SetErr(os.Stderr)
 
-	logger := slog.New(clilog.NewHandler(colorable.NewColorableStderr(), &clilog.HandlerOptions{
-		Level: slog.LevelInfo,
-		Color: clilog.ShouldColor(os.Getenv, os.Stderr.Fd()), // can be overridden by --color flag
+	stderr := colorable.NewColorableStderr()
+	color := clilog.ShouldColor(os.Getenv, os.Stderr.Fd())
+	logger := slog.New(clilog.NewHandler(stderr, &clilog.HandlerOptions{
+		Level:      slog.LevelInfo,
+		Color:      color, // can be overridden by --color flag
+		Hyperlinks: color && clilog.ShouldHyperlink(os.Getenv, stderr),
+		Width:      clilog.TerminalWidth(os.Stderr.Fd()),
 		ReplaceAttr: func(a slog.Attr) slog.Attr {
 			switch a.Key {
 			case "took", "size", "diff", "url", "path", "source", "err", "error":

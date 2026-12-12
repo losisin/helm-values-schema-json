@@ -156,7 +156,10 @@ func configureLogger(cmd *cobra.Command) {
 	verbose, _ := cmd.Flags().GetBool("verbose")
 	quiet, _ := cmd.Flags().GetBool("quiet")
 	color := *cmd.Flag("color").Value.(*ColorMode)
-	handler.SetColor(color.Enabled(os.Getenv, os.Stderr.Fd()))
+	colorEnabled := color.Enabled(os.Getenv, os.Stderr.Fd())
+	handler.SetColor(colorEnabled)
+	// Users who turn off color expect plain text, without hyperlinks either
+	handler.SetHyperlinks(handler.Hyperlinks() && colorEnabled)
 	handler.SetGroup(verbose && !quiet)
 	if quiet {
 		handler.SetLevel(slog.LevelError)
