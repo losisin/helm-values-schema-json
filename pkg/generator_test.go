@@ -457,6 +457,20 @@ func TestGenerateJsonSchema(t *testing.T) {
 			},
 			templateSchemaFile: "../testdata/helm-docs/values.schema.json",
 		},
+		{
+			name: "shared annotations",
+			config: &Config{
+				Draft:    2020,
+				Indent:   2,
+				Nullable: NullableAuto,
+				Values: []string{
+					"../testdata/sharedAnnotations-1.yaml",
+					"../testdata/sharedAnnotations-2.yaml",
+				},
+				Output: "../testdata/sharedAnnotations_output.json",
+			},
+			templateSchemaFile: "../testdata/sharedAnnotations.schema.json",
+		},
 	}
 
 	for _, tt := range tests {
