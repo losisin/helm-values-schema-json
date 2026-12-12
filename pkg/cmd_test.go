@@ -591,6 +591,7 @@ schemaRoot:
 				"--use-helm-docs=false",
 				"--markdown-description=only",
 				"--nullable=all",
+				"--color=never", // not part of config, so must not affect the result
 				"--schema-root.id=flagID",
 				"--schema-root.ref=flagRef",
 				"--schema-root.title=flagTitle",
