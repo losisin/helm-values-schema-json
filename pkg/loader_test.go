@@ -51,7 +51,7 @@ func TestLoad_Errors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 			_, err := Load(ctx, tt.loader, tt.ref, "/")
 			assert.EqualError(t, err, tt.wantErr)
 		})
@@ -137,7 +137,7 @@ func TestFileLoader_Error(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			loader := NewFileLoader((*RootFS)(root), tt.fsRootPath)
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 			_, err := loader.Load(ctx, tt.url)
 
 			if tt.wantErrIs != nil {
@@ -196,7 +196,7 @@ func TestFileLoader_TestFSError(t *testing.T) {
 	}
 
 	loader := NewFileLoader(root, "")
-	ctx := ContextWithLogger(t.Context(), t)
+	ctx := contextWithTestLogger(t)
 	_, err := loader.Load(ctx, mustParseURL("./some-fake-file.txt"))
 	assert.ErrorContains(t, err, "dummy error")
 }
@@ -232,7 +232,7 @@ func TestURLSchemeLoader_Error(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 			_, err := tt.loader.Load(ctx, tt.url)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
@@ -250,7 +250,7 @@ func TestCacheLoader(t *testing.T) {
 		},
 	})
 
-	ctx := ContextWithLogger(t.Context(), t)
+	ctx := contextWithTestLogger(t)
 	schema1, err := loader.Load(ctx, mustParseURL("foo://"))
 	require.NoError(t, err)
 	schema2, err := loader.Load(ctx, mustParseURL("foo://"))
@@ -390,7 +390,7 @@ func TestHTTPLoader(t *testing.T) {
 				}))
 				defer server.Close()
 
-				ctx := ContextWithLogger(t.Context(), t)
+				ctx := contextWithTestLogger(t)
 
 				loader := NewHTTPLoader(server.Client(), nil)
 				loader.UserAgent = "test/" + t.Name()
@@ -421,7 +421,7 @@ func TestHTTPLoader(t *testing.T) {
 			}))
 			defer server.Close()
 
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 			ctx = ContextWithLoaderReferrer(ctx, "http://some-referrerer")
 
 			loader := NewHTTPLoader(server.Client(), nil)
@@ -458,7 +458,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			w.Header().Set("Cache-Control", "no-cache")
 			return []byte("{}")
 		})
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -470,7 +470,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			w.Header().Set("Cache-Control", "max-age=100")
 			return []byte("{}")
 		})
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -492,7 +492,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			w.Header().Set("Content-Type", "application/yaml")
 			return []byte("$comment: from server\n")
 		})
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -519,7 +519,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			WrittenBy: "v1.2.3",
 		}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -538,7 +538,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			Verbatim: true,
 		}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL+"/schema.json#/properties/foo"))
 		require.NoError(t, err)
 
@@ -568,7 +568,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		require.False(t, otherVersionCached.Expired()) // sanity check
 		cache.m[server.URL] = otherVersionCached
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -596,7 +596,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			WrittenBy: "v0.0.1",
 		}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -616,7 +616,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		}
 		cache.m[server.URL] = alreadyCached
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -638,7 +638,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			Verbatim: true,
 		}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL+"/schemas/a.json"))
 		require.NoError(t, err)
 
@@ -659,7 +659,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			ETag:     "myETag",
 		}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL+"/schemas/a.json"))
 		require.NoError(t, err)
 
@@ -680,7 +680,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		require.False(t, alreadyCached.Expired()) // sanity check
 		cache.m[server.URL] = alreadyCached
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 		testutil.Equal(t, "from server", schema.Comment)
@@ -709,7 +709,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		require.True(t, oldCached.Expired()) // sanity check
 		cache.m[server.URL] = oldCached
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -738,7 +738,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			},
 		}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
 
 		// No error. Should still just work even though the cache isn't.
@@ -765,7 +765,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		cache.m[server.URL] = alreadyCached
 		require.True(t, alreadyCached.Expired()) // sanity check
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -797,7 +797,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		cache.m[server.URL] = alreadyCached
 		require.True(t, alreadyCached.Expired()) // sanity check
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -830,7 +830,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		cache.m[server.URL] = alreadyCached
 		require.True(t, alreadyCached.Expired()) // sanity check
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -868,7 +868,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			},
 		}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		schema, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.NoError(t, err)
 
@@ -906,7 +906,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			},
 		}
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
 		require.ErrorContains(t, err, "request $ref over HTTP:")
 		testutil.Equal(t, 1, requestsReceived)
@@ -1161,7 +1161,7 @@ func TestHTTPLoader_Error(t *testing.T) {
 			}))
 			defer server.Close()
 
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 
 			loader := NewHTTPLoader(server.Client(), nil)
 			_, err := loader.Load(ctx, mustParseURL(server.URL))
@@ -1179,7 +1179,7 @@ func TestHTTPLoader_Error(t *testing.T) {
 		}))
 		defer server.Close()
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 
 		loader := NewHTTPLoader(server.Client(), nil)
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
@@ -1195,7 +1195,7 @@ func TestHTTPLoader_Error(t *testing.T) {
 		}))
 		defer server.Close()
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 
 		loader := NewHTTPLoader(server.Client(), nil)
 		loader.SizeLimit = 20
@@ -1213,7 +1213,7 @@ func TestHTTPLoader_Error(t *testing.T) {
 		}))
 		server.Close() // close now already
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 
 		loader := NewHTTPLoader(server.Client(), nil)
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
@@ -1233,7 +1233,7 @@ func TestHTTPLoader_Error(t *testing.T) {
 		}))
 		defer server.Close()
 
-		ctx := ContextWithLogger(t.Context(), t)
+		ctx := contextWithTestLogger(t)
 
 		loader := NewHTTPLoader(server.Client(), nil)
 		_, err := loader.Load(ctx, mustParseURL(server.URL))
@@ -1245,27 +1245,28 @@ func TestHTTPLoader_NewRequestError(t *testing.T) {
 	failHTTPLoaderNewRequest = true
 	defer func() { failHTTPLoaderNewRequest = false }()
 	loader := NewHTTPLoader(http.DefaultClient, nil)
-	ctx := ContextWithLogger(t.Context(), t)
+	ctx := contextWithTestLogger(t)
 	_, err := loader.Load(ctx, mustParseURL("file://localhost"))
 	assert.ErrorContains(t, err, `create request: `)
 }
 
 func TestFormatSizeBytes(t *testing.T) {
 	tests := []struct {
-		name string
-		size int
-		want string
+		name    string
+		size    int
+		want    string
+		wantNeg string
 	}{
-		{size: 0, want: "0B"},
-		{size: 1000, want: "1000B"},
-		{size: 1999, want: "1999B"},
-		{size: 2000, want: "2KB"},
-		{size: 10_000, want: "10KB"},
-		{size: 1_000_000, want: "1000KB"},
-		{size: 1_999_999, want: "1999KB"},
-		{size: 2_000_000, want: "2MB"},
-		{size: 10_000_000, want: "10MB"},
-		{size: 3_000_000_000_000, want: "3000000MB"},
+		{size: 0, want: "0B", wantNeg: "0B"},
+		{size: 1000, want: "1000B", wantNeg: "-1000B"},
+		{size: 1999, want: "1999B", wantNeg: "-1999B"},
+		{size: 2000, want: "2KB", wantNeg: "-2KB"},
+		{size: 10_000, want: "10KB", wantNeg: "-10KB"},
+		{size: 1_000_000, want: "1000KB", wantNeg: "-1000KB"},
+		{size: 1_999_999, want: "1999KB", wantNeg: "-1999KB"},
+		{size: 2_000_000, want: "2MB", wantNeg: "-2MB"},
+		{size: 10_000_000, want: "10MB", wantNeg: "-10MB"},
+		{size: 3_000_000_000_000, want: "3000000MB", wantNeg: "-3000000MB"},
 	}
 
 	for _, tt := range tests {
@@ -1273,6 +1274,10 @@ func TestFormatSizeBytes(t *testing.T) {
 			got := formatSizeBytes(tt.size)
 			if got != tt.want {
 				t.Errorf("wrong result\nwant: %q\ngot:  %q", tt.want, got)
+			}
+			negative := formatSizeBytes(-tt.size)
+			if negative != tt.wantNeg {
+				t.Errorf("wrong negative result\nwant: %q\ngot:  %q", tt.wantNeg, negative)
 			}
 		})
 	}

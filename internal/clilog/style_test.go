@@ -49,6 +49,8 @@ func TestStyledValue(t *testing.T) {
 		{name: "success", style: Success, want: "\x1b[32mfoo\x1b[39m"},
 		{name: "warning", style: Warning, want: "\x1b[33mfoo\x1b[39m"},
 		{name: "danger", style: Danger, want: "\x1b[31;1mfoo\x1b[0m"},
+		{name: "diff add", style: DiffAdd, want: "\x1b[32mfoo\x1b[39m"},
+		{name: "diff remove", style: DiffRemove, want: "\x1b[31mfoo\x1b[39m"},
 	}
 
 	for _, test := range tests {

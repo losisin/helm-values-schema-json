@@ -23,10 +23,12 @@ func TestExecute(t *testing.T) {
 		wantErr   string
 		wantErrIs error
 		wantOut   string
+		wantLog   string
 	}{
 		{
-			name: "success",
-			args: []string{"--values=../testdata/basic.yaml", "--output=" + os.DevNull},
+			name:    "success",
+			args:    []string{"--values=../testdata/basic.yaml", "--output=" + os.DevNull},
+			wantLog: " ✓ " + filepath.Base(os.DevNull) + "  ",
 		},
 		{
 			name:      "fail reading config",
@@ -34,9 +36,10 @@ func TestExecute(t *testing.T) {
 			wantErrIs: os.ErrNotExist,
 		},
 		{
-			name:    "fail execution",
-			args:    []string{"--values=/non/existing/file.yaml"},
-			wantErr: "error reading YAML file(s)",
+			name:      "fail execution",
+			args:      []string{"--values=/non/existing/file.yaml"},
+			wantErrIs: ErrExit,
+			wantLog:   "error reading YAML file(s)",
 		},
 		{
 			name:    "fail finding charts",
@@ -72,8 +75,9 @@ func TestExecute(t *testing.T) {
 			var buf bytes.Buffer
 			cmd.SetOut(&buf)
 			cmd.SetErr(&buf)
-			cmd.SetArgs(tt.args)
-			err := cmd.Execute()
+			cmd.SetArgs(append(tt.args, "--color=never"))
+			ctx, logs := contextWithLogBuffer(t)
+			err := cmd.ExecuteContext(ctx)
 			switch {
 			case tt.wantErrIs != nil:
 				assert.ErrorIs(t, err, tt.wantErrIs)
@@ -83,6 +87,7 @@ func TestExecute(t *testing.T) {
 				assert.NoError(t, err)
 			}
 			testutil.Equal(t, tt.wantOut, buf.String())
+			assert.Contains(t, logs.String(), tt.wantLog)
 		})
 	}
 }

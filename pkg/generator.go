@@ -9,10 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 )
 
 // GenerateForCharts generates a JSON schema for each chart directory.
@@ -21,6 +25,7 @@ import (
 // can only be used by a single chart. It should be true when targeting multiple
 // charts, or when using "--recursive" even if it only found a single chart.
 func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder, multipleCharts bool) error {
+	start := time.Now()
 	// Load and validate all configs first, so mistakes are reported
 	// before any schema is written.
 	configs := make([]*Config, len(dirs))
@@ -34,10 +39,26 @@ func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder, mu
 		}
 		configs[i] = config
 	}
+	succeededCount := 0
 	for i, dir := range dirs {
-		if err := GenerateJsonSchema(ctx, configs[i]); err != nil {
-			return chartError("generate schema", dir, multipleCharts, err)
+		if generateForChart(ctx, configs[i], dir, multipleCharts) {
+			succeededCount++
 		}
+	}
+
+	failed := succeededCount != len(dirs)
+	if multipleCharts {
+		logger := clilog.FromContext(ctx)
+		level := slog.LevelInfo
+		if failed {
+			level = slog.LevelError
+		}
+		logger.Log(ctx, level,
+			fmt.Sprintf("%d of %d schemas generated", succeededCount, len(dirs)),
+			"took", time.Since(start))
+	}
+	if failed {
+		return ErrExit
 	}
 	return nil
 }
@@ -56,22 +77,74 @@ func assertStdioUsage(config *Config, multipleCharts bool) error {
 }
 
 func chartError(action, dir string, multipleCharts bool, err error) error {
-	if !multipleCharts && dir == "." {
+	if !shouldShowChartName(dir, multipleCharts) {
 		// keep the errors short when not passing any chart directories as arguments.
 		return err
 	}
 	return fmt.Errorf("%s for chart %q: %w", action, dir, err)
 }
 
+func generateForChart(ctx context.Context, config *Config, dir string, multipleCharts bool) bool {
+	if shouldShowChartName(dir, multipleCharts) {
+		logCtx, flush := clilog.WithSectionContext(ctx, dir)
+		defer func() { _ = flush() }() // Ignore errors. If logging fails, there's nowhere else to report it
+		ctx = logCtx
+	}
+
+	if err := GenerateJsonSchema(ctx, config); err != nil {
+		logger := clilog.FromContext(ctx)
+		logger.ErrorContext(ctx, "", "error", err)
+		return false
+	}
+	return true
+}
+
+func shouldShowChartName(dir string, multipleCharts bool) bool {
+	return multipleCharts || dir != "."
+}
+
 // Generate JSON schema
 func GenerateJsonSchema(ctx context.Context, config *Config) error {
+	start := time.Now()
 	mergedSchema, err := buildJSONSchema(ctx, config)
 	if err != nil {
 		return err
 	}
 
 	indentString := strings.Repeat(" ", config.Indent)
-	return WriteOutput(ctx, mergedSchema, filepath.FromSlash(config.Output), indentString)
+	before, after, err := WriteOutput(mergedSchema, filepath.FromSlash(config.Output), indentString)
+	if err != nil {
+		return err
+	}
+
+	logger := clilog.FromContext(ctx)
+	logger.InfoContext(ctx, styledOutput(config.Output),
+		"size", clilog.Styled(formatSizeBytes(after), clilog.Muted),
+		"diff", styledSizeDiff(before, after),
+		"took", time.Since(start),
+	)
+	return nil
+}
+
+func styledOutput(output string) string {
+	if output == "-" {
+		return "<stdout>"
+	}
+	return filepath.Base(output)
+}
+
+func styledSizeDiff(before, after int) any {
+	diff := after - before
+	switch {
+	case before == 0:
+		return clilog.Styled("new", clilog.DiffAdd)
+	case diff == 0:
+		return clilog.Styled("unchanged", clilog.Muted)
+	case diff > 0:
+		return clilog.Styled("+"+formatSizeBytes(diff), clilog.DiffAdd)
+	default:
+		return clilog.Styled(formatSizeBytes(diff), clilog.DiffRemove)
+	}
 }
 
 // buildJSONSchema parses and validates the configured input files and returns
@@ -172,44 +245,43 @@ func readInputFile(stdin io.Reader, filePath, baseDir string) (Referrer, []byte,
 	return ReferrerDir(filepath.Dir(filePathAbs)), content, nil
 }
 
-func WriteOutput(ctx context.Context, mergedSchema *Schema, outputPath, indent string) error {
-	logger := LoggerFromContext(ctx)
-
+func WriteOutput(mergedSchema *Schema, outputPath, indent string) (before, after int, err error) {
 	// If validation is successful, marshal the schema and save to the file
 	jsonBytes, err := json.Marshal(mergedSchema,
 		jsontext.WithIndent(indent),
 		json.Deterministic(true))
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	jsonBytes = append(jsonBytes, '\n')
 
 	// Write the JSON schema to the output file
-	if err := writeOutputFile(os.Stdout, outputPath, jsonBytes); err != nil {
-		return fmt.Errorf("write output schema: %w", err)
+	before, after, err = writeOutputFile(os.Stdout, outputPath, jsonBytes)
+	if err != nil {
+		return 0, 0, fmt.Errorf("write output schema: %w", err)
 	}
 
-	logger.Log("JSON schema successfully generated")
-	return nil
+	return before, after, nil
 }
 
 //gosec:disable G304 -- path is provided by the user, but that's intentional.
-func writeOutputFile(stdout io.Writer, path string, content []byte) error {
+func writeOutputFile(stdout io.Writer, path string, content []byte) (before, after int, err error) {
 	if path == "-" {
-		if _, err := stdout.Write(content); err != nil {
-			return fmt.Errorf("write schema to stdout: %w", err)
+		if _, err = stdout.Write(content); err != nil {
+			return 0, 0, fmt.Errorf("write schema to stdout: %w", err)
 		}
-		return nil
+		return 0, len(content), nil
 	}
 
 	// Don't touch the file if its content is already up to date, so that
 	// modification times stay stable for tooling that watches the file.
-	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, content) {
-		return nil
+	existing, err := os.ReadFile(path)
+	if err == nil && bytes.Equal(existing, content) {
+		return len(existing), len(content), nil
 	}
 
 	if err := os.WriteFile(path, content, 0o600); err != nil {
-		return fmt.Errorf("write output schema: %w", err)
+		return 0, 0, fmt.Errorf("write output schema: %w", err)
 	}
-	return nil
+	return len(existing), len(content), nil
 }
