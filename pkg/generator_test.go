@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -469,7 +471,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 			require.NoError(t, err)
 			tt.config.SchemaRoot.RefReferrer = ReferrerDir(cwd)
 
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 			err = GenerateJsonSchema(ctx, tt.config)
 			require.NoError(t, err, "Error from pkg.GenerateJsonSchema")
 
@@ -717,7 +719,7 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 				assert.NoError(t, err)
 			}
 
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 			err = GenerateJsonSchema(ctx, tt.config)
 			assert.Error(t, err)
 			if err != nil {
@@ -730,7 +732,7 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 func TestGenerateJsonSchema_AbsInputError(t *testing.T) {
 	testutil.MakeGetwdFail(t)
 
-	ctx := ContextWithLogger(t.Context(), t)
+	ctx := contextWithTestLogger(t)
 	err := GenerateJsonSchema(ctx, &Config{
 		Values: []string{"foo/bar.yaml"},
 		Draft:  2020,
@@ -744,7 +746,7 @@ func TestGenerateJsonSchema_AbsOutputError(t *testing.T) {
 	input := testutil.WriteTempFile(t, "values-*.yaml", []byte(""))
 	testutil.MakeGetwdFail(t)
 
-	ctx := ContextWithLogger(t.Context(), t)
+	ctx := contextWithTestLogger(t)
 	err := GenerateJsonSchema(ctx, &Config{
 		Values: []string{input.Name()}, // unaffected by failing [os.Getwd] because it is an absolute path
 		Output: "foo.json",
@@ -760,7 +762,7 @@ func TestGenerateJsonSchema_AbsBundleRootError(t *testing.T) {
 	input := testutil.WriteTempFile(t, "values-*.yaml", []byte(""))
 	testutil.MakeGetwdFail(t)
 
-	ctx := ContextWithLogger(t.Context(), t)
+	ctx := contextWithTestLogger(t)
 	err := GenerateJsonSchema(ctx, &Config{
 		Values:     []string{input.Name()}, // unaffected by failing [os.Getwd] because it is an absolute path
 		Output:     "/tmp/foo.json",        // unaffected by failing [os.Getwd] because it is an absolute path
@@ -790,7 +792,7 @@ func TestGenerateForCharts(t *testing.T) {
 	cb, err := NewConfigBuilder(cmd)
 	require.NoError(t, err)
 
-	ctx := ContextWithLogger(t.Context(), t)
+	ctx, logs := contextWithLogBuffer(t)
 	require.NoError(t, GenerateForCharts(ctx, []string{chartA, chartB}, cb, true))
 
 	cwdAfter, err := os.Getwd()
@@ -800,6 +802,56 @@ func TestGenerateForCharts(t *testing.T) {
 	assert.FileExists(t, filepath.Join(chartA, "custom.schema.json"))
 	assert.NoFileExists(t, filepath.Join(chartA, "values.schema.json"))
 	assert.FileExists(t, filepath.Join(chartB, "values.schema.json"))
+
+	testutil.Equal(t, ""+
+		" ✓ "+chartA+"  custom.schema.json  183B  new\n"+
+		" ✓ "+chartB+"  values.schema.json  186B  new\n"+
+		"\n"+
+		" ✓ 2 of 2 schemas generated\n", logs.String())
+}
+
+func TestGenerateForCharts_PartialFailure(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+	noValues := filepath.Join(dir, "no-values")
+	chartB := filepath.Join(dir, "chart-b")
+	require.NoError(t, os.MkdirAll(noValues, 0o755))
+	require.NoError(t, os.MkdirAll(chartB, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(chartB, "values.yaml"), []byte("lorem: 123\n"), 0o644))
+
+	cb, err := NewConfigBuilder(NewCmd())
+	require.NoError(t, err)
+
+	ctx, logs := contextWithLogBuffer(t)
+	err = GenerateForCharts(ctx, []string{noValues, chartB}, cb, true)
+	require.ErrorIs(t, err, ErrExit)
+
+	assert.FileExists(t, filepath.Join(chartB, "values.schema.json"), "must continue after a failed chart")
+	assert.Contains(t, logs.String(), " ✗ "+noValues+"  read --values=")
+	assert.Contains(t, logs.String(), " ✓ "+chartB+"  values.schema.json")
+	assert.Contains(t, logs.String(), "\n ✗ 1 of 2 schemas generated\n")
+}
+
+func TestGenerateForCharts_CurrentDir(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-chart-*")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "values.yaml"), []byte("lorem: 123\n"), 0o644))
+	t.Chdir(dir)
+
+	cb, err := NewConfigBuilder(NewCmd())
+	require.NoError(t, err)
+
+	ctx, logs := contextWithLogBuffer(t)
+	require.NoError(t, GenerateForCharts(ctx, []string{"."}, cb, false))
+
+	// Neither a chart name prefix, nor a summary
+	testutil.Equal(t, " ✓ values.schema.json  186B  new\n", logs.String())
+}
+
+func hideKeysAndDropTook(attr slog.Attr) slog.Attr {
+	if attr.Key == "took" {
+		return slog.Attr{}
+	}
+	attr.Key = ""
+	return attr
 }
 
 func TestAssertStdioUsage(t *testing.T) {
@@ -867,7 +919,8 @@ func TestGenerateForCharts_Errors(t *testing.T) {
 	tests := []struct {
 		name    string
 		dir     string
-		wantErr string
+		wantErr string // returned as error
+		wantLog string // logged as error, and only ErrExit is returned
 	}{
 		{
 			name:    "invalid config",
@@ -877,12 +930,12 @@ func TestGenerateForCharts_Errors(t *testing.T) {
 		{
 			name:    "chart dir not found",
 			dir:     filepath.Join(dir, "does-not-exist"),
-			wantErr: fmt.Sprintf("generate schema for chart %q: read --values=%q: ", filepath.Join(dir, "does-not-exist"), filepath.Join(dir, "does-not-exist", "values.yaml")),
+			wantLog: fmt.Sprintf(" ✗ %s  read --values=%q: ", filepath.Join(dir, "does-not-exist"), filepath.Join(dir, "does-not-exist", "values.yaml")),
 		},
 		{
 			name:    "generate error",
 			dir:     noValues,
-			wantErr: fmt.Sprintf("generate schema for chart %q: ", noValues),
+			wantLog: fmt.Sprintf(" ✗ %s  ", noValues),
 		},
 	}
 
@@ -894,9 +947,15 @@ func TestGenerateForCharts_Errors(t *testing.T) {
 			cb, err := NewConfigBuilder(NewCmd())
 			require.NoError(t, err)
 
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx, logs := contextWithLogBuffer(t)
 			err = GenerateForCharts(ctx, []string{tt.dir}, cb, false)
-			require.ErrorContains(t, err, tt.wantErr)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+			} else {
+				require.ErrorIs(t, err, ErrExit)
+			}
+			assert.Contains(t, logs.String(), tt.wantLog)
+			assert.NotContains(t, logs.String(), "schemas generated", "no summary when single chart")
 
 			cwdAfter, err := os.Getwd()
 			require.NoError(t, err)
@@ -1077,7 +1136,7 @@ func TestGenerateJsonSchema_AdditionalProperties(t *testing.T) {
 				},
 			}
 
-			ctx := ContextWithLogger(t.Context(), t)
+			ctx := contextWithTestLogger(t)
 			err := GenerateJsonSchema(ctx, config)
 			assert.NoError(t, err)
 
@@ -1181,15 +1240,16 @@ func TestReadInputFile_StdinCwdError(t *testing.T) {
 func TestWriteOutput_JSONError(t *testing.T) {
 	schema := &Schema{Const: func() {}}
 
-	ctx := ContextWithLogger(t.Context(), t)
-	err := WriteOutput(ctx, schema, os.DevNull, "  ")
+	_, _, err := WriteOutput(schema, os.DevNull, "  ")
 	require.ErrorContains(t, err, "marshal from Go func() within \"/const\"")
 }
 
 func TestWriteOutputFile_WriteToFile(t *testing.T) {
 	var stdout io.Writer = nil
-	err := writeOutputFile(stdout, "some_example_output.txt", []byte("some content\n"))
+	before, after, err := writeOutputFile(stdout, "some_example_output.txt", []byte("some content\n"))
 	require.NoError(t, err)
+	assert.Equal(t, 0, before, "before")
+	assert.Equal(t, 13, after, "after")
 	require.FileExists(t, "some_example_output.txt")
 	content, err := os.ReadFile("some_example_output.txt")
 	require.NoError(t, err)
@@ -1205,7 +1265,8 @@ func TestWriteOutputFile_UnchangedContentIsNotRewritten(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "values.schema.json")
 	content := []byte("some content\n")
-	require.NoError(t, writeOutputFile(nil, path, content))
+	_, _, err := writeOutputFile(nil, path, content)
+	require.NoError(t, err)
 
 	before, err := os.Stat(path)
 	require.NoError(t, err)
@@ -1215,14 +1276,20 @@ func TestWriteOutputFile_UnchangedContentIsNotRewritten(t *testing.T) {
 	stale := before.ModTime().Add(-time.Hour)
 	require.NoError(t, os.Chtimes(path, stale, stale))
 
-	require.NoError(t, writeOutputFile(nil, path, content))
+	sizeBefore, sizeAfter, err := writeOutputFile(nil, path, content)
+	require.NoError(t, err)
+	assert.Equal(t, 13, sizeBefore, "size before unchanged write")
+	assert.Equal(t, 13, sizeAfter, "size after unchanged write")
 
 	after, err := os.Stat(path)
 	require.NoError(t, err)
 	testutil.Equal(t, stale.UnixNano(), after.ModTime().UnixNano())
 
 	// A changed schema must still be written.
-	require.NoError(t, writeOutputFile(nil, path, []byte("other content\n")))
+	sizeBefore, sizeAfter, err = writeOutputFile(nil, path, []byte("other content\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 13, sizeBefore, "size before changed write")
+	assert.Equal(t, 14, sizeAfter, "size after changed write")
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
 	testutil.Equal(t, "other content\n", string(got))
@@ -1230,8 +1297,10 @@ func TestWriteOutputFile_UnchangedContentIsNotRewritten(t *testing.T) {
 
 func TestWriteOutputFile_WriteToStdout(t *testing.T) {
 	var stdout bytes.Buffer
-	err := writeOutputFile(&stdout, "-", []byte("some stdout content\n"))
+	before, after, err := writeOutputFile(&stdout, "-", []byte("some stdout content\n"))
 	require.NoError(t, err)
+	assert.Equal(t, 0, before, "before")
+	assert.Equal(t, 20, after, "after")
 	testutil.Equal(t, "some stdout content\n", stdout.String())
 	assert.NoFileExists(t, "-")
 
@@ -1239,6 +1308,30 @@ func TestWriteOutputFile_WriteToStdout(t *testing.T) {
 		// Just in case it creates a file
 		_ = os.Remove("-")
 	}()
+}
+
+func TestStyledOutput(t *testing.T) {
+	assert.Equal(t, "<stdout>", styledOutput("-"))
+	assert.Equal(t, "values.schema.json", styledOutput(filepath.Join("charts", "foo", "values.schema.json")))
+}
+
+func TestStyledSizeDiff(t *testing.T) {
+	tests := []struct {
+		name   string
+		before int
+		after  int
+		want   any
+	}{
+		{name: "new", before: 0, after: 100, want: clilog.Styled("new", clilog.DiffAdd)},
+		{name: "unchanged", before: 100, after: 100, want: clilog.Styled("unchanged", clilog.Muted)},
+		{name: "grew", before: 100, after: 5000, want: clilog.Styled("+4KB", clilog.DiffAdd)},
+		{name: "shrunk", before: 5000, after: 100, want: clilog.Styled("-4KB", clilog.DiffRemove)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, styledSizeDiff(tt.before, tt.after))
+		})
+	}
 }
 
 func TestGenerateJsonSchema_K8sAliasInExternalSchema(t *testing.T) {
@@ -1265,7 +1358,7 @@ func TestGenerateJsonSchema_K8sAliasInExternalSchema(t *testing.T) {
 		Output:           outputFile,
 	}
 
-	ctx := ContextWithLogger(t.Context(), t)
+	ctx := contextWithTestLogger(t)
 	require.NoError(t, GenerateJsonSchema(ctx, config))
 
 	out, err := os.ReadFile(outputFile)
@@ -1276,7 +1369,7 @@ func TestGenerateJsonSchema_K8sAliasInExternalSchema(t *testing.T) {
 
 func TestWriteOutputFile_WriteToStdoutError(t *testing.T) {
 	stdout := ReaderWriterWithError{errors.New("testing error")}
-	err := writeOutputFile(&stdout, "-", []byte("some stdout content\n"))
+	_, _, err := writeOutputFile(&stdout, "-", []byte("some stdout content\n"))
 	require.ErrorContains(t, err, "write schema to stdout: testing error")
 
 	defer func() {

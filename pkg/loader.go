@@ -552,6 +552,9 @@ func ContextWithLoaderReferrer(parent context.Context, referrer string) context.
 }
 
 func formatSizeBytes(size int) string {
+	if size < 0 {
+		return "-" + formatSizeBytes(-size)
+	}
 	switch {
 	case size < 2_000:
 		return fmt.Sprintf("%dB", size)

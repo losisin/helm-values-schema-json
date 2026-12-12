@@ -2,8 +2,6 @@ package pkg
 
 import (
 	"bytes"
-	"context"
-	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -57,7 +55,7 @@ func TestLint(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			ctx := ContextWithLogger(context.Background(), NewLogger(&buf))
+			ctx := ContextWithLogger(t.Context(), NewLogger(&buf))
 			err := Lint(ctx, tt.config, tt.opts)
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
@@ -145,7 +143,7 @@ func TestLintCmd(t *testing.T) {
 			cmd.SetOut(&buf)
 			cmd.SetErr(&buf)
 			cmd.SetArgs(tt.args)
-			ctx := ContextWithLogger(t.Context(), NewLogger(io.Discard))
+			ctx := contextWithTestLogger(t)
 			err := cmd.ExecuteContext(ctx)
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)

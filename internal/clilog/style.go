@@ -11,7 +11,7 @@ import (
 	"github.com/losisin/helm-values-schema-json/v3/internal/yamlutil"
 )
 
-type Style byte
+type Style uint16
 
 const (
 	Plain    Style = (1 << iota) >> 0
@@ -21,6 +21,9 @@ const (
 	Success        // green
 	Warning        // yellow
 	Danger         // red+bold
+
+	DiffAdd    // green
+	DiffRemove // red
 )
 
 func (s Style) Colorize(str string) string {
@@ -31,12 +34,14 @@ func (s Style) Colorize(str string) string {
 		return fmt.Sprintf("\x1b[1m%s\x1b[22m", str)
 	case Accent:
 		return fmt.Sprintf("\x1b[36m%s\x1b[39m", str)
-	case Success:
+	case Success, DiffAdd:
 		return fmt.Sprintf("\x1b[32m%s\x1b[39m", str)
 	case Warning:
 		return fmt.Sprintf("\x1b[33m%s\x1b[39m", str)
 	case Danger:
 		return fmt.Sprintf("\x1b[31;1m%s\x1b[0m", str)
+	case DiffRemove:
+		return fmt.Sprintf("\x1b[31m%s\x1b[39m", str)
 	default:
 		return str
 	}
