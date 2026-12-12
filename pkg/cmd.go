@@ -110,6 +110,7 @@ func NewCmd() *cobra.Command {
 	cmd.PersistentFlags().String("config", DefaultConfigFileName, "Config file for setting defaults.\nWhen not set, each chart directory uses its own '"+DefaultConfigFileName+"' file, if it exists.\nWhen set, the same config file is used for all chart directories.")
 	cmd.PersistentFlags().BoolP("verbose", "v", false, "Show more information in log output (all logs, including debug logs)")
 	cmd.PersistentFlags().BoolP("quiet", "q", false, "Show less information in log output (error logs only)")
+	cmd.PersistentFlags().Var(new(ColorAuto), "color", "Show colored terminal output. One of: auto, always, never")
 
 	cmd.Flags().StringSliceP("values", "f", DefaultConfig.Values, "One or more YAML files as inputs. Use comma-separated list or supply flag multiple times")
 	cmd.Flags().StringP("output", "o", DefaultConfig.Output, "Output file path")
@@ -154,6 +155,8 @@ func configureLogger(cmd *cobra.Command) {
 	// ignore errors, as these flags were already parsed by now
 	verbose, _ := cmd.Flags().GetBool("verbose")
 	quiet, _ := cmd.Flags().GetBool("quiet")
+	color := *cmd.Flag("color").Value.(*ColorMode)
+	handler.SetColor(color.Enabled(os.Getenv, os.Stderr.Fd()))
 	handler.SetGroup(verbose && !quiet)
 	if quiet {
 		handler.SetLevel(slog.LevelError)
@@ -533,4 +536,53 @@ func (m Nullable) MarshalText() (text []byte, err error) { return m.AppendText(n
 // AppendText implements [encoding.TextAppender].
 func (m Nullable) AppendText(b []byte) ([]byte, error) {
 	return append(b, string(m)...), nil
+}
+
+// ColorMode lets the user choose whether log output is colored, via the --color flag.
+type ColorMode string
+
+const (
+	// Enable colored output depending on what we can detect that the terminal supports.
+	ColorAuto ColorMode = "auto"
+	// Always enable colored output.
+	ColorAlways ColorMode = "always"
+	// Never enable colored output.
+	ColorNever ColorMode = "never"
+)
+
+var _ pflag.Value = new(ColorMode(""))
+
+// Set implements [pflag.Value].
+func (m *ColorMode) Set(text string) error {
+	value := ColorMode(strings.ToLower(strings.TrimSpace(text)))
+	switch value {
+	case ColorAuto, ColorAlways, ColorNever:
+		*m = value
+		return nil
+	default:
+		return fmt.Errorf("must be one of: auto, always, never; but got %q", text)
+	}
+}
+
+// String implements [pflag.Value].
+//
+// Shown in help text as default value.
+func (m *ColorMode) String() string { return string(*m) }
+
+// Type implements [pflag.Value].
+//
+// Shown in help text as flag type.
+func (m *ColorMode) Type() string { return "enum" }
+
+// Enabled resolves the user's choice into [clilog.HandlerOptions.Color]
+// for output written to fd. Typically called with [os.Getenv].
+func (m ColorMode) Enabled(getenv func(string) string, fd uintptr) bool {
+	switch m {
+	case ColorAlways:
+		return true
+	case ColorNever:
+		return false
+	default:
+		return clilog.ShouldColor(getenv, fd)
+	}
 }

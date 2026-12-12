@@ -140,7 +140,7 @@ Flags:
       --bundle-cache-min string                          Minimum cache duration for downloaded schemas, e.g. 24h or 30m. Raises short server Cache-Control max-age values; empty follows the server
       --bundle-root string                               Root directory to allow local referenced files to be loaded from (default current working directory)
       --bundle-without-id[=true|false]                   Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension
-      --config string                                    Config file for setting defaults.
+      --color enum                                       Show colored terminal output. One of: auto, always, never (default auto)      --config string                                    Config file for setting defaults.
                                                          When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
                                                          When set, the same config file is used for all chart directories. (default ".schema.yaml")
       --draft int                                        Draft version (4, 6, 7, 2019, or 2020) (default 2020)
@@ -166,6 +166,7 @@ Flags:
                                                          - "all" make all object properties nullable by default.
                                                           (default auto)
   -o, --output string                                    Output file path (default "values.schema.json")
+  -q, --quiet[=true|false]                               Show less information in log output (error logs only)
   -r, --recursive[=true|false]                           Look for chart directories recursively inside the current or provided directories,
                                                          i.e directories that contain all of the '--recursive-markers' files.
       --recursive-markers strings                        Files that '--recursive' searches for when picking directories.
@@ -177,7 +178,8 @@ Flags:
       --schema-root.title string                         JSON schema title
       --use-helm-docs[=true|false]                       Read description from https://github.com/norwoodj/helm-docs comments
   -f, --values strings                                   One or more YAML files as inputs. Use comma-separated list or supply flag multiple times (default [values.yaml])
-  -v, --version[=true|false]                             version for helm schema
+  -v, --verbose[=true|false]                             Show more information in log output (all logs, including debug logs)
+      --version[=true|false]                             version for helm schema
 ```
 
 ### Lint subcommand
@@ -212,9 +214,12 @@ Flags:
       --strict   Fail with a non-zero exit code when any warning is reported
 
 Global Flags:
-      --config string   Config file for setting defaults.
-                        When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
-                        When set, the same config file is used for all chart directories. (default ".schema.yaml")
+      --color enum             Show colored terminal output. One of: auto, always, never (default auto)
+      --config string          Config file for setting defaults.
+                               When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
+                               When set, the same config file is used for all chart directories. (default ".schema.yaml")
+  -q, --quiet[=true|false]     Show less information in log output (error logs only)
+  -v, --verbose[=true|false]   Show more information in log output (all logs, including debug logs)
 ```
 
 ### Bundle subcommand
@@ -250,7 +255,12 @@ Flags:
       --k8s-schema-version string   Version used in the --k8s-schema-url template for $ref: $k8s/... alias
 
 Global Flags:
-      --config string   Config file for setting defaults. (default ".schema.yaml")
+      --color enum             Show colored terminal output. One of: auto, always, never (default auto)
+      --config string          Config file for setting defaults.
+                               When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
+                               When set, the same config file is used for all chart directories. (default ".schema.yaml")
+  -q, --quiet[=true|false]     Show less information in log output (error logs only)
+  -v, --verbose[=true|false]   Show more information in log output (all logs, including debug logs)
 ```
 
 > [!NOTE]

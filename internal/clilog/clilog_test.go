@@ -320,6 +320,17 @@ func TestHandler_SetGroup(t *testing.T) {
 	assert.True(t, handler.Group())
 }
 
+func TestHandler_SetColor(t *testing.T) {
+	var buf bytes.Buffer
+	handler := NewHandler(&buf, &HandlerOptions{Color: false})
+	require.False(t, handler.Color())
+	handler.SetColor(true)
+	assert.True(t, handler.Color())
+
+	slog.New(handler).Info("", "x", Styled("hi", Accent))
+	assert.Equal(t, " \x1b[32m✓\x1b[39m \x1b[2mx=\x1b[22m\x1b[36mhi\x1b[39m\n", buf.String())
+}
+
 func TestHandler_blankLineBetweenKinds(t *testing.T) {
 	var mockWriter MockWriter
 	handler := NewHandler(&mockWriter, nil)

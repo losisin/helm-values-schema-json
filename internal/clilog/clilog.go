@@ -115,8 +115,11 @@ var _ slog.Handler = &Handler{}
 func (h *Handler) Level() slog.Level         { return h.opts.Level }
 func (h *Handler) SetLevel(level slog.Level) { h.opts.Level = level }
 
-func (h *Handler) SetGroup(group bool) { h.opts.Group = group }
 func (h *Handler) Group() bool         { return h.opts.Group }
+func (h *Handler) SetGroup(group bool) { h.opts.Group = group }
+
+func (h *Handler) Color() bool         { return h.opts.Color }
+func (h *Handler) SetColor(color bool) { h.opts.Color = color }
 
 func (h *Handler) Section(title string) (handler *Handler, flush func() error) {
 	if h.section != nil {
