@@ -1,6 +1,8 @@
 package pkg
 
 import (
+	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
@@ -212,7 +214,7 @@ func TestParseNode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode)
+			schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode, nil)
 			require.NoError(t, err)
 			testutil.Equal(t, tt.expectedType, schema.Type, "Schema.Type")
 			testutil.Equal(t, tt.expectedProps, schema.Properties, "Schema.Properties")
@@ -286,8 +288,379 @@ func TestParseNode_Error(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := (&parser{useHelmDocs: tt.useHelmDocs}).parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode)
+			_, err := (&parser{useHelmDocs: tt.useHelmDocs}).parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode, nil)
 			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestParseNode_YAMLAliases(t *testing.T) {
+	tests := []struct {
+		name          string
+		yaml          string
+		expectedProps string
+	}{
+		{
+			name: "scalar alias",
+			yaml: `
+num: &num 3
+other: *num
+`,
+			expectedProps: `{
+				"num":   {"type": "integer"},
+				"other": {"type": "integer"}
+			}`,
+		},
+		{
+			name: "mapping alias",
+			yaml: `
+defaults: &defaults
+  replicas: 1
+copy: *defaults
+`,
+			expectedProps: `{
+				"defaults": {"type": "object", "properties": {"replicas": {"type": "integer"}}},
+				"copy":     {"type": "object", "properties": {"replicas": {"type": "integer"}}}
+			}`,
+		},
+		{
+			name: "alias uses own comment",
+			yaml: `
+name: &name foo
+list:
+  - *name # @schema type:[string, null]
+`,
+			expectedProps: `{
+				"name": {"type": "string"},
+				"list": {"type": "array", "items": {"type": ["string", "null"]}}
+			}`,
+		},
+		{
+			name: "merge key",
+			yaml: `
+defaults: &defaults
+  replicas: 1
+  name: foo
+app:
+  <<: *defaults
+  name: 123
+  port: 80
+`,
+			expectedProps: `{
+				"defaults": {"type": "object", "properties": {
+					"replicas": {"type": "integer"},
+					"name":     {"type": "string"}
+				}},
+				"app": {"type": "object", "properties": {
+					"replicas": {"type": "integer"},
+					"name":     {"type": "integer"},
+					"port":     {"type": "integer"}
+				}}
+			}`,
+		},
+		{
+			name: "merge key written after the key that overrides it",
+			yaml: `
+defaults: &defaults
+  name: foo # @schema minLength: 1
+app:
+  name: 123
+  <<: *defaults
+`,
+			expectedProps: `{
+				"defaults": {"type": "object", "properties": {
+					"name": {"type": "string", "minLength": 1}
+				}},
+				"app": {"type": "object", "properties": {
+					"name": {"type": "integer", "minLength": 1}
+				}}
+			}`,
+		},
+		{
+			name: "merge key with mapping that merges itself",
+			yaml: `
+a: &a
+  <<: *a
+  x: 1
+app:
+  <<: [*a, *a]
+`,
+			expectedProps: `{
+				"a":   {"type": "object", "properties": {"x": {"type": "integer"}}},
+				"app": {"type": "object", "properties": {"x": {"type": "integer"}}}
+			}`,
+		},
+		{
+			name: "merge key with sequence",
+			yaml: `
+a: &a
+  x: 1
+b: &b
+  x: foo
+  y: true
+app:
+  <<: [*a, *b]
+`,
+			expectedProps: `{
+				"a": {"type": "object", "properties": {"x": {"type": "integer"}}},
+				"b": {"type": "object", "properties": {
+					"x": {"type": "string"},
+					"y": {"type": "boolean"}
+				}},
+				"app": {"type": "object", "properties": {
+					"x": {"type": "integer"},
+					"y": {"type": "boolean"}
+				}}
+			}`,
+		},
+		{
+			name: "alias to own parent is not expanded",
+			yaml: `
+app: &app
+  settings:
+    namespace:
+      - *app # @schema type:[string]
+`,
+			expectedProps: `{
+				"app": {"type": "object", "properties": {
+					"settings": {"type": "object", "properties": {
+						"namespace": {"type": "array", "items": {"type": "string"}}
+					}}
+				}}
+			}`,
+		},
+		{
+			name: "merge key with alias to own parent is skipped",
+			yaml: `
+a: &a
+  b:
+    <<: *a
+    c: 1
+`,
+			expectedProps: `{
+				"a": {"type": "object", "properties": {
+					"b": {"type": "object", "properties": {"c": {"type": "integer"}}}
+				}}
+			}`,
+		},
+		{
+			name: "merge key keeps annotations of overridden keys",
+			yaml: `
+base: &base
+  replicas: 1 # @schema minimum: 0; description: from base
+app:
+  <<: *base
+  replicas: 2 # @schema maximum: 3; description: from app
+`,
+			expectedProps: `{
+				"base": {"type": "object", "properties": {
+					"replicas": {"type": "integer", "minimum": 0, "description": "from base"}
+				}},
+				"app": {"type": "object", "properties": {
+					"replicas": {"type": "integer", "minimum": 0, "maximum": 3, "description": "from app"}
+				}}
+			}`,
+		},
+		{
+			name: "merge key with sequence keeps annotations in precedence order",
+			yaml: `
+a: &a
+  x: 1 # @schema description: from a
+b: &b
+  x: 2 # @schema description: from b; maximum: 5
+app:
+  <<: [*a, *b]
+`,
+			expectedProps: `{
+				"a": {"type": "object", "properties": {
+					"x": {"type": "integer", "description": "from a"}
+				}},
+				"b": {"type": "object", "properties": {
+					"x": {"type": "integer", "description": "from b", "maximum": 5}
+				}},
+				"app": {"type": "object", "properties": {
+					"x": {"type": "integer", "description": "from a", "maximum": 5}
+				}}
+			}`,
+		},
+		{
+			name: "merge key hidden is decided by the overriding key",
+			yaml: `
+base: &base
+  x: 1 # @schema hidden: true
+  y: 1
+app:
+  <<: *base
+  x: 2
+  y: 2 # @schema hidden: true
+`,
+			expectedProps: `{
+				"base": {"type": "object", "properties": {
+					"y": {"type": "integer"}
+				}},
+				"app": {"type": "object", "properties": {
+					"x": {"type": "integer"}
+				}}
+			}`,
+		},
+		{
+			name: "quoted merge key is a normal key",
+			yaml: `
+app:
+  "<<": foo
+`,
+			expectedProps: `{
+				"app": {"type": "object", "properties": {"<<": {"type": "string"}}}
+			}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var doc yaml.Node
+			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
+			schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
+			require.NoError(t, err)
+			got, err := json.Marshal(schema.Properties)
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.expectedProps, string(got))
+		})
+	}
+}
+
+func TestParseNode_YAMLMergeKeyOrder(t *testing.T) {
+	const values = `
+port: 80
+<<: [{replicas: 1, image: nginx}, {name: foo, replicas: 3}]
+image: redis
+<<: {tag: latest}
+`
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(values), &doc))
+	schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"port", "replicas", "image", "name", "tag"}, slices.Collect(schema.Properties.Keys()))
+}
+
+func TestParseNode_YAMLAliasesError(t *testing.T) {
+	tests := []struct {
+		name    string
+		yaml    string
+		wantErr string
+	}{
+		{
+			name: "merge key with scalar",
+			yaml: `
+a:
+  <<: foo
+`,
+			wantErr: "/a: merge key \"<<\" must be a mapping or a sequence of mappings",
+		},
+		{
+			name: "invalid annotation on overridden merged key",
+			yaml: `
+a:
+  <<:
+    x: 1 # @schema hidden: foo
+  x: 2
+`,
+			wantErr: "/a/x: parse @schema comments: hidden: invalid boolean",
+		},
+		{
+			name: "nested merge key with scalar",
+			yaml: `
+a:
+  <<:
+    <<: foo
+`,
+			wantErr: "/a: merge key \"<<\" must be a mapping or a sequence of mappings",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var doc yaml.Node
+			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
+			_, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestMappingScanner(t *testing.T) {
+	tests := []struct {
+		name    string
+		yaml    string
+		want    []string
+		wantErr string
+	}{
+		{
+			name: "no merge keys",
+			yaml: `{a: 1, b: 2}`,
+			want: []string{"a=1", "b=2"},
+		},
+		{
+			name: "empty mapping",
+			yaml: `{}`,
+		},
+		{
+			name: "merged pairs come before the direct ones",
+			yaml: `
+port: 80
+<<: {replicas: 1, image: nginx}
+replicas: 2
+`,
+			want: []string{"replicas=1", "image=nginx", "port=80", "replicas=2"},
+		},
+		{
+			name: "sequence is scanned from lowest to highest precedence",
+			yaml: `
+<<: [{x: a}, {x: b, y: b}]
+`,
+			want: []string{"x=b", "y=b", "x=a"},
+		},
+		{
+			name: "nested merge keys",
+			yaml: `
+<<:
+  <<: {x: inner, y: inner}
+  x: outer
+z: direct
+`,
+			want: []string{"x=inner", "y=inner", "x=outer", "z=direct"},
+		},
+		{
+			name:    "merge key with scalar",
+			yaml:    `{a: 1, <<: foo}`,
+			wantErr: `merge key "<<" must be a mapping or a sequence of mappings`,
+		},
+		{
+			name: "nested merge key with scalar",
+			yaml: `
+<<: [{a: 1}, {<<: [foo]}]
+`,
+			wantErr: `merge key "<<" must be a mapping or a sequence of mappings`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var doc yaml.Node
+			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
+
+			var got []string
+			scanner := newMappingScanner(doc.Content[0], nil)
+			for scanner.Scan() {
+				got = append(got, scanner.Key().Value+"="+scanner.Value().Value)
+			}
+
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, scanner.Err(), tt.wantErr)
+				assert.False(t, scanner.Scan(), "Scan after error")
+				return
+			}
+			require.NoError(t, scanner.Err())
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }
