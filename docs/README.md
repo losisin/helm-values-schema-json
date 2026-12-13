@@ -1073,6 +1073,21 @@ result in `$defs`. To enable bundling, use the command-line flags:
   Helm does support `$id`. So this setting is only for better editor
   integration.
 
+- `--bundle-strip-schema auto|keep|drop` controls removal of `$schema` in
+  the bundled subschemas (default: `auto`).
+  Some implementations, such as CUE's JSON Schema importer,
+  fail to parse nested `$schema`.
+
+  - `auto` removes `$schema` from subschemas without `$id`
+    (such as when using `--bundle-without-id`), as `$schema` is only allowed
+    alongside `$id` in subschemas.
+    It also removes redundant `$schema` when it uses the same draft as its
+    parent schema.
+  - `keep` keeps all `$schema` intact.
+  - `drop` removes `$schema` from all subschemas, even when they use a
+    different draft than the root schema.
+    This improves compatibility, but may change how those subschemas are validated.
+
 Bundling supports the following schemes:
 
 ```yaml

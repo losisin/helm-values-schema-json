@@ -1274,3 +1274,112 @@ func TestK8sAliasLoader(t *testing.T) {
 		assert.NotNil(t, root.Defs)
 	})
 }
+
+func TestBundleStripSchemas(t *testing.T) {
+	const (
+		stripTestDraft7    = "http://json-schema.org/draft-07/schema#"
+		stripTestDraft2020 = "https://json-schema.org/draft/2020-12/schema"
+	)
+
+	tests := []struct {
+		mode                  BundleStripSchema
+		wantRoot              string
+		wantSame              string
+		wantSameNoID          string
+		wantOther             string
+		wantOtherSameAsParent string
+		wantOtherSameAsRoot   string
+		wantNoID              string
+		wantInheritsItems     string
+	}{
+		{
+			mode:                  BundleStripSchemaKeep,
+			wantRoot:              stripTestDraft2020,
+			wantSame:              stripTestDraft2020,
+			wantSameNoID:          stripTestDraft2020,
+			wantOther:             stripTestDraft7,
+			wantOtherSameAsParent: stripTestDraft7,
+			wantOtherSameAsRoot:   stripTestDraft2020,
+			wantNoID:              stripTestDraft7,
+			wantInheritsItems:     stripTestDraft2020,
+		},
+		{
+			mode:                BundleStripSchemaAuto,
+			wantRoot:            stripTestDraft2020,
+			wantOther:           stripTestDraft7,
+			wantOtherSameAsRoot: stripTestDraft2020,
+		},
+		{
+			mode:     BundleStripSchemaDrop,
+			wantRoot: stripTestDraft2020,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(string(tt.mode), func(t *testing.T) {
+			schema := &Schema{
+				Schema: stripTestDraft2020,
+				Defs: omap.Of(omap.E("same.json",
+					&Schema{
+						Schema: stripTestDraft2020,
+						ID:     "same.json",
+						Definitions: omap.Of(
+							omap.E("noID", &Schema{Schema: stripTestDraft2020}),
+						),
+					}),
+					omap.E("other.json",
+						&Schema{
+							Schema: stripTestDraft7,
+							ID:     "other.json",
+							Definitions: omap.Of(
+								omap.E("sameAsParent", &Schema{Schema: stripTestDraft7, ID: "nested.json"}),
+								omap.E("sameAsRoot", &Schema{Schema: stripTestDraft2020, ID: "nested2.json"}),
+							),
+						}),
+					omap.E("noID.json", &Schema{Schema: stripTestDraft7}),
+					omap.E("inherits.json", &Schema{
+						ID:    "inherits.json",
+						Items: &Schema{Schema: stripTestDraft2020, ID: "items.json"},
+					}),
+				),
+			}
+
+			BundleStripSchemas(schema, tt.mode)
+
+			other := schema.Defs.Get("other.json")
+			assert.Equal(t, tt.wantRoot, schema.Schema, "root")
+			assert.Equal(t, tt.wantSame, schema.Defs.Get("same.json").Schema, "same")
+			assert.Equal(t, tt.wantSameNoID, schema.Defs.Get("same.json").Definitions.Get("noID").Schema, "sameNoID")
+			assert.Equal(t, tt.wantOther, other.Schema, "other")
+			assert.Equal(t, tt.wantOtherSameAsParent, other.Definitions.Get("sameAsParent").Schema, "otherSameAsParent")
+			assert.Equal(t, tt.wantOtherSameAsRoot, other.Definitions.Get("sameAsRoot").Schema, "otherSameAsRoot")
+			assert.Equal(t, tt.wantNoID, schema.Defs.Get("noID.json").Schema, "noID")
+			assert.Equal(t, tt.wantInheritsItems, schema.Defs.Get("inherits.json").Items.Schema, "inheritsItems")
+		})
+	}
+}
+
+func TestBundleStripSchemas_Nil(t *testing.T) {
+	require.NotPanics(t, func() {
+		BundleStripSchemas(nil, BundleStripSchemaAuto)
+	})
+}
+
+func TestSameSchemaDialect(t *testing.T) {
+	tests := []struct {
+		name string
+		a, b string
+		want bool
+	}{
+		{"exact match", "https://json-schema.org/draft/2020-12/schema", "https://json-schema.org/draft/2020-12/schema", true},
+		{"ignore fragment", "http://json-schema.org/draft-07/schema#", "http://json-schema.org/draft-07/schema", true},
+		{"ignore scheme", "http://json-schema.org/draft-07/schema#", "https://json-schema.org/draft-07/schema#", true},
+		{"different draft", "https://json-schema.org/draft-07/schema#", "https://json-schema.org/draft/2020-12/schema#", false},
+		{"empty", "", "https://json-schema.org/draft/2020-12/schema", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.a+" "+tt.b, func(t *testing.T) {
+			assert.Equal(t, tt.want, sameSchemaDialect(tt.a, tt.b))
+		})
+	}
+}

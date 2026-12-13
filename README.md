@@ -130,7 +130,7 @@ schema-check:
 
 ## Usage
 
-```bash
+```console
 $ helm schema --help
 Usage:
   helm schema [directory] [flags]
@@ -139,6 +139,11 @@ Flags:
       --bundle[=true|false]                              Bundle referenced ($ref) subschemas into a single file inside $defs
       --bundle-cache-min string                          Minimum cache duration for downloaded schemas, e.g. 24h or 30m. Raises short server Cache-Control max-age values; empty follows the server
       --bundle-root string                               Root directory to allow local referenced files to be loaded from (default current working directory)
+      --bundle-strip-schema enum                         Change removal of $schema in bundled subschemas.
+                                                         - "auto" removes $schema when redundant or invalid.
+                                                         - "keep" keeps all $schema intact.
+                                                         - "drop" removes all $schema from subschemas.
+                                                          (default auto)
       --bundle-without-id[=true|false]                   Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension
       --color enum                                       Show colored terminal output. One of: auto, always, never (default auto)      --config string                                    Config file for setting defaults.
                                                          When not set, each chart directory uses its own '.schema.yaml' file, if it exists.
@@ -189,7 +194,7 @@ without generating a schema. It parses the input files using the same parsing as
 schema generation and reports any errors, and warns about unknown fields in the
 config file (`.schema.yaml`):
 
-```bash
+```console
 $ helm schema lint
 No issues found
 ```
@@ -197,14 +202,14 @@ No issues found
 Pass `--strict` to exit with a non-zero code when any warning is reported, which
 is useful in CI:
 
-```bash
+```console
 $ helm schema lint --strict
 warning: line 4: field fooBar is not a known config field
 Found 1 warning(s)
 Error: found 1 warning(s) in strict mode
 ```
 
-```bash
+```console
 $ helm schema lint --help
 Usage:
   helm schema lint [flags]
@@ -228,7 +233,7 @@ Use `helm schema bundle` to run only the bundler on an existing JSON schema file
 and print the bundled result to stdout, without generating a new schema from
 values files:
 
-```bash
+```console
 $ helm schema bundle values.schema.json
 {
   ...
@@ -240,7 +245,7 @@ This resolves every `$ref` in the file, stores the referenced subschemas inside
 `helm schema --bundle` performs while generating a schema, but applied to an
 already-existing schema file.
 
-```bash
+```console
 $ helm schema bundle --help
 Usage:
   helm schema bundle SCHEMA_FILE [flags]
@@ -248,6 +253,11 @@ Usage:
 Flags:
       --bundle-cache-min string     Minimum cache duration for downloaded schemas, e.g. 24h or 30m. Raises short server Cache-Control max-age values; empty follows the server
       --bundle-root string          Root directory to allow local referenced files to be loaded from (default current working directory)
+      --bundle-strip-schema enum    Change removal of $schema in bundled subschemas.
+                                    - "auto" removes $schema when redundant or invalid.
+                                    - "keep" keeps all $schema intact.
+                                    - "drop" removes all $schema from subschemas.
+                                    (default auto)
       --bundle-without-id           Bundle without using $id to reference bundled schemas, which improves compatibility with e.g the VS Code JSON extension
   -h, --help                        help for bundle
       --indent int                  Indentation spaces (even number) (default 4)
@@ -291,6 +301,7 @@ output: values.schema.json
 bundle: false
 bundleRoot: ""
 bundleWithoutID: false
+bundleStripSchema: auto
 bundleCacheMin: ""
 
 k8sSchemaURL: https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/{{ .K8sSchemaVersion }}/
