@@ -6,6 +6,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,13 +23,15 @@ func TestBundleCmd(t *testing.T) {
 		args        []string
 		wantErr     string
 		wantOut     string
+		wantLogs    string
 		wantContain []string
 		wantMissing []string
 	}{
 		{
-			name:    "success",
-			args:    []string{"bundle", "--bundle-root", "../testdata/bundle", "../testdata/bundle/cmd.schema.json"},
-			wantOut: string(golden),
+			name:     "success",
+			args:     []string{"bundle", "--bundle-root", "../testdata/bundle", "../testdata/bundle/cmd.schema.json"},
+			wantOut:  string(golden),
+			wantLogs: " ✓ ../testdata/bundle/cmd.schema.json  993B  1 ref\n",
 		},
 		{
 			name: "bundle without id",
@@ -55,12 +58,12 @@ func TestBundleCmd(t *testing.T) {
 			},
 		},
 		{
-			name: "config flag warns it is ignored",
-			args: []string{"bundle", "--config", ".schema.yaml", "--bundle-root", "../testdata/bundle", "../testdata/bundle/cmd.schema.json"},
-			wantContain: []string{
-				"warning: --config (and .schema.yaml) is ignored by the bundle command",
-				`"$defs"`,
-			},
+			name:        "config flag warns it is ignored",
+			args:        []string{"bundle", "--config", ".schema.yaml", "--bundle-root", "../testdata/bundle", "../testdata/bundle/cmd.schema.json"},
+			wantContain: []string{`"$defs"`},
+			wantLogs: "" +
+				" ⚠ --config (and .schema.yaml) is ignored by the bundle command; pass --bundle-root, --indent and --k8s-schema-version directly\n" +
+				" ✓ ../testdata/bundle/cmd.schema.json  993B  1 ref\n",
 		},
 		{
 			name:    "odd indent",
@@ -102,9 +105,10 @@ func TestBundleCmd(t *testing.T) {
 			var buf bytes.Buffer
 			cmd.SetOut(&buf)
 			cmd.SetErr(&buf)
-			cmd.SetArgs(tt.args)
+			cmd.SetArgs(append(tt.args, "--color=never"))
+			ctx, logs := contextWithLogBuffer(t)
 
-			err := cmd.Execute()
+			err := cmd.ExecuteContext(ctx)
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
 				return
@@ -118,6 +122,9 @@ func TestBundleCmd(t *testing.T) {
 			}
 			for _, missing := range tt.wantMissing {
 				assert.NotContains(t, buf.String(), missing)
+			}
+			if tt.wantLogs != "" {
+				testutil.Equal(t, tt.wantLogs, logs.String())
 			}
 		})
 	}
@@ -175,7 +182,7 @@ func TestBundleFile_WriteError(t *testing.T) {
 
 func TestBundleFile_Indent(t *testing.T) {
 	var buf bytes.Buffer
-	err := BundleFile(context.Background(), &buf, BundleFileOptions{
+	err := BundleFile(contextWithTestLogger(t), &buf, BundleFileOptions{
 		InputFile:    "../testdata/bundle/cmd.schema.json",
 		Indent:       2,
 		BundleRoot:   "../testdata/bundle",

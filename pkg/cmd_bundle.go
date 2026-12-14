@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/spf13/cobra"
 )
 
@@ -40,13 +43,17 @@ func newBundleCmd() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
 			// bundle does not call LoadConfig, so the inherited --config flag (and
 			// .schema.yaml) has no effect here. Warn when it is set explicitly so
 			// the silently-ignored config does not surprise the user.
 			if cmd.Flags().Changed("config") {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
-					"warning: --config (and .schema.yaml) is ignored by the bundle command; "+
-						"pass --bundle-root, --indent and --k8s-schema-version directly")
+				logger := clilog.FromContext(ctx)
+				logger.WarnContext(ctx, "", slog.Any("", clilog.Styled(
+					"--config (and .schema.yaml) is ignored by the bundle command; "+
+						"pass --bundle-root, --indent and --k8s-schema-version directly",
+					clilog.Warning,
+				)))
 			}
 
 			// All flags are registered below, so these getters cannot fail; their
@@ -59,7 +66,7 @@ func newBundleCmd() *cobra.Command {
 			k8sSchemaURL, _ := cmd.Flags().GetString("k8s-schema-url")
 			k8sSchemaVersion, _ := cmd.Flags().GetString("k8s-schema-version")
 
-			return BundleFile(cmd.Context(), cmd.OutOrStdout(), BundleFileOptions{
+			return BundleFile(ctx, cmd.OutOrStdout(), BundleFileOptions{
 				InputFile:         args[0],
 				Indent:            indent,
 				BundleRoot:        bundleRoot,
@@ -100,7 +107,11 @@ type BundleFileOptions struct {
 // BundleFile reads the JSON schema file referenced by opts.InputFile, bundles
 // its "$ref" subschemas into "$defs" using [Bundle], and writes the indented
 // result to out.
+//
+// A summary of the bundled schema is logged to the [clilog] logger in ctx.
 func BundleFile(ctx context.Context, out io.Writer, opts BundleFileOptions) error {
+	start := time.Now()
+	ctx, stats := contextWithLoadStats(ctx)
 	if opts.Indent <= 0 {
 		return errors.New("indentation must be a positive number")
 	}
@@ -151,5 +162,12 @@ func BundleFile(ctx context.Context, out io.Writer, opts BundleFileOptions) erro
 	if _, err := out.Write(jsonBytes); err != nil {
 		return fmt.Errorf("write bundled schema: %w", err)
 	}
+
+	logger := clilog.FromContext(ctx)
+	logger.InfoContext(ctx, opts.InputFile,
+		"size", clilog.Styled(formatSizeBytes(len(jsonBytes)), clilog.Muted),
+		stats.attr(),
+		"took", time.Since(start),
+	)
 	return nil
 }
