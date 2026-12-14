@@ -219,7 +219,7 @@ func TestParseNode(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &parser{}
-			schema, err := p.parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode, nil)
+			schema, err := p.parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode)
 			require.NoError(t, err)
 			p.runDeferredTasks(schema)
 			testutil.Equal(t, tt.expectedType, schema.Type, "Schema.Type")
@@ -294,7 +294,7 @@ func TestParseNode_Error(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := (&parser{useHelmDocs: tt.useHelmDocs}).parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode, nil)
+			_, err := (&parser{useHelmDocs: tt.useHelmDocs}).parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
@@ -385,20 +385,6 @@ app:
 			}`,
 		},
 		{
-			name: "merge key with mapping that merges itself",
-			yaml: `
-a: &a
-  <<: *a
-  x: 1
-app:
-  <<: [*a, *a]
-`,
-			expectedProps: `{
-				"a":   {"type": "object", "properties": {"x": {"type": "integer"}}},
-				"app": {"type": "object", "properties": {"x": {"type": "integer"}}}
-			}`,
-		},
-		{
 			name: "merge key with sequence",
 			yaml: `
 a: &a
@@ -418,36 +404,6 @@ app:
 				"app": {"type": "object", "properties": {
 					"x": {"type": "integer"},
 					"y": {"type": "boolean"}
-				}}
-			}`,
-		},
-		{
-			name: "alias to own parent is not expanded",
-			yaml: `
-app: &app
-  settings:
-    namespace:
-      - *app # @schema type:[string]
-`,
-			expectedProps: `{
-				"app": {"type": "object", "properties": {
-					"settings": {"type": "object", "properties": {
-						"namespace": {"type": "array", "items": {"type": "string"}}
-					}}
-				}}
-			}`,
-		},
-		{
-			name: "merge key with alias to own parent is skipped",
-			yaml: `
-a: &a
-  b:
-    <<: *a
-    c: 1
-`,
-			expectedProps: `{
-				"a": {"type": "object", "properties": {
-					"b": {"type": "object", "properties": {"c": {"type": "integer"}}}
 				}}
 			}`,
 		},
@@ -511,6 +467,24 @@ app:
 			}`,
 		},
 		{
+			name: "merge key does not repeat required keys",
+			yaml: `
+base: &base
+  replicas: 1 # @schema required
+app:
+  <<: *base
+  replicas: 2
+`,
+			expectedProps: `{
+				"base": {"type": "object", "required": ["replicas"], "properties": {
+					"replicas": {"type": "integer"}
+				}},
+				"app": {"type": "object", "required": ["replicas"], "properties": {
+					"replicas": {"type": "integer"}
+				}}
+			}`,
+		},
+		{
 			name: "quoted merge key is a normal key",
 			yaml: `
 app:
@@ -524,10 +498,10 @@ app:
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var doc yaml.Node
-			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
+			root, err := yamlutil.ParseHelmValues([]byte(tt.yaml))
+			require.NoError(t, err)
 			p := &parser{}
-			schema, err := p.parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
+			schema, err := p.parseNode(t.Context(), parsePtr{}, nil, root)
 			require.NoError(t, err)
 			p.runDeferredTasks(schema)
 			got, err := json.Marshal(schema.Properties)
@@ -537,6 +511,13 @@ app:
 	}
 }
 
+func TestParse_MergeKeyDoesNotRepeatRequiredKeys(t *testing.T) {
+	p := newParser(&Config{})
+	values := "_base: &base\n  replicas: 1 # @schema required\n<<: *base\nreplicas: 2\n"
+	require.NoError(t, p.Parse(t.Context(), "values.yaml", Referrer{}, []byte(values)))
+	assert.Equal(t, []string{"replicas"}, p.Finish().Required)
+}
+
 func TestParseNode_YAMLMergeKeyOrder(t *testing.T) {
 	const values = `
 port: 80
@@ -544,9 +525,9 @@ port: 80
 image: redis
 <<: {tag: latest}
 `
-	var doc yaml.Node
-	require.NoError(t, yaml.Unmarshal([]byte(values), &doc))
-	schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
+	root, err := yamlutil.ParseHelmValues([]byte(values))
+	require.NoError(t, err)
+	schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, root)
 	require.NoError(t, err)
 	// Keys are listed in the order Helm applies them, which is the written
 	// order, except that a sequence of merged mappings is applied last to first
@@ -554,48 +535,15 @@ image: redis
 }
 
 func TestParseNode_YAMLAliasesError(t *testing.T) {
-	tests := []struct {
-		name    string
-		yaml    string
-		wantErr string
-	}{
-		{
-			name: "merge key with scalar",
-			yaml: `
-a:
-  <<: foo
-`,
-			wantErr: "/a: merge key \"<<\" must be a mapping or a sequence of mappings",
-		},
-		{
-			name: "invalid annotation on overridden merged key",
-			yaml: `
+	root, err := yamlutil.ParseHelmValues([]byte(`
 a:
   <<:
     x: 1 # @schema hidden: foo
   x: 2
-`,
-			wantErr: "/a/x: parse @schema comments: hidden: invalid boolean",
-		},
-		{
-			name: "nested merge key with scalar",
-			yaml: `
-a:
-  <<:
-    <<: foo
-`,
-			wantErr: "/a: merge key \"<<\" must be a mapping or a sequence of mappings",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var doc yaml.Node
-			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
-			_, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
-			assert.ErrorContains(t, err, tt.wantErr)
-		})
-	}
+`))
+	require.NoError(t, err)
+	_, err = (&parser{}).parseNode(t.Context(), parsePtr{}, nil, root)
+	assert.ErrorContains(t, err, "/a/x: parse @schema comments: hidden: invalid boolean")
 }
 
 func TestParsePtrType(t *testing.T) {

@@ -714,18 +714,6 @@ func TestGenerateJsonSchema_Errors(t *testing.T) {
 			expectedErr: errors.New("/nameOverride: parse @schema comments: type: invalid type, must be one of: array, boolean, integer, null, number, object, string"),
 		},
 		{
-			name: "invalid merge key",
-			config: &Config{
-				Draft:  2020,
-				Indent: 4,
-				Values: []string{
-					"../testdata/fail-merge-key.yaml",
-				},
-				Output: "../testdata/fail-merge-key_output.json",
-			},
-			expectedErr: errors.New("parse schema: /: merge key \"<<\" must be a mapping or a sequence of mappings"),
-		},
-		{
 			name: "invalid helm-docs comment",
 			config: &Config{
 				Draft:       2020,

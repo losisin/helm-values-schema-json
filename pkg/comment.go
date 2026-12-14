@@ -429,17 +429,13 @@ func decodeValueNode(valNode *yaml.Node) (any, error) {
 	switch valNode.Kind {
 	case yaml.MappingNode:
 		value := make(map[string]any, len(valNode.Content)/2)
-		// Merge keys (e.g "<<: *defaults") can repeat a key, and the last one wins
-		scanner := yamlutil.NewMapScanner(valNode, nil)
-		for scanner.Scan() {
-			child, err := decodeValueNode(scanner.Value())
+		// Merge keys (e.g "<<: *foo") can repeat a key, and the last one wins
+		for keyNode, childNode := range yamlutil.Pairs(valNode) {
+			child, err := decodeValueNode(childNode)
 			if err != nil {
 				return nil, err
 			}
-			value[scanner.Key().Value] = child
-		}
-		if err := scanner.Err(); err != nil {
-			return nil, err
+			value[keyNode.Value] = child
 		}
 		return value, nil
 

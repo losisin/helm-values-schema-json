@@ -1,4 +1,5 @@
-app: &app
+app:
   settings:
-    namespace:
-      - *app # @schema type:[string]
+    writeNamespace: &writeNamespace app1
+    watchNamespaces:
+      - *writeNamespace

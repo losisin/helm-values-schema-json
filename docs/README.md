@@ -150,38 +150,42 @@ replicaCount: # @schema type:[integer, null]
 }
 ```
 
-Another way to use this is to define type when using anchors and aliases in yaml.
-See discussion [#28](https://github.com/losisin/helm-values-schema-json/issues/28) for more details.
+YAML anchors and aliases are resolved,
+where an alias gets the type of the value it refers to.
 
 ```yaml
-app: &app
+app:
   settings:
-    namespace:
-      - *app # @schema type:[string]
+    writeNamespace: &writeNamespace app1
+    watchNamespaces:
+      - *writeNamespace
 ```
 
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
   "properties": {
     "app": {
+      "type": ["object", "null"],
       "properties": {
         "settings": {
+          "type": ["object", "null"],
           "properties": {
-            "namespace": {
+            "writeNamespace": {
+              "type": ["string", "null"]
+            },
+            "watchNamespaces": {
+              "type": ["array", "null"],
               "items": {
-                "type": ["string"]
-              },
-              "type": "array"
+                "type": "string"
+              }
             }
-          },
-          "type": "object"
+          }
         }
-      },
-      "type": "object"
+      }
     }
-  },
-  "type": "object"
+  }
 }
 ```
 
