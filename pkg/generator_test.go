@@ -457,6 +457,20 @@ func TestGenerateJsonSchema(t *testing.T) {
 			},
 			templateSchemaFile: "../testdata/helm-docs/values.schema.json",
 		},
+		{
+			name: "shared annotations",
+			config: &Config{
+				Draft:    2020,
+				Indent:   2,
+				Nullable: NullableAuto,
+				Values: []string{
+					"../testdata/sharedAnnotations-1.yaml",
+					"../testdata/sharedAnnotations-2.yaml",
+				},
+				Output: "../testdata/sharedAnnotations_output.json",
+			},
+			templateSchemaFile: "../testdata/sharedAnnotations.schema.json",
+		},
 	}
 
 	for _, tt := range tests {
@@ -775,6 +789,28 @@ func TestGenerateJsonSchema_AbsBundleRootError(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestGenerateJsonSchema_LogsRefs(t *testing.T) {
+	dir := testutil.CreateTempDir(t, "schema-refs-*")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sub.schema.json"), []byte(`{"type":"object"}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "values.yaml"), []byte(""+
+		"foo: {} # @schema $ref: ./sub.schema.json\n"+
+		"bar: {} # @schema $ref: ./sub.schema.json\n"), 0o644))
+	t.Chdir(dir)
+
+	ctx, logs := contextWithLogBuffer(t)
+	require.NoError(t, GenerateJsonSchema(ctx, &Config{
+		Values:     []string{"values.yaml"},
+		Output:     "values.schema.json",
+		Draft:      2020,
+		Indent:     2,
+		Bundle:     true,
+		BundleRoot: ".",
+	}))
+
+	// Loaded once, even though referenced twice
+	assert.Contains(t, logs.String(), "  new  1 ref\n")
+}
+
 func TestGenerateForCharts(t *testing.T) {
 	dir := testutil.CreateTempDir(t, "schema-charts-*")
 	chartA := filepath.Join(dir, "chart-a")
@@ -850,6 +886,10 @@ func hideKeysAndDropTook(attr slog.Attr) slog.Attr {
 	if attr.Key == "took" {
 		return slog.Attr{}
 	}
+	return hideKeys(attr)
+}
+
+func hideKeys(attr slog.Attr) slog.Attr {
 	attr.Key = ""
 	return attr
 }

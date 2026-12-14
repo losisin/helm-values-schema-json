@@ -1,0 +1,27 @@
+# The hidden, skipProperties and mergeProperties annotations apply to all
+# values files, not only the file they are written in.
+
+# @schema hidden
+internal:
+  debug: false
+
+# @schema skipProperties
+podAnnotations:
+  example.com/foo: bar
+
+# @schema mergeProperties
+labels:
+  app: demo
+
+secrets:
+  # @schema hidden
+  password: ""
+  username: admin
+
+# @schema hidden
+legacy: true
+
+# Hiding a list item only hides that item, also in other files
+list:
+  - 1 # @schema hidden
+  - b

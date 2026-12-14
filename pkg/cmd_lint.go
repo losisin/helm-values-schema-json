@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 )
@@ -68,7 +69,7 @@ type LintOptions struct {
 // as a warning. It returns an error when parsing fails, or when LintOptions.Strict
 // is set and at least one warning was reported.
 func Lint(ctx context.Context, config *Config, opts LintOptions) error {
-	logger := LoggerFromContext(ctx)
+	logger := clilog.FromContext(ctx)
 
 	// Reuse the exact same parsing and validation as schema generation.
 	if _, err := buildJSONSchema(ctx, config); err != nil {
@@ -80,18 +81,19 @@ func Lint(ctx context.Context, config *Config, opts LintOptions) error {
 		return err
 	}
 	for _, warning := range warnings {
-		logger.Logf("warning: %s", warning)
+		logger.WarnContext(ctx, "", "error", clilog.Styled(warning, clilog.Warning))
 	}
 
 	if len(warnings) > 0 {
-		logger.Logf("Found %d warning(s)", len(warnings))
 		if opts.Strict {
-			return fmt.Errorf("found %d warning(s) in strict mode", len(warnings))
+			logger.ErrorContext(ctx, fmt.Sprintf("Found %d warning(s)", len(warnings)), "strict", true)
+			return ErrExit
 		}
+		logger.WarnContext(ctx, fmt.Sprintf("Found %d warning(s)", len(warnings)))
 		return nil
 	}
 
-	logger.Log("No issues found")
+	logger.InfoContext(ctx, "No issues found")
 	return nil
 }
 

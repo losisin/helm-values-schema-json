@@ -90,3 +90,7 @@ func tryIndex[T any](slice []*T, index int) *T {
 	}
 	return slice[index]
 }
+
+func isTrue(b *bool) bool {
+	return b != nil && *b
+}

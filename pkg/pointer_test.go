@@ -567,3 +567,37 @@ func TestPtr_Resolve(t *testing.T) {
 		})
 	}
 }
+
+func TestPtr_ResolveExact(t *testing.T) {
+	foo := &Schema{ID: "foo"}
+	schema := &Schema{Properties: omap.Of(omap.E("foo", foo))}
+
+	tests := []struct {
+		name   string
+		schema *Schema
+		ptr    Ptr
+		want   *Schema
+	}{
+		{name: "root", schema: schema, ptr: nil, want: schema},
+		{name: "found", schema: schema, ptr: Ptr{"properties", "foo"}, want: foo},
+		{name: "partial match", schema: schema, ptr: Ptr{"properties", "foo", "items"}, want: nil},
+		{name: "not found", schema: schema, ptr: Ptr{"properties", "bar"}, want: nil},
+		{name: "nil schema", schema: nil, ptr: nil, want: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutil.Equal(t, tt.want, tt.ptr.ResolveExact(tt.schema))
+		})
+	}
+}
+
+func TestPtr_resolveSeq_Break(t *testing.T) {
+	schema := &Schema{Properties: omap.Of(omap.E("foo", &Schema{}))}
+	var count int
+	for range (Ptr{"properties", "foo"}).resolveSeq(schema) {
+		count++
+		break
+	}
+	testutil.Equal(t, 1, count)
+}

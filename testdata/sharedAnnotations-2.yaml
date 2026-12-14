@@ -1,0 +1,17 @@
+internal:
+  trace: false
+
+podAnnotations:
+  example.com/bar: baz
+
+labels:
+  tier: backend
+
+secrets:
+  password: hunter2
+
+# @schema hidden: false
+legacy: true
+
+list:
+  - c

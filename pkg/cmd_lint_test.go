@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -12,32 +13,36 @@ func TestLint(t *testing.T) {
 	validValues := []string{"../testdata/lint/values.yaml"}
 
 	tests := []struct {
-		name        string
-		config      *Config
-		opts        LintOptions
-		wantErr     string
-		wantContain []string
+		name      string
+		config    *Config
+		opts      LintOptions
+		wantErr   string
+		wantErrIs error
+		wantLogs  string
 	}{
 		{
-			name:        "no issues",
-			config:      &Config{Values: validValues, Draft: 2020, Indent: 4},
-			wantContain: []string{"No issues found"},
+			name:     "no issues",
+			config:   &Config{Values: validValues, Draft: 2020, Indent: 4},
+			wantLogs: " ✓ No issues found\n",
 		},
 		{
 			name:   "unknown fields warn",
 			config: &Config{Values: validValues, Draft: 2020, Indent: 4},
 			opts:   LintOptions{ConfigPath: "../testdata/lint/unknown.yaml"},
-			wantContain: []string{
-				"warning: line 4: field fooBar is not a known config field",
-				"warning: line 6: field unknownNested is not a known config field",
-				"Found 2 warning(s)",
-			},
+			wantLogs: "" +
+				" ⚠ line 4: field fooBar is not a known config field\n" +
+				" ⚠ line 6: field unknownNested is not a known config field\n" +
+				" ⚠ Found 2 warning(s)\n",
 		},
 		{
-			name:    "unknown fields strict",
-			config:  &Config{Values: validValues, Draft: 2020, Indent: 4},
-			opts:    LintOptions{Strict: true, ConfigPath: "../testdata/lint/unknown.yaml"},
-			wantErr: "found 2 warning(s) in strict mode",
+			name:      "unknown fields strict",
+			config:    &Config{Values: validValues, Draft: 2020, Indent: 4},
+			opts:      LintOptions{Strict: true, ConfigPath: "../testdata/lint/unknown.yaml"},
+			wantErrIs: ErrExit,
+			wantLogs: "" +
+				" ⚠ line 4: field fooBar is not a known config field\n" +
+				" ⚠ line 6: field unknownNested is not a known config field\n" +
+				" ✗ Found 2 warning(s)  true\n",
 		},
 		{
 			name:    "input parse error",
@@ -54,17 +59,17 @@ func TestLint(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var buf bytes.Buffer
-			ctx := ContextWithLogger(t.Context(), NewLogger(&buf))
+			ctx, logs := contextWithLogBuffer(t)
 			err := Lint(ctx, tt.config, tt.opts)
-			if tt.wantErr != "" {
+			switch {
+			case tt.wantErr != "":
 				assert.ErrorContains(t, err, tt.wantErr)
-				return
+			case tt.wantErrIs != nil:
+				assert.ErrorIs(t, err, tt.wantErrIs)
+			default:
+				require.NoError(t, err)
 			}
-			require.NoError(t, err)
-			for _, want := range tt.wantContain {
-				assert.Contains(t, buf.String(), want)
-			}
+			testutil.Equal(t, tt.wantLogs, logs.String())
 		})
 	}
 }
@@ -111,18 +116,19 @@ func TestUnknownFieldWarning(t *testing.T) {
 
 func TestLintCmd(t *testing.T) {
 	tests := []struct {
-		name    string
-		args    []string
-		wantErr string
+		name      string
+		args      []string
+		wantErr   string
+		wantErrIs error
 	}{
 		{
 			name: "valid config",
 			args: []string{"lint", "--config", "../testdata/lint/valid-config.yaml"},
 		},
 		{
-			name:    "unknown fields strict fails",
-			args:    []string{"lint", "--config", "../testdata/lint/unknown.yaml", "--strict"},
-			wantErr: "found 2 warning(s) in strict mode",
+			name:      "unknown fields strict fails",
+			args:      []string{"lint", "--config", "../testdata/lint/unknown.yaml", "--strict"},
+			wantErrIs: ErrExit,
 		},
 		{
 			name:    "input parse error",
@@ -145,11 +151,14 @@ func TestLintCmd(t *testing.T) {
 			cmd.SetArgs(tt.args)
 			ctx := contextWithTestLogger(t)
 			err := cmd.ExecuteContext(ctx)
-			if tt.wantErr != "" {
+			switch {
+			case tt.wantErr != "":
 				assert.ErrorContains(t, err, tt.wantErr)
-				return
+			case tt.wantErrIs != nil:
+				assert.ErrorIs(t, err, tt.wantErrIs)
+			default:
+				assert.NoError(t, err)
 			}
-			assert.NoError(t, err)
 		})
 	}
 }

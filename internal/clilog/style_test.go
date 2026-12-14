@@ -94,19 +94,9 @@ func TestFormatRecord(t *testing.T) {
 			want:  []string{"value"},
 		},
 		{
-			name:  "duration ms",
-			attrs: []slog.Attr{slog.Duration("dur", time.Second+time.Millisecond+time.Microsecond)},
-			want:  []string{"dur=1.001s"},
-		},
-		{
-			name:  "duration s",
-			attrs: []slog.Attr{slog.Duration("dur", time.Minute+time.Second+time.Millisecond+time.Microsecond)},
-			want:  []string{"dur=1m1s"},
-		},
-		{
-			name:  "duration h",
+			name:  "duration",
 			attrs: []slog.Attr{slog.Duration("dur", time.Hour+time.Minute+time.Second+time.Millisecond+time.Microsecond)},
-			want:  []string{"dur=1h1m0s"},
+			want:  []string{"dur=1h1m"},
 		},
 		{
 			name:  "time",

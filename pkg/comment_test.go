@@ -641,25 +641,25 @@ func TestProcessComment(t *testing.T) {
 			name:       "Set skipProperties",
 			schema:     &Schema{},
 			comment:    "# @schema skipProperties:true;unevaluatedProperties:false",
-			wantSchema: &Schema{SkipProperties: true, UnevaluatedProperties: SchemaFalse()},
+			wantSchema: &Schema{SkipProperties: new(true), UnevaluatedProperties: SchemaFalse()},
 		},
 		{
 			name:       "Set mergeProperties",
 			schema:     &Schema{},
 			comment:    "# @schema mergeProperties:true",
-			wantSchema: &Schema{MergeProperties: true},
+			wantSchema: &Schema{MergeProperties: new(true)},
 		},
 		{
 			name:       "Set hidden",
 			schema:     &Schema{},
 			comment:    "# @schema hidden:true",
-			wantSchema: &Schema{Hidden: true},
+			wantSchema: &Schema{Hidden: new(true)},
 		},
 		{
 			name:       "Set and unset hidden",
 			schema:     &Schema{},
 			comment:    "# @schema hidden:true; hidden:false",
-			wantSchema: &Schema{Hidden: false},
+			wantSchema: &Schema{Hidden: new(false)},
 		},
 		{
 			name:       "Set required",
@@ -708,21 +708,21 @@ func TestProcessComment(t *testing.T) {
 			schema:     &Schema{},
 			comment:    "# @schema const",
 			valNode:    yamlutil.String("foo"),
-			wantSchema: &Schema{Const: "foo"},
+			wantSchema: &Schema{Const: "foo", ConstShorthand: true},
 		},
 		{
 			name:       "Set default shorthand from int value",
 			schema:     &Schema{},
 			comment:    "# @schema default",
 			valNode:    yamlutil.Int(3),
-			wantSchema: &Schema{Default: 3},
+			wantSchema: &Schema{Default: 3, DefaultShorthand: true},
 		},
 		{
 			name:       "Set const shorthand from bool value",
 			schema:     &Schema{},
 			comment:    "# @schema const",
 			valNode:    yamlutil.Bool(true),
-			wantSchema: &Schema{Const: true},
+			wantSchema: &Schema{Const: true, ConstShorthand: true},
 		},
 		{
 			// null decodes to nil, which `omitempty` then drops, so the
@@ -731,21 +731,21 @@ func TestProcessComment(t *testing.T) {
 			schema:     &Schema{},
 			comment:    "# @schema default",
 			valNode:    &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"},
-			wantSchema: &Schema{Default: nil},
+			wantSchema: &Schema{Default: nil, DefaultShorthand: true},
 		},
 		{
 			name:       "Set default shorthand from map value",
 			schema:     &Schema{},
 			comment:    "# @schema default",
 			valNode:    yamlutil.Map(yamlutil.String("x"), yamlutil.Int(1)),
-			wantSchema: &Schema{Default: map[string]any{"x": 1}},
+			wantSchema: &Schema{Default: map[string]any{"x": 1}, DefaultShorthand: true},
 		},
 		{
 			name:       "Set default shorthand from list value",
 			schema:     &Schema{},
 			comment:    "# @schema default",
 			valNode:    yamlutil.Seq(yamlutil.String("a"), yamlutil.String("b")),
-			wantSchema: &Schema{Default: []any{"a", "b"}},
+			wantSchema: &Schema{Default: []any{"a", "b"}, DefaultShorthand: true},
 		},
 		{
 			// An empty map and an empty list are preserved as-is, which is
@@ -754,19 +754,19 @@ func TestProcessComment(t *testing.T) {
 			schema:     &Schema{},
 			comment:    "# @schema default",
 			valNode:    yamlutil.Map(),
-			wantSchema: &Schema{Default: map[string]any{}},
+			wantSchema: &Schema{Default: map[string]any{}, DefaultShorthand: true},
 		},
 		{
-			// A hidden property is kept out of the schema, so it must stay out
-			// of the value the shorthand derives too.
-			name:    "Set default shorthand skips hidden property",
+			// Hidden properties are stripped after all values files are merged,
+			// as a later file may unhide them.
+			name:    "Set default shorthand keeps hidden property",
 			schema:  &Schema{},
 			comment: "# @schema default",
 			valNode: yamlutil.Map(
 				yamlutil.String("keep"), yamlutil.String("ok"),
 				yamlutil.String("drop", yamlutil.WithLineComment("# @schema hidden")), yamlutil.String("secret-token"),
 			),
-			wantSchema: &Schema{Default: map[string]any{"keep": "ok"}},
+			wantSchema: &Schema{Default: map[string]any{"keep": "ok", "drop": "secret-token"}, DefaultShorthand: true},
 		},
 		{
 			// A hidden list item is kept out of the schema the same way a
@@ -779,7 +779,7 @@ func TestProcessComment(t *testing.T) {
 				yamlutil.String("drop", yamlutil.WithLineComment("# @schema hidden")),
 				yamlutil.String("keep"),
 			),
-			wantSchema: &Schema{Default: []any{"keep"}},
+			wantSchema: &Schema{Default: []any{"keep"}, DefaultShorthand: true},
 		},
 		{
 			// skipProperties is not like hidden: it drops the properties from
@@ -792,7 +792,7 @@ func TestProcessComment(t *testing.T) {
 				yamlutil.String("a", yamlutil.WithLineComment("# @schema skipProperties")),
 				yamlutil.Map(yamlutil.String("x"), yamlutil.Int(1)),
 			),
-			wantSchema: &Schema{Default: map[string]any{"a": map[string]any{"x": 1}}},
+			wantSchema: &Schema{Default: map[string]any{"a": map[string]any{"x": 1}}, DefaultShorthand: true},
 		},
 		{
 			// skipProperties on the annotated node itself, in the same comment
@@ -802,14 +802,14 @@ func TestProcessComment(t *testing.T) {
 			schema:     &Schema{},
 			comment:    "# @schema skipProperties; default",
 			valNode:    yamlutil.Map(yamlutil.String("x"), yamlutil.Int(1)),
-			wantSchema: &Schema{SkipProperties: true, Default: map[string]any{"x": 1}},
+			wantSchema: &Schema{SkipProperties: new(true), Default: map[string]any{"x": 1}, DefaultShorthand: true},
 		},
 		{
 			name:       "Set const and default shorthand from one comment",
 			schema:     &Schema{},
 			comment:    "# @schema const; default",
 			valNode:    yamlutil.String("foo"),
-			wantSchema: &Schema{Const: "foo", Default: "foo"},
+			wantSchema: &Schema{Const: "foo", ConstShorthand: true, Default: "foo", DefaultShorthand: true},
 		},
 		{
 			// The explicit long form keeps taking the value from the comment,
@@ -837,21 +837,21 @@ func TestProcessComment(t *testing.T) {
 			schema:     &Schema{},
 			comment:    "# @schema const",
 			valNode:    &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "foo"},
-			wantSchema: &Schema{Const: "foo"},
+			wantSchema: &Schema{Const: "foo", ConstShorthand: true},
 		},
 		{
 			name:       "Set default shorthand from int value",
 			schema:     &Schema{},
 			comment:    "# @schema default",
 			valNode:    &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "3"},
-			wantSchema: &Schema{Default: 3},
+			wantSchema: &Schema{Default: 3, DefaultShorthand: true},
 		},
 		{
 			name:       "Set const shorthand from bool value",
 			schema:     &Schema{},
 			comment:    "# @schema const",
 			valNode:    &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"},
-			wantSchema: &Schema{Const: true},
+			wantSchema: &Schema{Const: true, ConstShorthand: true},
 		},
 		{
 			// null is decoded to nil and applied without error, matching the
@@ -860,7 +860,7 @@ func TestProcessComment(t *testing.T) {
 			schema:     &Schema{},
 			comment:    "# @schema default",
 			valNode:    &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"},
-			wantSchema: &Schema{Default: nil},
+			wantSchema: &Schema{Default: nil, DefaultShorthand: true},
 		},
 		{
 			// The explicit long form keeps taking the value from the comment,
@@ -961,14 +961,6 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 		// to surface rather than be silently treated as false, or the shorthand
 		// would copy content the user meant to keep out of the schema.
 		{
-			name:    "hidden invalid bool in map value",
-			comment: "# @schema default",
-			valNode: yamlutil.Map(
-				yamlutil.String("k", yamlutil.WithLineComment("# @schema hidden: foo")), yamlutil.String("v"),
-			),
-			wantErr: "hidden: invalid boolean",
-		},
-		{
 			name:    "hidden invalid bool in list item",
 			comment: "# @schema default",
 			valNode: yamlutil.Seq(
@@ -983,8 +975,8 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 			comment: "# @schema default",
 			valNode: yamlutil.Map(
 				yamlutil.String("outer"),
-				yamlutil.Map(
-					yamlutil.String("inner", yamlutil.WithLineComment("# @schema hidden: foo")), yamlutil.String("v"),
+				yamlutil.Seq(
+					yamlutil.String("inner", yamlutil.WithLineComment("# @schema hidden: foo")),
 				),
 			),
 			wantErr: "hidden: invalid boolean",
@@ -993,8 +985,8 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 			name:    "hidden invalid bool nested in list item",
 			comment: "# @schema default",
 			valNode: yamlutil.Seq(
-				yamlutil.Map(
-					yamlutil.String("inner", yamlutil.WithLineComment("# @schema hidden: foo")), yamlutil.String("v"),
+				yamlutil.Seq(
+					yamlutil.String("inner", yamlutil.WithLineComment("# @schema hidden: foo")),
 				),
 			),
 			wantErr: "hidden: invalid boolean",

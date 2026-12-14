@@ -64,6 +64,16 @@
             "default": false,
             "type": "boolean"
         },
+        "bundleStripSchema": {
+            "description": "Remove \"$schema\" from bundled subschemas.  One of: \"auto\": removes $schema when redundant or invalid. \"keep\": keeps all $schema intact. \"drop\": removes all $schema from subschemas.  Flag: --bundle-strip-schema",
+            "default": "auto",
+            "type": "string",
+            "enum": [
+                "auto",
+                "keep",
+                "drop"
+            ]
+        },
         "bundleCacheMin": {
             "description": "Minimum cache duration for downloaded schemas, e.g. \"24h\" or \"30m\". Raises short server Cache-Control max-age values so schemas stay cached longer. An empty string follows the server's caching headers. Flag: --bundle-cache-min",
             "examples": [

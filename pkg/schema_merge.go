@@ -36,6 +36,7 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.WriteOnly = dest.WriteOnly || src.WriteOnly
 	if src.Default != nil {
 		dest.Default = src.Default
+		dest.DefaultShorthand = src.DefaultShorthand
 	}
 	if src.Ref != "" {
 		dest.Ref = src.Ref
@@ -47,7 +48,10 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	}
 	dest.RecursiveRef = cmp.Or(src.RecursiveRef, dest.RecursiveRef)
 	dest.Type = cmp.Or(src.Type, dest.Type)
-	dest.Const = cmp.Or(src.Const, dest.Const)
+	if src.Const != nil {
+		dest.Const = src.Const
+		dest.ConstShorthand = src.ConstShorthand
+	}
 	dest.Enum = mergeEnum(dest.Enum, src.Enum)
 	if src.AllOf != nil {
 		dest.AllOf = src.AllOf
@@ -103,6 +107,9 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.RequiredByParent = dest.RequiredByParent || src.RequiredByParent
 	dest.Nullable = cmp.Or(src.Nullable, dest.Nullable)
 	dest.HasNonNullValue = dest.HasNonNullValue || src.HasNonNullValue
+	dest.SkipProperties = cmp.Or(src.SkipProperties, dest.SkipProperties)
+	dest.MergeProperties = cmp.Or(src.MergeProperties, dest.MergeProperties)
+	dest.Hidden = cmp.Or(src.Hidden, dest.Hidden)
 	return dest
 }
 

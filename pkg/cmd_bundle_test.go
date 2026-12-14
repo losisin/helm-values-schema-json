@@ -40,6 +40,13 @@ func TestBundleCmd(t *testing.T) {
 			wantMissing: []string{`"$id"`},
 		},
 		{
+			name: "strip schema keep",
+			args: []string{"bundle", "--bundle-strip-schema", "keep", "--bundle-root", "../testdata/bundle", "../testdata/bundle/cmd.schema.json"},
+			wantContain: []string{
+				"\"$defs\": {\n    \"simple-subschema.schema.json\": {\n      \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",",
+			},
+		},
+		{
 			name: "custom indent",
 			args: []string{"bundle", "--indent", "2", "--bundle-root", "../testdata/bundle", "../testdata/bundle/cmd.schema.json"},
 			wantContain: []string{

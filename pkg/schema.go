@@ -152,14 +152,21 @@ type Schema struct {
 	// but the field is kept in this struct to allow bundled schemas to use them.
 	Definitions *omap.Map[string, *Schema] `json:"definitions,omitempty" yaml:"definitions,omitempty"`
 
-	SkipProperties   bool  `json:"-" yaml:"-"`
-	MergeProperties  bool  `json:"-" yaml:"-"`
-	Hidden           bool  `json:"-" yaml:"-"`
+	// Nil when not annotated, so merging the values files keeps the last
+	// annotated value. Applied after all values files are merged,
+	// see [parser.Finish].
+	SkipProperties   *bool `json:"-" yaml:"-"`
+	MergeProperties  *bool `json:"-" yaml:"-"`
+	Hidden           *bool `json:"-" yaml:"-"`
 	RequiredByParent bool  `json:"-" yaml:"-"`
 	Nullable         *bool `json:"-" yaml:"-"`
 	// HasNonNullValue is set when the schema comes from a non-null value in a values file,
 	// meaning Helm deletes the key when a user sets it to null.
 	HasNonNullValue bool `json:"-" yaml:"-"`
+	// Set when Default and Const are read from the values file,
+	// using "# @schema default" or "# @schema const" without a value.
+	DefaultShorthand bool `json:"-" yaml:"-"`
+	ConstShorthand   bool `json:"-" yaml:"-"`
 }
 
 func (s *Schema) IsZero() bool {
