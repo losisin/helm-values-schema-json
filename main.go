@@ -34,7 +34,7 @@ func main() {
 		Color: clilog.ShouldColor(os.Getenv, os.Stderr.Fd()), // can be overridden by --color flag
 		ReplaceAttr: func(a slog.Attr) slog.Attr {
 			switch a.Key {
-			case "took", "size", "diff", "url", "path", "source", "err", "error":
+			case "took", "size", "diff", "url", "path", "source", "cache", "refs", "err", "error":
 				a.Key = ""
 			}
 			return a

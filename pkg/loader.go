@@ -31,6 +31,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -129,8 +130,6 @@ var _ Loader = FileLoader{}
 
 // Load implements [Loader].
 func (loader FileLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error) {
-	logger := LoggerFromContext(ctx)
-
 	if ref.Scheme != "file" && ref.Scheme != "" {
 		return nil, fmt.Errorf(`file url in $ref=%q must start with "file://", "./", or "/"`, ref)
 	}
@@ -152,7 +151,7 @@ func (loader FileLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 		path = rel
 	}
 
-	logger.Log("Loading file", path)
+	start := time.Now()
 	f, err := loader.fs.Open(path)
 	if err != nil {
 		return nil, err
@@ -162,8 +161,6 @@ func (loader FileLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	if err != nil {
 		return nil, err
 	}
-
-	logger.Logf("=> got %s", formatSizeBytes(len(b)))
 
 	var schema Schema
 	switch filepath.Ext(path) {
@@ -178,7 +175,20 @@ func (loader FileLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	}
 
 	schema.SetReferrer(ReferrerDir(filepath.Dir(pathAbs)))
+	reportLoadedFile(ctx, len(b), time.Since(start), path)
 	return &schema, nil
+}
+
+// reportLoadedFile reports a loaded file to the load stats, and as a
+// single log row aligned with the other loaded URLs and files.
+func reportLoadedFile(ctx context.Context, size int, took time.Duration, path string) {
+	loadStatsFromContext(ctx).record(false)
+	clilog.FromContext(ctx).DebugContext(clilog.Align(ctx), "",
+		"source", "file",
+		"size", clilog.Styled(formatSizeBytes(size), clilog.Muted),
+		"took", took,
+		"path", clilog.Styled(path, clilog.Muted),
+	)
 }
 
 // URLSchemeLoader delegates to other [Loader] implementations
@@ -260,7 +270,7 @@ var failHTTPLoaderNewRequest bool
 
 // Load implements [Loader].
 func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error) {
-	logger := LoggerFromContext(ctx)
+	logger := clilog.FromContext(ctx)
 	// Hardcoding a higher limit so CI/CD pipelines don't get stuck
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -277,21 +287,15 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 		return nil, fmt.Errorf("create request: %w", err)
 	}
 
-	logger.Log("Loading", req.URL.Redacted())
-
 	// Relative $refs inside the loaded schema are relative to the schema's URL,
 	// which must be set on all schemas returned below, including cached ones
 	referrer := httpReferrer(ref)
 
 	cached, cachedSchema, err := loader.LoadCache(req)
 	if err != nil {
-		logger.Log("Error loading from cache:", err)
+		logger.WarnContext(ctx, "failed to load from cache", "error", err, "url", req.URL.Redacted())
 	} else if cachedSchema != nil {
-		duration := time.Since(start)
-		logger.Logf("=> got %s from cache in %s (expires in %s)",
-			formatSizeBytes(len(cached.JSON)),
-			duration.Truncate(time.Millisecond),
-			time.Until(cached.Expiry()).Truncate(time.Second))
+		reportLoadedURL(ctx, "cache", len(cached.JSON), time.Since(start), time.Until(cached.Expiry()), req.URL)
 		cachedSchema.SetReferrer(referrer)
 		return cachedSchema, nil
 	}
@@ -322,21 +326,11 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	if cached.ETag != "" && resp.StatusCode == http.StatusNotModified {
 		renewedCache, schema, err := loader.SaveCacheETag(req, resp, cached)
 		if err == nil {
-			duration := time.Since(start)
 			schema.SetReferrer(referrer)
-			if renewedCache.MaxAge > 0 {
-				logger.Logf("=> renewed cache of %s in %s (expires in %s)",
-					formatSizeBytes(len(renewedCache.JSON)),
-					duration.Truncate(time.Millisecond),
-					renewedCache.MaxAge.Truncate(time.Second))
-			} else {
-				logger.Logf("=> not modified, got %s from expired cache in %s",
-					formatSizeBytes(len(cached.JSON)),
-					duration.Truncate(time.Millisecond))
-			}
+			reportLoadedURL(ctx, "renewed", len(renewedCache.JSON), time.Since(start), renewedCache.MaxAge, req.URL)
 			return schema, nil
 		}
-		logger.Log("Error using etag cache:", err)
+		logger.WarnContext(ctx, "failed to use etag cache", "error", err, "url", req.URL.Redacted())
 		// Redo the request, but without the etag this time
 		req.Header.Del("If-None-Match")
 		newResp, err := loader.client.Do(req)
@@ -391,22 +385,22 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 
 	cached, err = loader.SaveCache(req, resp, jsonBody, !isYAML)
 	if err != nil {
-		logger.Log("Error saving response cache:", err)
+		logger.WarnContext(ctx, "failed to save response to cache", "error", err, "url", req.URL.Redacted())
 	}
 
-	duration := time.Since(start)
-	if cached.MaxAge > 0 {
-		logger.Logf("=> cached %s in %s (expires in %s)",
-			formatSizeBytes(len(jsonBody)),
-			duration.Truncate(time.Millisecond),
-			cached.MaxAge.Truncate(time.Second))
-	} else {
-		logger.Logf("=> got %s in %s",
-			formatSizeBytes(len(jsonBody)),
-			duration.Truncate(time.Millisecond))
-	}
-
+	reportLoadedURL(ctx, "fetched", len(jsonBody), time.Since(start), cached.MaxAge, req.URL)
 	return schema, nil
+}
+
+func reportLoadedURL(ctx context.Context, source string, size int, took, expiresIn time.Duration, u *url.URL) {
+	loadStatsFromContext(ctx).record(source == "fetched")
+	clilog.FromContext(ctx).DebugContext(clilog.Align(ctx), "",
+		"source", source,
+		"size", clilog.Styled(formatSizeBytes(size), clilog.Muted),
+		"took", took,
+		"cache", clilog.Styled(formatCacheExpiry(expiresIn), clilog.Muted),
+		"url", clilog.Styled(u.Redacted(), clilog.Muted),
+	)
 }
 
 func readJSONBody(reader io.Reader, convertFromYAML bool) ([]byte, *Schema, error) {
@@ -563,4 +557,11 @@ func formatSizeBytes(size int) string {
 	default:
 		return fmt.Sprintf("%dMB", size/1_000_000)
 	}
+}
+
+func formatCacheExpiry(expiresIn time.Duration) string {
+	if expiresIn <= 0 {
+		return "no cache"
+	}
+	return "expires in " + clilog.HumanDuration(expiresIn)
 }
