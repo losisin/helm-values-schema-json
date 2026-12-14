@@ -51,9 +51,10 @@ func (r *RootFS) Open(name string) (fs.File, error) {
 //
 // The httpCache may be shared between multiple loaders, e.g by using
 // [NewDefaultHTTPCache], or be nil to disable HTTP caching.
-func NewDefaultLoader(client *http.Client, bundleFS fs.FS, basePath string, httpCache HTTPCache) Loader {
+func NewDefaultLoader(client *http.Client, bundleFS fs.FS, basePath string, httpCache HTTPCache, minCacheDuration time.Duration) Loader {
 	fileLoader := NewFileLoader(bundleFS, basePath)
 	httpLoader := NewHTTPLoader(client, httpCache)
+	httpLoader.MinCacheDuration = minCacheDuration
 	return NewCacheLoader(URLSchemeLoader{
 		"http":  httpLoader,
 		"https": httpLoader,
@@ -244,6 +245,12 @@ type HTTPLoader struct {
 	SizeLimit int64
 	UserAgent string
 	Version   string
+
+	// MinCacheDuration, when greater than zero, raises a cacheable response's
+	// effective max-age to at least this value. It lets users keep downloaded
+	// schemas cached longer than the short max-age that many schema stores
+	// return. Responses the server marks as uncacheable are still not cached.
+	MinCacheDuration time.Duration
 }
 
 func NewHTTPLoader(client *http.Client, cache HTTPCache) HTTPLoader {
@@ -454,7 +461,7 @@ func (loader HTTPLoader) SaveCache(req *http.Request, resp *http.Response, jsonB
 	if loader.cache == nil {
 		return CachedResponse{}, nil
 	}
-	cached, err := loader.cache.SaveCache(req, resp, jsonBody, loader.Version, verbatim)
+	cached, err := loader.cache.SaveCache(req, resp, jsonBody, loader.Version, verbatim, loader.MinCacheDuration)
 	if err != nil {
 		return CachedResponse{}, err
 	}
@@ -470,7 +477,7 @@ func (loader HTTPLoader) SaveCacheETag(req *http.Request, resp *http.Response, c
 	// e.g when the 304 response has no "Cache-Control: max-age" header.
 	// Writing our own version is fine, as non-verbatim cached responses
 	// from other versions are never revalidated, see [isCacheUsable].
-	renewedCache, err := loader.cache.SaveCache(req, resp, cached.JSON, loader.Version, cached.Verbatim)
+	renewedCache, err := loader.cache.SaveCache(req, resp, cached.JSON, loader.Version, cached.Verbatim, loader.MinCacheDuration)
 	if err != nil {
 		return CachedResponse{}, nil, err
 	}

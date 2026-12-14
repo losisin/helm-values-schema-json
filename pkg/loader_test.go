@@ -488,6 +488,19 @@ func TestHTTPLoader_Cache(t *testing.T) {
 		testutil.Equal(t, want, cached)
 	})
 
+	t.Run("save cache with min cache duration", func(t *testing.T) {
+		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
+			w.Header().Set("Cache-Control", "max-age=100")
+			return []byte("{}")
+		})
+		loader.MinCacheDuration = time.Hour
+		ctx := contextWithTestLogger(t)
+		_, err := loader.Load(ctx, mustParseURL(server.URL))
+		require.NoError(t, err)
+
+		testutil.Equal(t, time.Hour, cache.m[server.URL].MaxAge)
+	})
+
 	t.Run("save cache converted from yaml", func(t *testing.T) {
 		server, cache, loader := setup(t, func(w http.ResponseWriter, req *http.Request) []byte {
 			w.Header().Set("Cache-Control", "max-age=100")
@@ -735,7 +748,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 				return CachedResponse{}, fmt.Errorf("dummy load error")
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
 				return CachedResponse{}, fmt.Errorf("dummy save error")
 			},
 		}
@@ -865,7 +878,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 				return alreadyCached, nil
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
 				return CachedResponse{}, fmt.Errorf("dummy error")
 			},
 		}
@@ -901,7 +914,7 @@ func TestHTTPLoader_Cache(t *testing.T) {
 			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 				return alreadyCached, nil
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, body []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
 				// Close it while the HTTPLoader is busy saving
 				server.Close()
 				return CachedResponse{}, fmt.Errorf("dummy error")

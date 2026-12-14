@@ -24,7 +24,7 @@ func TestHTTPCache_CacheDir(t *testing.T) {
 	os.Clearenv()
 	require.NoError(t, os.Setenv("HOME", "/foo/bar"))
 
-	cache := NewHTTPFileCache(0)
+	cache := NewHTTPFileCache()
 
 	dir := cache.cacheDirFunc()
 	require.Contains(t, dir, filepath.FromSlash("/helm-values-schema-json/httploader"))
@@ -35,7 +35,7 @@ func TestHTTPCache_CacheDir_Error(t *testing.T) {
 	// Remove $HOME and $XDG_CONFIG_DIR, which makes [os.UserCacheDir] fail
 	os.Clearenv()
 
-	cache := NewHTTPFileCache(0)
+	cache := NewHTTPFileCache()
 	dir := cache.cacheDirFunc()
 	require.Contains(t, dir, filepath.FromSlash("/helm-values-schema-json/httploader"))
 }
@@ -187,7 +187,7 @@ func TestLoadCache(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cache := NewHTTPFileCache(0)
+			cache := NewHTTPFileCache()
 			dir, err := os.MkdirTemp("", "schema-httpcache-*")
 			require.NoError(t, err)
 			t.Cleanup(func() {
@@ -303,7 +303,7 @@ func TestSaveCache(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cache := NewHTTPFileCache(0)
+			cache := NewHTTPFileCache()
 			dir := testutil.CreateTempDir(t, "schema-httpcache-*")
 			cache.cacheDirFunc = func() string { return dir }
 			cache.now = func() time.Time { return now }
@@ -311,7 +311,7 @@ func TestSaveCache(t *testing.T) {
 			req, err := http.NewRequest(http.MethodGet, tt.url, nil)
 			require.NoError(t, err)
 
-			cached, err := cache.SaveCache(req, tt.resp, tt.body, tt.writtenBy, tt.verbatim)
+			cached, err := cache.SaveCache(req, tt.resp, tt.body, tt.writtenBy, tt.verbatim, 0)
 			require.NoError(t, err)
 			testutil.Equal(t, tt.want, cached)
 
@@ -326,7 +326,7 @@ func TestSaveCache(t *testing.T) {
 
 func TestSaveCache_Error(t *testing.T) {
 	t.Run("mkdir", func(t *testing.T) {
-		cache := NewHTTPFileCache(0)
+		cache := NewHTTPFileCache()
 		file := testutil.CreateTempFile(t, "schema-httpcache-*")
 		cache.cacheDirFunc = func() string { return file.Name() }
 
@@ -338,12 +338,12 @@ func TestSaveCache_Error(t *testing.T) {
 				http.CanonicalHeaderKey("Cache-Control"): []string{"max-age=100"},
 				http.CanonicalHeaderKey("ETag"):          []string{"myETag"},
 			},
-		}, nil, "", false)
+		}, nil, "", false, 0)
 		assert.ErrorContains(t, err, "create cache file: mkdir ")
 	})
 
 	t.Run("create file", func(t *testing.T) {
-		cache := NewHTTPFileCache(0)
+		cache := NewHTTPFileCache()
 		dir := testutil.CreateTempDir(t, "schema-httpcache-*")
 		cache.cacheDirFunc = func() string { return dir }
 
@@ -357,7 +357,7 @@ func TestSaveCache_Error(t *testing.T) {
 				http.CanonicalHeaderKey("Cache-Control"): []string{"max-age=100"},
 				http.CanonicalHeaderKey("ETag"):          []string{"myETag"},
 			},
-		}, nil, "", false)
+		}, nil, "", false, 0)
 		assert.ErrorContains(t, err, "create cache file:")
 	})
 }
@@ -409,11 +409,11 @@ func TestSaveCache_MinCacheDuration(t *testing.T) {
 			require.NoError(t, err)
 
 			dir := testutil.CreateTempDir(t, "schema-httpcache-*")
-			cache := NewHTTPFileCache(tt.minDuration)
+			cache := NewHTTPFileCache()
 			cache.cacheDirFunc = func() string { return dir }
 			cache.now = func() time.Time { return now }
 
-			cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`), "", false)
+			cached, err := cache.SaveCache(req, resp, []byte(`{"foo":"bar"}`), "", false, tt.minDuration)
 			require.NoError(t, err)
 			testutil.Equal(t, tt.want, cached)
 		})
@@ -463,11 +463,11 @@ func TestHTTPMemoryCache_LoadCache(t *testing.T) {
 			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 				// Simulates another goroutine saving a newer response
 				// while this one is loading an older response.
-				_, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+				_, err := cache.SaveCache(req, &http.Response{}, nil, "", false, 0)
 				require.NoError(t, err)
 				return CachedResponse{ETag: "loaded"}, nil
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
 				return saved, nil
 			},
 		})
@@ -488,12 +488,12 @@ func TestHTTPMemoryCache_SaveCache(t *testing.T) {
 				t.Error("should not load from next cache")
 				return CachedResponse{}, nil
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
 				return saved, nil
 			},
 		})
 
-		cached, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+		cached, err := cache.SaveCache(req, &http.Response{}, nil, "", false, 0)
 		require.NoError(t, err)
 		testutil.Equal(t, saved, cached)
 
@@ -508,7 +508,7 @@ func TestHTTPMemoryCache_SaveCache(t *testing.T) {
 			LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 				return previous, nil
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
 				return CachedResponse{}, nil
 			},
 		}
@@ -516,7 +516,7 @@ func TestHTTPMemoryCache_SaveCache(t *testing.T) {
 		_, err := cache.LoadCache(req)
 		require.NoError(t, err)
 
-		cached, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+		cached, err := cache.SaveCache(req, &http.Response{}, nil, "", false, 0)
 		require.NoError(t, err)
 		testutil.Equal(t, CachedResponse{}, cached)
 
@@ -532,12 +532,12 @@ func TestHTTPMemoryCache_SaveCache(t *testing.T) {
 				loadCalls++
 				return CachedResponse{}, os.ErrNotExist
 			},
-			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+			SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
 				return CachedResponse{}, errors.New("dummy error")
 			},
 		})
 
-		_, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+		_, err := cache.SaveCache(req, &http.Response{}, nil, "", false, 0)
 		require.ErrorContains(t, err, "dummy error")
 
 		_, err = cache.LoadCache(req)
@@ -552,7 +552,7 @@ func TestHTTPMemoryCache_Concurrent(t *testing.T) {
 		LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 			return CachedResponse{ETag: "loaded", MaxAge: time.Minute}, nil
 		},
-		SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
+		SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
 			return CachedResponse{ETag: "saved", MaxAge: time.Minute}, nil
 		},
 	})
@@ -566,7 +566,7 @@ func TestHTTPMemoryCache_Concurrent(t *testing.T) {
 		req := requests[i%len(requests)]
 		wg.Go(func() {
 			if i%3 == 0 {
-				_, err := cache.SaveCache(req, &http.Response{}, nil, "", false)
+				_, err := cache.SaveCache(req, &http.Response{}, nil, "", false, 0)
 				assert.NoError(t, err)
 				return
 			}

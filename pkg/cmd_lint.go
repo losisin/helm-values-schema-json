@@ -72,7 +72,7 @@ func Lint(ctx context.Context, config *Config, opts LintOptions) error {
 	logger := clilog.FromContext(ctx)
 
 	// Reuse the exact same parsing and validation as schema generation.
-	if _, err := buildJSONSchema(ctx, config); err != nil {
+	if _, err := buildJSONSchema(ctx, config, NewDefaultHTTPCache()); err != nil {
 		return err
 	}
 
