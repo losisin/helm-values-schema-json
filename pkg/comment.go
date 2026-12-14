@@ -165,11 +165,13 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 		case "enum":
 			schema.Enum = processList(value, false)
 		case "skipProperties":
-			if err := processBoolComment(&schema.SkipProperties, value); err != nil {
+			schema.SkipProperties = new(bool)
+			if err := processBoolComment(schema.SkipProperties, value); err != nil {
 				return fmt.Errorf("skipProperties: %w", err)
 			}
 		case "mergeProperties":
-			if err := processBoolComment(&schema.MergeProperties, value); err != nil {
+			schema.MergeProperties = new(bool)
+			if err := processBoolComment(schema.MergeProperties, value); err != nil {
 				return fmt.Errorf("mergeProperties: %w", err)
 			}
 		case "multipleOf":
@@ -335,7 +337,8 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 		case "$ref":
 			schema.Ref = value
 		case "hidden":
-			if err := processBoolComment(&schema.Hidden, value); err != nil {
+			schema.Hidden = new(bool)
+			if err := processBoolComment(schema.Hidden, value); err != nil {
 				return fmt.Errorf("hidden: %w", err)
 			}
 		case "allOf":
@@ -383,9 +386,11 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 		}
 		if constShorthand {
 			schema.Const = value
+			schema.ConstShorthand = true
 		}
 		if defaultShorthand {
 			schema.Default = value
+			schema.DefaultShorthand = true
 		}
 	}
 	return nil
@@ -411,8 +416,9 @@ func processTypeList(value string) (Type, error) {
 //
 // will use the YAML value 123.
 //
-// A property marked hidden is left out of the decoded value, so the shorthand
+// A list item marked hidden is left out of the decoded value, so the shorthand
 // cannot put back what the user asked to remove.
+// Hidden properties are removed after all values files are merged, see [deferredTask.stripHiddenValues].
 //
 // skipProperties is not treated that way. It only drops the properties from
 // the generated schema, and the decoded value still holds what the YAML
@@ -424,13 +430,6 @@ func decodeValueNode(valNode *yaml.Node) (any, error) {
 		value := make(map[string]any, len(valNode.Content)/2)
 		for i := 0; i+1 < len(valNode.Content); i += 2 {
 			keyNode, childNode := valNode.Content[i], valNode.Content[i+1]
-			hidden, err := valueNodeFlags(keyNode, childNode)
-			if err != nil {
-				return nil, err
-			}
-			if hidden {
-				continue
-			}
 			child, err := decodeValueNode(childNode)
 			if err != nil {
 				return nil, err
@@ -442,7 +441,7 @@ func decodeValueNode(valNode *yaml.Node) (any, error) {
 	case yaml.SequenceNode:
 		value := make([]any, 0, len(valNode.Content))
 		for _, itemNode := range valNode.Content {
-			hidden, err := valueNodeFlags(nil, itemNode)
+			hidden, err := valueNodeFlags(itemNode)
 			if err != nil {
 				return nil, err
 			}
@@ -466,11 +465,11 @@ func decodeValueNode(valNode *yaml.Node) (any, error) {
 	}
 }
 
-// valueNodeFlags reports whether a node is annotated hidden, so
+// valueNodeFlags reports whether a list item is annotated hidden, so
 // [decodeValueNode] leaves it out of a shorthand const or default the same way
 // the generated schema does.
-func valueNodeFlags(keyNode, valNode *yaml.Node) (hidden bool, err error) {
-	comments, _ := getComments(keyNode, valNode, false)
+func valueNodeFlags(itemNode *yaml.Node) (hidden bool, err error) {
+	comments, _ := getComments(nil, itemNode, false)
 	for annot := range splitCommentsByParts(comments) {
 		if annot.Key == "hidden" {
 			if err := processBoolComment(&hidden, annot.Value); err != nil {

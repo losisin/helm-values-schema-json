@@ -25,6 +25,7 @@ type parser struct {
 	stdin            io.Reader
 
 	schema *Schema
+	tasks  []deferredTask
 }
 
 func newParser(config *Config) *parser {
@@ -82,12 +83,13 @@ func (p *parser) Parse(ctx context.Context, filePath string, referrer Referrer, 
 			return fmt.Errorf("parse schema: %w", err)
 		}
 
-		// Exclude hidden nodes
-		if schema != nil && !schema.Hidden {
-			properties.Set(keyNode.Value, schema)
-			if schema.RequiredByParent {
-				required = append(required, keyNode.Value)
-			}
+		// Hidden nodes are kept until all files are merged, see [parser.Finish]
+		properties.Set(keyNode.Value, schema)
+		if schema.RequiredByParent {
+			required = append(required, keyNode.Value)
+		}
+		if schema.Hidden != nil {
+			p.deferTask(taskRemoveHidden, nil)
 		}
 	}
 
@@ -120,18 +122,20 @@ func (p *parser) Parse(ctx context.Context, filePath string, referrer Referrer, 
 }
 
 // Finish returns the schema merged from all values files.
+//
+// This also runs the deferred tasks, such as removing hidden properties,
+// as those annotations apply to all values files and not only the file
+// they are written in.
 func (p *parser) Finish() *Schema {
+	p.runDeferredTasks(p.schema)
 	return p.schema
 }
 
 func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node) (*Schema, error) {
 	schema := &Schema{HasNonNullValue: !isNullNode(valNode)}
 
-	var orderedMapProperties []*Schema
-
 	switch valNode.Kind {
 	case yaml.MappingNode:
-		orderedMapProperties = make([]*Schema, 0, len(valNode.Content)/2)
 		properties := omap.New[string, *Schema](len(valNode.Content) / 2)
 		required := []string{}
 		for i := 0; i < len(valNode.Content); i += 2 {
@@ -142,16 +146,13 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 				return nil, err
 			}
 
-			// Exclude hidden child schemas
-			if childSchema != nil && !childSchema.Hidden {
-				if childSchema.SkipProperties && childSchema.Type.IsObject() {
-					childSchema.Properties = nil
-				}
-				orderedMapProperties = append(orderedMapProperties, childSchema)
-				properties.Set(childKeyNode.Value, childSchema)
-				if childSchema.RequiredByParent {
-					required = append(required, childKeyNode.Value)
-				}
+			// Hidden nodes are kept until all files are merged, see [parser.Finish]
+			properties.Set(childKeyNode.Value, childSchema)
+			if childSchema.RequiredByParent {
+				required = append(required, childKeyNode.Value)
+			}
+			if childSchema.Hidden != nil {
+				p.deferTask(taskRemoveHidden, ptr.schema)
 			}
 		}
 
@@ -173,7 +174,9 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 			if err != nil {
 				return nil, err
 			}
-			if itemSchema != nil && !itemSchema.Hidden {
+			// Hiding a list item only hides that one item,
+			// so it is not deferred like hidden properties are
+			if !isTrue(itemSchema.Hidden) {
 				mergedItemSchema = mergeSchemas(mergedItemSchema, itemSchema)
 				hasItems = true
 			}
@@ -208,15 +211,14 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 		return nil, fmt.Errorf("%s: parse @schema comments: %w", ptr.values, err)
 	}
 
-	if schema.SkipProperties && schema.Type.IsObject() {
-		schema.Properties = nil
-	} else if schema.MergeProperties && len(orderedMapProperties) > 0 {
-		result := orderedMapProperties[0]
-		for _, prop := range orderedMapProperties[1:] {
-			result = mergeSchemas(result, prop)
-		}
-		schema.AdditionalProperties = result
-		schema.Properties = nil
+	if schema.DefaultShorthand || schema.ConstShorthand {
+		p.deferTask(taskStripHiddenValues, ptr.schema)
+	}
+	if schema.SkipProperties != nil {
+		p.deferTask(taskSkipProperties, ptr.schema)
+	}
+	if schema.MergeProperties != nil {
+		p.deferTask(taskMergeProperties, ptr.schema)
 	}
 
 	return schema, nil

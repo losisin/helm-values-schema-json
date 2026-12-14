@@ -97,10 +97,12 @@ func TestSchemaIsZero(t *testing.T) {
 	}{
 		{name: "nil", schema: nil, want: true},
 		{name: "empty", schema: &Schema{}, want: true},
-		{name: "SkipProperties", schema: &Schema{SkipProperties: true}, want: true},
-		{name: "MergeProperties", schema: &Schema{MergeProperties: true}, want: true},
-		{name: "Hidden", schema: &Schema{Hidden: true}, want: true},
+		{name: "SkipProperties", schema: &Schema{SkipProperties: new(true)}, want: true},
+		{name: "MergeProperties", schema: &Schema{MergeProperties: new(true)}, want: true},
+		{name: "Hidden", schema: &Schema{Hidden: new(true)}, want: true},
 		{name: "RequiredByParent", schema: &Schema{RequiredByParent: true}, want: true},
+		{name: "DefaultShorthand", schema: &Schema{DefaultShorthand: true}, want: true},
+		{name: "ConstShorthand", schema: &Schema{ConstShorthand: true}, want: true},
 
 		{name: "Kind", schema: &Schema{kind: SchemaKindTrue}},
 		{name: "Schema", schema: &Schema{Schema: exampleString}},

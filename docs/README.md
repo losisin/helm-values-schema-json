@@ -825,6 +825,10 @@ services: # @schema mergeProperties: true
 }
 ```
 
+When using multiple values files, `mergeProperties` applies to that key in
+all of the files, not only the file where the comment is written.
+A later file can turn it off again with `# @schema mergeProperties: false`.
+
 ## Unevaluated Locations
 
 ### unevaluatedProperties
@@ -886,6 +890,29 @@ resources:
   "type": "object"
 }
 ```
+
+When using multiple values files, `hidden` applies to that key in all of
+the files, not only the file where the comment is written.
+The same goes for `skipProperties` and [`mergeProperties`](#mergeproperties).
+A later file can turn it off again with `# @schema hidden: false`.
+
+```yaml
+# values.yaml
+# @schema hidden
+internal:
+  debug: false
+```
+
+```yaml
+# values-dev.yaml
+internal: # still hidden, because of the comment in values.yaml
+  debug: true
+```
+
+Hiding an item in a list only hides that one item, and does not affect
+lists in other files.
+All items in a list share one schema, so an annotation on a key in one item
+applies to that key in all items.
 
 ## Base URI, Anchors, and Dereferencing
 
@@ -1306,6 +1333,8 @@ args: # @schema default
 
 A property marked [`hidden`](#hidden) is kept out of the reused value too, so
 the shorthand cannot put back what you removed.
+This includes properties marked hidden in another values file, while a
+property unhidden with `hidden: false` in a later file is kept.
 
 `skipProperties` is different: it only drops the properties
 from the generated schema, and the reused value still carries what the YAML
