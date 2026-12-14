@@ -1,13 +1,12 @@
-_base: &base
-  replicas: 1 # @schema minimum: 0
-  image: nginx
+commonLabels: &commonLabels
+  team: payments # @schema maxLength: 63
+  tier: backend # @schema enum: [frontend, backend]
 
-<<: *base
-image: redis # @schema pattern: ^[a-z]+$
+api:
+  labels:
+    <<: *commonLabels
+    component: api
+    tier: frontend # @schema description: Overrides the tier from commonLabels
 
-app:
-  <<: *base
-  port: 80
-  replicas: 2 # @schema maximum: 3
-
-worker: *base
+worker:
+  labels: *commonLabels

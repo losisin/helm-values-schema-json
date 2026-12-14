@@ -2,67 +2,72 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
-    "_base": {
+    "commonLabels": {
       "type": [
         "object",
         "null"
       ],
       "properties": {
-        "replicas": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 0
-        },
-        "image": {
+        "team": {
           "type": [
             "string",
             "null"
+          ],
+          "maxLength": 63
+        },
+        "tier": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "frontend",
+            "backend",
+            null
           ]
         }
       },
       "additionalProperties": false
     },
-    "replicas": {
-      "type": [
-        "integer",
-        "null"
-      ],
-      "minimum": 0
-    },
-    "image": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "pattern": "^[a-z]+$"
-    },
-    "app": {
+    "api": {
       "type": [
         "object",
         "null"
       ],
       "properties": {
-        "replicas": {
+        "labels": {
           "type": [
-            "integer",
+            "object",
             "null"
           ],
-          "maximum": 3,
-          "minimum": 0
-        },
-        "image": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "port": {
-          "type": [
-            "integer",
-            "null"
-          ]
+          "properties": {
+            "team": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 63
+            },
+            "tier": {
+              "description": "Overrides the tier from commonLabels",
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "frontend",
+                "backend",
+                null
+              ]
+            },
+            "component": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -73,18 +78,32 @@
         "null"
       ],
       "properties": {
-        "replicas": {
+        "labels": {
           "type": [
-            "integer",
+            "object",
             "null"
           ],
-          "minimum": 0
-        },
-        "image": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "properties": {
+            "team": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 63
+            },
+            "tier": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "frontend",
+                "backend",
+                null
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
