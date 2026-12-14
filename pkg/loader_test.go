@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1250,6 +1252,41 @@ func TestHTTPLoader_NewRequestError(t *testing.T) {
 	assert.ErrorContains(t, err, `create request: `)
 }
 
+func TestReportLoadedFile(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(clilog.NewHandler(&buf, &clilog.HandlerOptions{
+		Level:       slog.LevelDebug,
+		ReplaceAttr: hideKeys,
+	}))
+	ctx, stats := contextWithLoadStats(clilog.WithContext(t.Context(), logger))
+
+	path := filepath.Join("bundle", "schema.json")
+	reportLoadedFile(ctx, 1500, time.Millisecond, path)
+
+	testutil.Equal(t, " ↓ file  1500B  1ms  "+path+"\n", buf.String())
+	assert.Equal(t, int32(1), stats.loaded.Load(), "loaded")
+	assert.Equal(t, int32(0), stats.fetched.Load(), "fetched")
+}
+
+func TestReportLoadedURL(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(clilog.NewHandler(&buf, &clilog.HandlerOptions{
+		Level:       slog.LevelDebug,
+		ReplaceAttr: hideKeys,
+	}))
+	ctx, stats := contextWithLoadStats(clilog.WithContext(t.Context(), logger))
+
+	reportLoadedURL(ctx, "fetched", 1500, time.Second, 5*time.Minute, mustParseURL("https://user:pass@example.com/schema.json"))
+	reportLoadedURL(ctx, "renewed", 1500, time.Second, 5*time.Minute, mustParseURL("https://example.com/other.json"))
+
+	testutil.Equal(t, ""+
+		" ↓ fetched  1500B  1s  expires in 5m  https://user:xxxxx@example.com/schema.json\n"+
+		" ↓ renewed  1500B  1s  expires in 5m  https://example.com/other.json\n",
+		buf.String())
+	assert.Equal(t, int32(2), stats.loaded.Load(), "loaded")
+	assert.Equal(t, int32(1), stats.fetched.Load(), "fetched")
+}
+
 func TestFormatSizeBytes(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1279,6 +1316,22 @@ func TestFormatSizeBytes(t *testing.T) {
 			if negative != tt.wantNeg {
 				t.Errorf("wrong negative result\nwant: %q\ngot:  %q", tt.wantNeg, negative)
 			}
+		})
+	}
+}
+
+func TestFormatCacheExpiry(t *testing.T) {
+	tests := []struct {
+		expiresIn time.Duration
+		want      string
+	}{
+		{expiresIn: -time.Second, want: "no cache"},
+		{expiresIn: 0, want: "no cache"},
+		{expiresIn: 5 * time.Minute, want: "expires in 5m"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			testutil.Equal(t, tt.want, formatCacheExpiry(tt.expiresIn))
 		})
 	}
 }

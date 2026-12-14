@@ -115,14 +115,7 @@ func formatAttrValue(val slog.Value) styledValue {
 		slog.KindUint64:
 		return Unstyled(val.String())
 	case slog.KindDuration:
-		dur := val.Duration().Truncate(time.Millisecond)
-		if dur > time.Minute {
-			dur = dur.Truncate(time.Second)
-		}
-		if dur > time.Hour {
-			dur = dur.Truncate(time.Minute)
-		}
-		return Styled(dur.String(), Muted)
+		return Styled(HumanDuration(val.Duration()), Muted)
 	case slog.KindTime:
 		return Styled(val.Time().Truncate(time.Second).Format(time.Stamp), Muted)
 	default:
