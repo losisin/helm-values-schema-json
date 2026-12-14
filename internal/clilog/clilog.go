@@ -25,12 +25,12 @@ type contextKey struct{}
 var contextValue = contextKey{}
 
 // WithContext returns a derived context that sets the current logger.
-// This logger is later retrieved using [LoggerFromContext].
+// This logger is later retrieved using [FromContext].
 func WithContext(parent context.Context, logger *slog.Logger) context.Context {
 	return context.WithValue(parent, contextValue, logger)
 }
 
-// LoggerFromContext tries to find the current logger from the context,
+// FromContext tries to find the current logger from the context,
 // and if none set then will return a new logger that uses [os.Stderr]
 // with default configs.
 func FromContext(ctx context.Context) *slog.Logger {
