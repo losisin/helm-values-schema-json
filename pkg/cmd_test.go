@@ -112,6 +112,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 		{
@@ -126,6 +127,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 
@@ -141,6 +143,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 
@@ -156,6 +159,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 
@@ -171,6 +175,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 
@@ -186,6 +191,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 				SchemaRoot: SchemaRoot{
 					ID:          "http://example.com/schema",
 					Ref:         "schema/product.json",
@@ -197,7 +203,7 @@ func TestParseFlagsPass(t *testing.T) {
 		},
 
 		{
-			[]string{"--bundle", "--bundle-root", "/foo/bar", "--bundle-without-id"},
+			[]string{"--bundle", "--bundle-root", "/foo/bar", "--bundle-without-id", "--bundle-strip-schema", "keep"},
 			Config{
 				Values:              []string{"values.yaml"},
 				Indent:              2,
@@ -210,6 +216,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleWithoutID:     true,
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaKeep,
 			},
 		},
 		{
@@ -226,6 +233,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleWithoutID:     true,
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 		{
@@ -242,6 +250,7 @@ func TestParseFlagsPass(t *testing.T) {
 				BundleWithoutID:     false,
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 
@@ -258,6 +267,7 @@ func TestParseFlagsPass(t *testing.T) {
 				UseHelmDocs:         true,
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 		{
@@ -273,6 +283,7 @@ func TestParseFlagsPass(t *testing.T) {
 				UseHelmDocs:         false,
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 	}
@@ -303,6 +314,7 @@ func TestParseFlagsFail(t *testing.T) {
 		{[]string{"--schema-root.additional-properties=123"}, "must be true or false"},
 		{[]string{"--bundle=123"}, "must be true or false"},
 		{[]string{"--bundle-without-id=123"}, "must be true or false"},
+		{[]string{"--bundle-strip-schema=foo"}, "must be one of: auto, keep, drop"},
 		{[]string{"--use-helm-docs=123"}, "must be true or false"},
 		{[]string{"--recursive=yes"}, "must be true or false"},
 		{[]string{"--hidden=yes"}, "must be true or false"},
@@ -337,6 +349,7 @@ indent: 8
 bundle: true
 bundleRoot: ./
 bundleWithoutID: true
+bundleStripSchema: drop
 useHelmDocs: true
 markdownDescription: copy
 nullable: none
@@ -367,6 +380,7 @@ schemaRoot:
 				UseHelmDocs:         true,
 				MarkdownDescription: MarkdownDescriptionCopy,
 				Nullable:            NullableNone,
+				BundleStripSchema:   BundleStripSchemaDrop,
 				K8sSchemaURL:        "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 				BaseDir:             ".",
 				SchemaRoot: SchemaRoot{
@@ -392,6 +406,7 @@ schemaRoot:
 				BaseDir:             ".",
 				MarkdownDescription: MarkdownDescriptionKeep,
 				Nullable:            NullableAuto,
+				BundleStripSchema:   BundleStripSchemaAuto,
 			},
 		},
 	}
@@ -577,6 +592,7 @@ k8sSchemaVersion: fileVersion
 useHelmDocs: true
 markdownDescription: copy
 nullable: none
+bundleStripSchema: keep
 schemaRoot:
   id: fileID
   ref: fileRef
@@ -596,6 +612,7 @@ schemaRoot:
 				"--use-helm-docs=false",
 				"--markdown-description=only",
 				"--nullable=all",
+				"--bundle-strip-schema=drop",
 				"--color=never", // not part of config, so must not affect the result
 				"--schema-root.id=flagID",
 				"--schema-root.ref=flagRef",
@@ -616,6 +633,7 @@ schemaRoot:
 				UseHelmDocs:            false,
 				MarkdownDescription:    MarkdownDescriptionOnly,
 				Nullable:               NullableAll,
+				BundleStripSchema:      BundleStripSchemaDrop,
 				SchemaRoot: SchemaRoot{
 					ID:                   "flagID",
 					Ref:                  "flagRef",
@@ -640,6 +658,7 @@ k8sSchemaVersion: fileVersion
 useHelmDocs: true
 markdownDescription: copy
 nullable: none
+bundleStripSchema: keep
 schemaRoot:
   id: fileID
   ref: fileRef
@@ -662,6 +681,7 @@ schemaRoot:
 				UseHelmDocs:            true,
 				MarkdownDescription:    MarkdownDescriptionCopy,
 				Nullable:               NullableNone,
+				BundleStripSchema:      BundleStripSchemaKeep,
 				SchemaRoot: SchemaRoot{
 					ID:                   "fileID",
 					Ref:                  "fileRef",
@@ -686,6 +706,7 @@ k8sSchemaVersion: fileVersion
 useHelmDocs: true
 markdownDescription: copy
 nullable: none
+bundleStripSchema: keep
 schemaRoot:
   id: fileID
   ref: fileRef
@@ -710,6 +731,7 @@ schemaRoot:
 				UseHelmDocs:            true,
 				MarkdownDescription:    MarkdownDescriptionCopy,
 				Nullable:               NullableNone,
+				BundleStripSchema:      BundleStripSchemaKeep,
 				SchemaRoot: SchemaRoot{
 					ID:                   "fileID",
 					Ref:                  "fileRef",
@@ -735,6 +757,7 @@ schemaRoot:
 				"--use-helm-docs=true",
 				"--markdown-description=only",
 				"--nullable=none",
+				"--bundle-strip-schema=keep",
 				"--schema-root.id=flagID",
 				"--schema-root.ref=flagRef",
 				"--schema-root.title=flagTitle",
@@ -753,6 +776,7 @@ schemaRoot:
 				UseHelmDocs:         true,
 				MarkdownDescription: MarkdownDescriptionOnly,
 				Nullable:            NullableNone,
+				BundleStripSchema:   BundleStripSchemaKeep,
 				SchemaRoot: SchemaRoot{
 					ID:                   "flagID",
 					Ref:                  "flagRef",
@@ -1068,5 +1092,22 @@ func TestNullableOption(t *testing.T) {
 		b, err := NullableAll.MarshalText()
 		require.NoError(t, err)
 		require.Equal(t, "all", string(b))
+	})
+}
+
+func TestBundleStripSchemaOption(t *testing.T) {
+	t.Run("set ok", func(t *testing.T) {
+		var val BundleStripSchema
+		require.NoError(t, val.Set(" DROP "))
+		require.Equal(t, BundleStripSchemaDrop, val)
+	})
+	t.Run("set error", func(t *testing.T) {
+		var val BundleStripSchema
+		require.EqualError(t, val.Set("foo"), "must be one of: auto, keep, drop; but got \"foo\"")
+	})
+	t.Run("marshal", func(t *testing.T) {
+		b, err := BundleStripSchemaKeep.MarshalText()
+		require.NoError(t, err)
+		require.Equal(t, "keep", string(b))
 	})
 }

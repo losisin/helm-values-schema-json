@@ -335,6 +335,8 @@ var DefaultConfig = Config{
 	MarkdownDescription: MarkdownDescriptionKeep,
 	Nullable:            NullableAuto,
 
+	BundleStripSchema: BundleStripSchemaAuto,
+
 	K8sSchemaURL: "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{ .K8sSchemaVersion }}/",
 }
 
@@ -347,10 +349,11 @@ type Config struct {
 	NoAdditionalProperties bool     `yaml:"noAdditionalProperties" koanf:"no-additional-properties"`
 	NoDefaultGlobal        bool     `yaml:"noDefaultGlobal" koanf:"no-default-global"`
 
-	Bundle          bool   `yaml:"bundle" koanf:"bundle"`
-	BundleRoot      string `yaml:"bundleRoot" koanf:"bundle-root"`
-	BundleWithoutID bool   `yaml:"bundleWithoutID" koanf:"bundle-without-id"`
-	BundleCacheMin  string `yaml:"bundleCacheMin" koanf:"bundle-cache-min"`
+	Bundle            bool              `yaml:"bundle" koanf:"bundle"`
+	BundleRoot        string            `yaml:"bundleRoot" koanf:"bundle-root"`
+	BundleWithoutID   bool              `yaml:"bundleWithoutID" koanf:"bundle-without-id"`
+	BundleCacheMin    string            `yaml:"bundleCacheMin" koanf:"bundle-cache-min"`
+	BundleStripSchema BundleStripSchema `yaml:"bundleStripSchema" koanf:"bundle-strip-schema"`
 
 	K8sSchemaURL     string `yaml:"k8sSchemaURL" koanf:"k8s-schema-url"`
 	K8sSchemaVersion string `yaml:"k8sSchemaVersion" koanf:"k8s-schema-version"`
@@ -535,6 +538,62 @@ func (m Nullable) MarshalText() (text []byte, err error) { return m.AppendText(n
 
 // AppendText implements [encoding.TextAppender].
 func (m Nullable) AppendText(b []byte) ([]byte, error) {
+	return append(b, string(m)...), nil
+}
+
+// BundleStripSchema is an enum defining when to remove "$schema" from
+// subschemas in bundled schemas.
+type BundleStripSchema string
+
+const (
+	// Remove "$schema" from subschemas when it is redundant or not allowed.
+	// That is when the subschema has no "$id", or when it uses the same
+	// dialect as its enclosing schema resource.
+	BundleStripSchemaAuto BundleStripSchema = "auto"
+	// Don't change anything. Keep all "$schema" in subschemas.
+	BundleStripSchemaKeep BundleStripSchema = "keep"
+	// Remove "$schema" from all subschemas, even when they use a different
+	// dialect than the root schema.
+	BundleStripSchemaDrop BundleStripSchema = "drop"
+)
+
+var (
+	_ pflag.Value              = new(BundleStripSchema(""))
+	_ encoding.TextUnmarshaler = new(BundleStripSchema(""))
+	_ encoding.TextMarshaler   = BundleStripSchema("")
+	_ encoding.TextAppender    = BundleStripSchema("")
+)
+
+// Set implements [pflag.Value].
+func (m *BundleStripSchema) Set(text string) error {
+	value := BundleStripSchema(strings.ToLower(strings.TrimSpace(text)))
+	switch value {
+	case BundleStripSchemaAuto, BundleStripSchemaKeep, BundleStripSchemaDrop:
+		*m = value
+		return nil
+	default:
+		return fmt.Errorf("must be one of: auto, keep, drop; but got %q", text)
+	}
+}
+
+// String implements [pflag.Value].
+//
+// Shown in help text as default value.
+func (m *BundleStripSchema) String() string { return string(*m) }
+
+// Type implements [pflag.Value].
+//
+// Shown in help text as flag type.
+func (m *BundleStripSchema) Type() string { return "enum" }
+
+// UnmarshalText implements [encoding.TextUnmarshaler].
+func (m *BundleStripSchema) UnmarshalText(text []byte) error { return m.Set(string(text)) }
+
+// MarshalText implements [encoding.TextMarshaler].
+func (m BundleStripSchema) MarshalText() (text []byte, err error) { return m.AppendText(nil) }
+
+// AppendText implements [encoding.TextAppender].
+func (m BundleStripSchema) AppendText(b []byte) ([]byte, error) {
 	return append(b, string(m)...), nil
 }
 

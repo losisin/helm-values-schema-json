@@ -84,6 +84,58 @@ func bundleWithLoader(ctx context.Context, loader Loader, schema *Schema, absOut
 	return nil
 }
 
+// BundleStripSchemas removes "$schema" from subschemas, depending on the config.
+//
+// Nested "$schema" can only end up in the subschemas after bundling,
+// and some implementations, such as CUE's JSON Schema importer,
+// fail to parse them.
+//
+// This function will update the schema in-place.
+func BundleStripSchemas(schema *Schema, mode BundleStripSchema) {
+	if schema == nil || mode == BundleStripSchemaKeep {
+		return
+	}
+	for _, subSchema := range schema.Subschemas {
+		stripSchemasRec(schema.Schema, subSchema, mode)
+	}
+}
+
+// stripSchemasRec removes "$schema" from the schema and its subschemas,
+// where dialect is the "$schema" of the enclosing schema resource.
+func stripSchemasRec(dialect string, schema *Schema, mode BundleStripSchema) {
+	if schema.Schema != "" {
+		if mode == BundleStripSchemaDrop ||
+			schema.ID == "" ||
+			sameSchemaDialect(dialect, schema.Schema) {
+			schema.Schema = ""
+		} else {
+			dialect = schema.Schema
+		}
+	}
+	for _, subSchema := range schema.Subschemas {
+		stripSchemasRec(dialect, subSchema, mode)
+	}
+}
+
+// sameSchemaDialect reports whether the two "$schema" URIs refer to the same dialect,
+// ignoring differences in http/https and an empty "#" fragment.
+//
+// For example, these two are considered the same:
+//
+//	http://json-schema.org/draft-07/schema#
+//	https://json-schema.org/draft-07/schema
+func sameSchemaDialect(a, b string) bool {
+	return normalizeSchemaDialect(a) == normalizeSchemaDialect(b)
+}
+
+func normalizeSchemaDialect(s string) string {
+	s = strings.TrimSuffix(s, "#")
+	if rest, ok := strings.CutPrefix(s, "https://"); ok {
+		return rest
+	}
+	return strings.TrimPrefix(s, "http://")
+}
+
 // BundleSchema will use the [Loader] to load any "$ref" references and
 // store them in "$defs".
 //

@@ -213,6 +213,11 @@ func applyPostProcessing(ctx context.Context, config *Config, schema *Schema) (*
 	schema.Schema = schemaURL // Include the schema draft version
 	schema.Type = TypeObject
 
+	if config.Bundle {
+		// must be done AFTER setting root schema's $schema
+		BundleStripSchemas(schema, config.BundleStripSchema)
+	}
+
 	applyMarkdownDescription(schema, config.MarkdownDescription)
 	return schema, nil
 }

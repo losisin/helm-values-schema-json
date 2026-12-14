@@ -23,7 +23,6 @@
   },
   "$defs": {
     "nested-subschema.schema.json": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$comment": "This subschema references some other schemas",
       "type": "object",
       "properties": {
@@ -34,7 +33,6 @@
       "additionalProperties": false
     },
     "simple-subschema.schema.json": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$comment": "Sample schema referenced by other schemas. This file is meant to be manually created and not automatically generated",
       "type": "object",
       "properties": {
