@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v3/internal/yamlutil"
@@ -76,19 +77,27 @@ func (p *parser) Parse(ctx context.Context, filePath string, referrer Referrer, 
 	properties := new(omap.Map[string, *Schema])
 	required := []string{}
 
-	children, err := p.parseMapping(ctx, parsePtr{}, rootNode, nil)
-	if err != nil {
-		return fmt.Errorf("parse schema: %w", err)
-	}
-	for key, schema := range children.All() {
+	scanner := yamlutil.NewMapScanner(rootNode, nil)
+	for scanner.Scan() {
+		keyNode, valNode := scanner.Key(), scanner.Value()
+		schema, err := p.parseNode(ctx, parsePtr{}.prop(keyNode.Value), keyNode, valNode, nil)
+		if err != nil {
+			return fmt.Errorf("parse schema: %w", err)
+		}
+
+		// Merge keys (e.g "<<: *defaults") can repeat a key
+		schema = mergeSchemas(properties.Get(keyNode.Value), schema)
 		// Hidden nodes are kept until all files are merged, see [parser.Finish]
-		properties.Set(key, schema)
-		if schema.RequiredByParent {
-			required = append(required, key)
+		properties.Set(keyNode.Value, schema)
+		if schema.RequiredByParent && !slices.Contains(required, keyNode.Value) {
+			required = append(required, keyNode.Value)
 		}
 		if schema.Hidden != nil {
 			p.deferTask(taskRemoveHidden, nil)
 		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("parse schema: %s: %w", parsePtr{}.values, err)
 	}
 
 	// Create a temporary Schema to merge from the nodes
@@ -150,22 +159,29 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 
 	switch valNode.Kind {
 	case yaml.MappingNode:
-		children, err := p.parseMapping(ctx, ptr, valNode, parents)
-		if err != nil {
-			return nil, err
-		}
-
-		properties := omap.New[string, *Schema](children.Len())
+		properties := omap.New[string, *Schema](len(valNode.Content) / 2)
 		required := []string{}
-		for key, childSchema := range children.All() {
+		scanner := yamlutil.NewMapScanner(valNode, parents)
+		for scanner.Scan() {
+			childKeyNode, childValNode := scanner.Key(), scanner.Value()
+			childSchema, err := p.parseNode(ctx, ptr.prop(childKeyNode.Value), childKeyNode, childValNode, parents)
+			if err != nil {
+				return nil, err
+			}
+
+			// Merge keys (e.g "<<: *defaults") can repeat a key
+			childSchema = mergeSchemas(properties.Get(childKeyNode.Value), childSchema)
 			// Hidden nodes are kept until all files are merged, see [parser.Finish]
-			properties.Set(key, childSchema)
-			if childSchema.RequiredByParent {
-				required = append(required, key)
+			properties.Set(childKeyNode.Value, childSchema)
+			if childSchema.RequiredByParent && !slices.Contains(required, childKeyNode.Value) {
+				required = append(required, childKeyNode.Value)
 			}
 			if childSchema.Hidden != nil {
 				p.deferTask(taskRemoveHidden, ptr.schema)
 			}
+		}
+		if err := scanner.Err(); err != nil {
+			return nil, fmt.Errorf("%s: %w", ptr.values, err)
 		}
 
 		schema.Type = TypeObject
@@ -234,50 +250,6 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 	}
 
 	return schema, nil
-}
-
-// parseMapping parses the key/value pairs of a YAML mapping node, including
-// the ones from merge keys (e.g "<<: *defaults"), and returns the schema of
-// each key, hidden ones included, in the order they are written.
-func (p *parser) parseMapping(ctx context.Context, ptr parsePtr, node *yaml.Node, parents []*yaml.Node) (*omap.Map[string, *Schema], error) {
-	children := omap.New[string, *Schema](len(node.Content) / 2)
-	scanner := yamlutil.NewMappingScanner(node, parents)
-	for scanner.Scan() {
-		keyNode, valNode := scanner.Key(), scanner.Value()
-		schema, err := p.parseNode(ctx, ptr.prop(keyNode.Value), keyNode, valNode, parents)
-		if err != nil {
-			return nil, err
-		}
-
-		// With merge keys the same key can be scanned more than once.
-		// Keep the "@schema" annotations of the earlier ones, while the
-		// last one wins on conflicts. "@schema hidden" is not merged, as
-		// it is only about the key it is written on: the last one decides.
-		if previous, ok := children.TryGet(keyNode.Value); ok {
-			hidden := schema.Hidden
-			schema = mergeSchemas(previous, schema)
-			schema.Hidden = hidden
-		}
-		children.Set(keyNode.Value, schema)
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("%s: %w", ptr.values, err)
-	}
-
-	// The scanner returns the keys in precedence order, so that the last pair of
-	// a key is the one that wins. This is not always the order they are written
-	// in: a key set directly wins over a merged key even when it is written
-	// before the merge key. For example, with "{replicas: 2, <<: *base}" the
-	// scanner returns base's "replicas" first and then "replicas: 2".
-	// The schema should list the keys in the order they are written, with the
-	// merged keys at the position of their merge key.
-	ordered := omap.New[string, *Schema](children.Len())
-	for _, key := range yamlutil.MappingKeysInOrder(node, parents) {
-		if schema, ok := children.TryGet(key); ok && !ordered.Has(key) {
-			ordered.Set(key, schema)
-		}
-	}
-	return ordered, nil
 }
 
 // isNullNode reports whether the YAML node is a null value, such as "null", "~", or empty.

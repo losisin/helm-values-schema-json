@@ -8,7 +8,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-func TestMappingScanner(t *testing.T) {
+func TestMapScanner(t *testing.T) {
 	tests := []struct {
 		name    string
 		yaml    string
@@ -25,13 +25,13 @@ func TestMappingScanner(t *testing.T) {
 			yaml: `{}`,
 		},
 		{
-			name: "merged pairs come before the direct ones",
+			name: "merged pairs at the position of the merge key",
 			yaml: `
-port: 80
-<<: {replicas: 1, image: nginx}
 replicas: 2
+<<: {replicas: 1, image: nginx}
+image: redis
 `,
-			want: []string{"replicas=1", "image=nginx", "port=80", "replicas=2"},
+			want: []string{"replicas=2", "replicas=1", "image=nginx", "image=redis"},
 		},
 		{
 			name: "sequence is scanned from lowest to highest precedence",
@@ -70,7 +70,7 @@ z: direct
 			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
 
 			var got []string
-			scanner := NewMappingScanner(doc.Content[0], nil)
+			scanner := NewMapScanner(doc.Content[0], nil)
 			for scanner.Scan() {
 				got = append(got, scanner.Key().Value+"="+scanner.Value().Value)
 			}
@@ -86,7 +86,7 @@ z: direct
 	}
 }
 
-func TestMappingScanner_MergeKeyReferringToParent(t *testing.T) {
+func TestMapScanner_MergeKeyReferringToParent(t *testing.T) {
 	var doc yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(`
 app: &app
@@ -100,85 +100,12 @@ app: &app
 	child := app.Content[3]
 
 	var got []string
-	scanner := NewMappingScanner(child, []*yaml.Node{root, app})
+	scanner := NewMapScanner(child, []*yaml.Node{root, app})
 	for scanner.Scan() {
 		got = append(got, scanner.Key().Value+"="+scanner.Value().Value)
 	}
 	require.NoError(t, scanner.Err())
 	assert.Equal(t, []string{"c=3", "b=2"}, got)
-}
-
-func TestMappingKeysInOrder(t *testing.T) {
-	tests := []struct {
-		name string
-		yaml string
-		want []string
-	}{
-		{
-			name: "no merge keys",
-			yaml: `{b: 1, a: 2}`,
-			want: []string{"b", "a"},
-		},
-		{
-			name: "merged keys at the position of the merge key",
-			yaml: `
-port: 80
-<<: [{replicas: 1, image: nginx}, {name: foo}]
-replicas: 2
-`,
-			want: []string{"port", "replicas", "image", "name", "replicas"},
-		},
-		{
-			name: "nested merge keys and aliases",
-			yaml: `
-base: &base {x: 1}
-app:
-  <<: {<<: *base, y: 2}
-  z: 3
-`,
-			want: []string{"base", "app"},
-		},
-		{
-			name: "merge key with scalar is skipped",
-			yaml: `{a: 1, <<: foo}`,
-			want: []string{"a"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var doc yaml.Node
-			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
-			assert.Equal(t, tt.want, MappingKeysInOrder(doc.Content[0], nil))
-		})
-	}
-
-	t.Run("nested mapping", func(t *testing.T) {
-		var doc yaml.Node
-		require.NoError(t, yaml.Unmarshal([]byte(`
-base: &base {x: 1}
-app:
-  <<: {<<: *base, y: 2}
-  z: 3
-`), &doc))
-		app := doc.Content[0].Content[3]
-		assert.Equal(t, []string{"x", "y", "z"}, MappingKeysInOrder(app, nil))
-	})
-
-	t.Run("merge key referring to a parent", func(t *testing.T) {
-		var doc yaml.Node
-		require.NoError(t, yaml.Unmarshal([]byte(`
-app: &app
-  a: 1
-  child:
-    <<: *app
-    b: 2
-`), &doc))
-		root := doc.Content[0]
-		app := root.Content[1]
-		child := app.Content[3]
-		assert.Equal(t, []string{"b"}, MappingKeysInOrder(child, []*yaml.Node{root, app}))
-	})
 }
 
 func TestResolveAlias(t *testing.T) {

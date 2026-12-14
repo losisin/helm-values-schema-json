@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/yamlutil"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -428,13 +429,17 @@ func decodeValueNode(valNode *yaml.Node) (any, error) {
 	switch valNode.Kind {
 	case yaml.MappingNode:
 		value := make(map[string]any, len(valNode.Content)/2)
-		for i := 0; i+1 < len(valNode.Content); i += 2 {
-			keyNode, childNode := valNode.Content[i], valNode.Content[i+1]
-			child, err := decodeValueNode(childNode)
+		// Merge keys (e.g "<<: *defaults") can repeat a key, and the last one wins
+		scanner := yamlutil.NewMapScanner(valNode, nil)
+		for scanner.Scan() {
+			child, err := decodeValueNode(scanner.Value())
 			if err != nil {
 				return nil, err
 			}
-			value[keyNode.Value] = child
+			value[scanner.Key().Value] = child
+		}
+		if err := scanner.Err(); err != nil {
+			return nil, err
 		}
 		return value, nil
 

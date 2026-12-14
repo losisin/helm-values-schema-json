@@ -365,7 +365,9 @@ app:
 			}`,
 		},
 		{
-			name: "merge key written after the key that overrides it",
+			// Helm keeps "name: foo", as yaml/v2 lets a merge key override
+			// the keys written before it, unlike the YAML merge key spec.
+			name: "merge key overrides keys written before it",
 			yaml: `
 defaults: &defaults
   name: foo # @schema minLength: 1
@@ -378,7 +380,7 @@ app:
 					"name": {"type": "string", "minLength": 1}
 				}},
 				"app": {"type": "object", "properties": {
-					"name": {"type": "integer", "minLength": 1}
+					"name": {"type": "string", "minLength": 1}
 				}}
 			}`,
 		},
@@ -490,7 +492,7 @@ app:
 			}`,
 		},
 		{
-			name: "merge key hidden is decided by the overriding key",
+			name: "merge key keeps hidden of overridden keys",
 			yaml: `
 base: &base
   x: 1 # @schema hidden: true
@@ -498,14 +500,13 @@ base: &base
 app:
   <<: *base
   x: 2
-  y: 2 # @schema hidden: true
 `,
 			expectedProps: `{
 				"base": {"type": "object", "properties": {
 					"y": {"type": "integer"}
 				}},
 				"app": {"type": "object", "properties": {
-					"x": {"type": "integer"}
+					"y": {"type": "integer"}
 				}}
 			}`,
 		},
@@ -547,7 +548,9 @@ image: redis
 	require.NoError(t, yaml.Unmarshal([]byte(values), &doc))
 	schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"port", "replicas", "image", "name", "tag"}, slices.Collect(schema.Properties.Keys()))
+	// Keys are listed in the order Helm applies them, which is the written
+	// order, except that a sequence of merged mappings is applied last to first
+	assert.Equal(t, []string{"port", "name", "replicas", "image", "tag"}, slices.Collect(schema.Properties.Keys()))
 }
 
 func TestParseNode_YAMLAliasesError(t *testing.T) {

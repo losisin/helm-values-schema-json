@@ -782,6 +782,19 @@ func TestProcessComment(t *testing.T) {
 			wantSchema: &Schema{Default: []any{"keep"}, DefaultShorthand: true},
 		},
 		{
+			// Helm keeps "image: nginx", as yaml/v2 lets a merge key
+			// override the keys written before it
+			name:    "Set default shorthand expands merge key",
+			schema:  &Schema{},
+			comment: "# @schema default",
+			valNode: yamlutil.Map(
+				yamlutil.String("image"), yamlutil.String("redis"),
+				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!merge", Value: "<<"},
+				yamlutil.Map(yamlutil.String("image"), yamlutil.String("nginx"), yamlutil.String("tag"), yamlutil.String("latest")),
+			),
+			wantSchema: &Schema{Default: map[string]any{"image": "nginx", "tag": "latest"}, DefaultShorthand: true},
+		},
+		{
 			// skipProperties is not like hidden: it drops the properties from
 			// the schema but leaves the value alone, so the child keeps its
 			// content inside default.
@@ -956,6 +969,12 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 	}{
 		{name: "const shorthand decode error", comment: "# @schema const", valNode: badNode, wantErr: "const: decode YAML value:"},
 		{name: "default shorthand decode error", comment: "# @schema default", valNode: badNode, wantErr: "default: decode YAML value:"},
+		{
+			name:    "default shorthand with invalid merge key",
+			comment: "# @schema default",
+			valNode: yamlutil.Map(&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!merge", Value: "<<"}, yamlutil.String("foo")),
+			wantErr: `merge key "<<" must be a mapping or a sequence of mappings`,
+		},
 
 		// An unparsable hidden/skipProperties annotation on a nested node has
 		// to surface rather than be silently treated as false, or the shorthand
