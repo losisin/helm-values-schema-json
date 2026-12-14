@@ -1,6 +1,7 @@
 package pkg
 
 import (
+	"iter"
 	"slices"
 	"strconv"
 	"strings"
@@ -139,33 +140,54 @@ func (ptr Ptr) Resolve(schema *Schema) []ResolvedSchema {
 		return nil
 	}
 	// Each step consumes at least one segment, so this avoids growing the slice
-	result := make([]ResolvedSchema, 0, len(ptr)+1)
-	var offset int
-	for schema != nil {
-		result = append(result, ResolvedSchema{ptr[:offset], schema})
-		ptrRest := ptr[offset:]
+	return slices.AppendSeq(make([]ResolvedSchema, 0, len(ptr)+1), ptr.resolveSeq(schema))
+}
 
-		if len(ptrRest) == 0 {
-			return result
-		} else if s, ok := ptrRest.resolveField(schema); ok {
-			offset += 1
-			schema = s
-			continue
-		}
+// ResolveExact returns the subschema at the pointer's path,
+// or nil if the full path does not exist.
+func (ptr Ptr) ResolveExact(schema *Schema) *Schema {
+	var last ResolvedSchema
+	for resolved := range ptr.resolveSeq(schema) {
+		last = resolved
+	}
+	if len(last.Ptr) != len(ptr) {
+		return nil
+	}
+	return last.Schema
+}
 
-		if len(ptrRest) < 2 {
-			return result
-		} else if s, ok := ptrRest.resolveMap(schema); ok {
-			offset += 2
-			schema = s
-		} else if s, ok := ptrRest.resolveSlice(schema); ok {
-			offset += 2
-			schema = s
-		} else {
-			return result
+// resolveSeq yields the matched subschemas, from the root schema
+// to the deepest subschema along the pointer's path.
+func (ptr Ptr) resolveSeq(schema *Schema) iter.Seq[ResolvedSchema] {
+	return func(yield func(ResolvedSchema) bool) {
+		var offset int
+		for schema != nil {
+			if !yield(ResolvedSchema{ptr[:offset], schema}) {
+				return
+			}
+			ptrRest := ptr[offset:]
+
+			if len(ptrRest) == 0 {
+				return
+			} else if s, ok := ptrRest.resolveField(schema); ok {
+				offset += 1
+				schema = s
+				continue
+			}
+
+			if len(ptrRest) < 2 {
+				return
+			} else if s, ok := ptrRest.resolveMap(schema); ok {
+				offset += 2
+				schema = s
+			} else if s, ok := ptrRest.resolveSlice(schema); ok {
+				offset += 2
+				schema = s
+			} else {
+				return
+			}
 		}
 	}
-	return result
 }
 
 func (ptr Ptr) resolveField(schema *Schema) (*Schema, bool) {

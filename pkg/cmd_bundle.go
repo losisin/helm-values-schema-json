@@ -54,18 +54,20 @@ func newBundleCmd() *cobra.Command {
 			indent, _ := cmd.Flags().GetInt("indent")
 			bundleRoot, _ := cmd.Flags().GetString("bundle-root")
 			bundleWithoutID, _ := cmd.Flags().GetBool("bundle-without-id")
+			bundleStripSchema := BundleStripSchema(cmd.Flags().Lookup("bundle-strip-schema").Value.String())
 			cacheMin, _ := cmd.Flags().GetString("bundle-cache-min")
 			k8sSchemaURL, _ := cmd.Flags().GetString("k8s-schema-url")
 			k8sSchemaVersion, _ := cmd.Flags().GetString("k8s-schema-version")
 
 			return BundleFile(cmd.Context(), cmd.OutOrStdout(), BundleFileOptions{
-				InputFile:        args[0],
-				Indent:           indent,
-				BundleRoot:       bundleRoot,
-				BundleWithoutID:  bundleWithoutID,
-				CacheMin:         cacheMin,
-				K8sSchemaURL:     k8sSchemaURL,
-				K8sSchemaVersion: k8sSchemaVersion,
+				InputFile:         args[0],
+				Indent:            indent,
+				BundleRoot:        bundleRoot,
+				BundleWithoutID:   bundleWithoutID,
+				BundleStripSchema: bundleStripSchema,
+				CacheMin:          cacheMin,
+				K8sSchemaURL:      k8sSchemaURL,
+				K8sSchemaVersion:  k8sSchemaVersion,
 			})
 		},
 	}
@@ -87,6 +89,8 @@ type BundleFileOptions struct {
 	BundleWithoutID  bool
 	K8sSchemaURL     string
 	K8sSchemaVersion string
+	// BundleStripSchema is passed through to [BundleStripSchemas].
+	BundleStripSchema BundleStripSchema
 	// CacheMin is the raw --bundle-cache-min value (e.g. "24h"); it is parsed by
 	// [ParseCacheMinDuration] and used for the HTTP cache passed to [Bundle] to raise the minimum
 	// cache duration for downloaded schemas. An empty string means no override.
@@ -134,6 +138,7 @@ func BundleFile(ctx context.Context, out io.Writer, opts BundleFileOptions) erro
 	if err := Bundle(ctx, &schema, inputAbs, opts.BundleRoot, opts.BundleWithoutID, opts.K8sSchemaURL, opts.K8sSchemaVersion, httpCache); err != nil {
 		return err
 	}
+	BundleStripSchemas(&schema, opts.BundleStripSchema)
 
 	jsonBytes, err := json.Marshal(&schema,
 		jsontext.WithIndent(strings.Repeat(" ", opts.Indent)),

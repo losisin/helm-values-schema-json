@@ -257,6 +257,30 @@ func TestMergeSchemas(t *testing.T) {
 			want: &Schema{HasNonNullValue: true},
 		},
 		{
+			name: "annotation flags from src",
+			dest: &Schema{SkipProperties: new(true), MergeProperties: new(true), Hidden: new(true)},
+			src:  &Schema{SkipProperties: new(false), MergeProperties: new(false), Hidden: new(false)},
+			want: &Schema{SkipProperties: new(false), MergeProperties: new(false), Hidden: new(false)},
+		},
+		{
+			name: "annotation flags kept when src unset",
+			dest: &Schema{SkipProperties: new(true), MergeProperties: new(true), Hidden: new(true)},
+			src:  &Schema{},
+			want: &Schema{SkipProperties: new(true), MergeProperties: new(true), Hidden: new(true)},
+		},
+		{
+			name: "explicit default and const replaces shorthand",
+			dest: &Schema{Default: 1, DefaultShorthand: true, Const: 1, ConstShorthand: true},
+			src:  &Schema{Default: 2, Const: 2},
+			want: &Schema{Default: 2, Const: 2},
+		},
+		{
+			name: "shorthand default and const kept when src unset",
+			dest: &Schema{Default: 1, DefaultShorthand: true, Const: 1, ConstShorthand: true},
+			src:  &Schema{},
+			want: &Schema{Default: 1, DefaultShorthand: true, Const: 1, ConstShorthand: true},
+		},
+		{
 			name: "merge enum no collisions",
 			dest: &Schema{Enum: []any{1, 2, 3}},
 			src:  &Schema{Enum: []any{4, 5, 6}},

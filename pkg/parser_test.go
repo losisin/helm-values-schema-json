@@ -80,7 +80,7 @@ func TestParseNode(t *testing.T) {
 				), yamlutil.WithLineComment("# @schema skipProperties:true")),
 			),
 			expectedType:  TypeObject,
-			expectedProps: omap.Of(omap.E("key", &Schema{HasNonNullValue: true, Type: TypeObject, Properties: nil, SkipProperties: true})),
+			expectedProps: omap.Of(omap.E("key", &Schema{HasNonNullValue: true, Type: TypeObject, Properties: nil, SkipProperties: new(true)})),
 			expectedReq:   nil,
 		},
 		{
@@ -113,7 +113,7 @@ func TestParseNode(t *testing.T) {
 							omap.E("bar", &Schema{HasNonNullValue: true, Type: TypeInteger}),
 						),
 					},
-					MergeProperties: true,
+					MergeProperties: new(true),
 				}),
 			),
 			expectedReq: nil,
@@ -131,10 +131,11 @@ func TestParseNode(t *testing.T) {
 			),
 			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:            TypeObject,
-				HasNonNullValue: true,
-				Properties:      omap.Of(omap.E("x", &Schema{HasNonNullValue: true, Type: TypeInteger})),
-				Default:         map[string]any{"x": 1},
+				Type:             TypeObject,
+				HasNonNullValue:  true,
+				Properties:       omap.Of(omap.E("x", &Schema{HasNonNullValue: true, Type: TypeInteger})),
+				Default:          map[string]any{"x": 1},
+				DefaultShorthand: true,
 			})),
 			expectedReq: nil,
 		},
@@ -149,10 +150,11 @@ func TestParseNode(t *testing.T) {
 			),
 			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:            TypeArray,
-				HasNonNullValue: true,
-				Items:           &Schema{HasNonNullValue: true, Type: TypeString},
-				Default:         []any{"a", "b"},
+				Type:             TypeArray,
+				HasNonNullValue:  true,
+				Items:            &Schema{HasNonNullValue: true, Type: TypeString},
+				Default:          []any{"a", "b"},
+				DefaultShorthand: true,
 			})),
 			expectedReq: nil,
 		},
@@ -163,7 +165,7 @@ func TestParseNode(t *testing.T) {
 				yamlutil.String("foo", yamlutil.WithLineComment("# @schema const; default")),
 			),
 			expectedType:  TypeObject,
-			expectedProps: omap.Of(omap.E("key", &Schema{HasNonNullValue: true, Type: TypeString, Const: "foo", Default: "foo"})),
+			expectedProps: omap.Of(omap.E("key", &Schema{HasNonNullValue: true, Type: TypeString, Const: "foo", ConstShorthand: true, Default: "foo", DefaultShorthand: true})),
 			expectedReq:   nil,
 		},
 		{
@@ -181,10 +183,11 @@ func TestParseNode(t *testing.T) {
 			),
 			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:            TypeObject,
-				HasNonNullValue: true,
-				Properties:      omap.Of(omap.E("keep", &Schema{HasNonNullValue: true, Type: TypeString})),
-				Default:         map[string]any{"keep": "ok"},
+				Type:             TypeObject,
+				HasNonNullValue:  true,
+				Properties:       omap.Of(omap.E("keep", &Schema{HasNonNullValue: true, Type: TypeString})),
+				Default:          map[string]any{"keep": "ok"},
+				DefaultShorthand: true,
 			})),
 			expectedReq: nil,
 		},
@@ -202,11 +205,12 @@ func TestParseNode(t *testing.T) {
 			),
 			expectedType: TypeObject,
 			expectedProps: omap.Of(omap.E("key", &Schema{
-				Type:            TypeObject,
-				HasNonNullValue: true,
-				Properties:      nil,
-				SkipProperties:  true,
-				Default:         map[string]any{"x": 1},
+				Type:             TypeObject,
+				HasNonNullValue:  true,
+				Properties:       nil,
+				SkipProperties:   new(true),
+				Default:          map[string]any{"x": 1},
+				DefaultShorthand: true,
 			})),
 			expectedReq: nil,
 		},
@@ -214,8 +218,10 @@ func TestParseNode(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode, nil)
+			p := &parser{}
+			schema, err := p.parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode, nil)
 			require.NoError(t, err)
+			p.runDeferredTasks(schema)
 			testutil.Equal(t, tt.expectedType, schema.Type, "Schema.Type")
 			testutil.Equal(t, tt.expectedProps, schema.Properties, "Schema.Properties")
 			testutil.Equal(t, tt.expectedItems, schema.Items, "Schema.Items")
@@ -519,8 +525,10 @@ app:
 		t.Run(tt.name, func(t *testing.T) {
 			var doc yaml.Node
 			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
-			schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
+			p := &parser{}
+			schema, err := p.parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
 			require.NoError(t, err)
+			p.runDeferredTasks(schema)
 			got, err := json.Marshal(schema.Properties)
 			require.NoError(t, err)
 			assert.JSONEq(t, tt.expectedProps, string(got))

@@ -106,6 +106,7 @@ func shouldShowChartName(dir string, multipleCharts bool) bool {
 // Generate JSON schema
 func GenerateJsonSchema(ctx context.Context, config *Config) error {
 	start := time.Now()
+	ctx, stats := contextWithLoadStats(ctx)
 	mergedSchema, err := buildJSONSchema(ctx, config)
 	if err != nil {
 		return err
@@ -121,6 +122,7 @@ func GenerateJsonSchema(ctx context.Context, config *Config) error {
 	logger.InfoContext(ctx, styledOutput(config.Output),
 		"size", clilog.Styled(formatSizeBytes(after), clilog.Muted),
 		"diff", styledSizeDiff(before, after),
+		stats.attr(),
 		"took", time.Since(start),
 	)
 	return nil
@@ -210,6 +212,11 @@ func applyPostProcessing(ctx context.Context, config *Config, schema *Schema) (*
 	}
 	schema.Schema = schemaURL // Include the schema draft version
 	schema.Type = TypeObject
+
+	if config.Bundle {
+		// must be done AFTER setting root schema's $schema
+		BundleStripSchemas(schema, config.BundleStripSchema)
+	}
 
 	applyMarkdownDescription(schema, config.MarkdownDescription)
 	return schema, nil
