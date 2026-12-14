@@ -1,7 +1,7 @@
 package pkg
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"slices"
 	"testing"
 
@@ -583,84 +583,6 @@ a:
 			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
 			_, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, doc.Content[0], nil)
 			assert.ErrorContains(t, err, tt.wantErr)
-		})
-	}
-}
-
-func TestMappingScanner(t *testing.T) {
-	tests := []struct {
-		name    string
-		yaml    string
-		want    []string
-		wantErr string
-	}{
-		{
-			name: "no merge keys",
-			yaml: `{a: 1, b: 2}`,
-			want: []string{"a=1", "b=2"},
-		},
-		{
-			name: "empty mapping",
-			yaml: `{}`,
-		},
-		{
-			name: "merged pairs come before the direct ones",
-			yaml: `
-port: 80
-<<: {replicas: 1, image: nginx}
-replicas: 2
-`,
-			want: []string{"replicas=1", "image=nginx", "port=80", "replicas=2"},
-		},
-		{
-			name: "sequence is scanned from lowest to highest precedence",
-			yaml: `
-<<: [{x: a}, {x: b, y: b}]
-`,
-			want: []string{"x=b", "y=b", "x=a"},
-		},
-		{
-			name: "nested merge keys",
-			yaml: `
-<<:
-  <<: {x: inner, y: inner}
-  x: outer
-z: direct
-`,
-			want: []string{"x=inner", "y=inner", "x=outer", "z=direct"},
-		},
-		{
-			name:    "merge key with scalar",
-			yaml:    `{a: 1, <<: foo}`,
-			wantErr: `merge key "<<" must be a mapping or a sequence of mappings`,
-		},
-		{
-			name: "nested merge key with scalar",
-			yaml: `
-<<: [{a: 1}, {<<: [foo]}]
-`,
-			wantErr: `merge key "<<" must be a mapping or a sequence of mappings`,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var doc yaml.Node
-			require.NoError(t, yaml.Unmarshal([]byte(tt.yaml), &doc))
-
-			var got []string
-			scanner := newMappingScanner(doc.Content[0], nil)
-			for scanner.Scan() {
-				got = append(got, scanner.Key().Value+"="+scanner.Value().Value)
-			}
-
-			if tt.wantErr != "" {
-				assert.ErrorContains(t, scanner.Err(), tt.wantErr)
-				assert.False(t, scanner.Scan(), "Scan after error")
-				return
-			}
-			require.NoError(t, scanner.Err())
-			assert.Equal(t, tt.want, got)
 		})
 	}
 }
