@@ -80,7 +80,7 @@ func NewCmd() *cobra.Command {
 				return err
 			}
 			multipleCharts := argsOpts.Recursive || len(dirs) > 1
-			return GenerateForCharts(cmd.Context(), dirs, cb, multipleCharts)
+			return GenerateForCharts(cmd.Context(), dirs, cb, multipleCharts, NewDefaultHTTPCache())
 		},
 		SilenceErrors: true,
 		SilenceUsage:  true,

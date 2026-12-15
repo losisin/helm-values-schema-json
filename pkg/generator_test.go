@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -829,7 +831,7 @@ func TestGenerateForCharts(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx, logs := contextWithLogBuffer(t)
-	require.NoError(t, GenerateForCharts(ctx, []string{chartA, chartB}, cb, true))
+	require.NoError(t, GenerateForCharts(ctx, []string{chartA, chartB}, cb, true, NewDefaultHTTPCache()))
 
 	cwdAfter, err := os.Getwd()
 	require.NoError(t, err)
@@ -846,6 +848,37 @@ func TestGenerateForCharts(t *testing.T) {
 		" ✓ 2 of 2 schemas generated\n", logs.String())
 }
 
+func TestGenerateForCharts_SharedHTTPCache(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requests++
+		w.Header().Set("Cache-Control", "max-age=100")
+		_, _ = w.Write([]byte(`{"type": "string"}`))
+	}))
+	t.Cleanup(server.Close)
+
+	dir := testutil.CreateTempDir(t, "schema-charts-*")
+	values := "foo: bar # @schema $ref: " + server.URL + "/schema.json\n"
+	var charts []string
+	for _, name := range []string{"chart-a", "chart-b"} {
+		chart := filepath.Join(dir, name)
+		require.NoError(t, os.MkdirAll(chart, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(chart, "values.yaml"), []byte(values), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(chart, ".schema.yaml"), []byte("bundle: true\n"), 0o644))
+		charts = append(charts, chart)
+	}
+
+	cb, err := NewConfigBuilder(NewCmd())
+	require.NoError(t, err)
+
+	cache := NewHTTPMemoryCache(NopHTTPCache(time.Now()))
+	ctx, _ := contextWithLogBuffer(t)
+	require.NoError(t, GenerateForCharts(ctx, charts, cb, true, cache))
+
+	assert.Equal(t, 1, requests, "second chart must reuse the cached response")
+	assert.Contains(t, cache.m, server.URL+"/schema.json")
+}
+
 func TestGenerateForCharts_PartialFailure(t *testing.T) {
 	dir := testutil.CreateTempDir(t, "schema-charts-*")
 	noValues := filepath.Join(dir, "no-values")
@@ -858,7 +891,7 @@ func TestGenerateForCharts_PartialFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx, logs := contextWithLogBuffer(t)
-	err = GenerateForCharts(ctx, []string{noValues, chartB}, cb, true)
+	err = GenerateForCharts(ctx, []string{noValues, chartB}, cb, true, NewDefaultHTTPCache())
 	require.ErrorIs(t, err, ErrExit)
 
 	assert.FileExists(t, filepath.Join(chartB, "values.schema.json"), "must continue after a failed chart")
@@ -876,7 +909,7 @@ func TestGenerateForCharts_CurrentDir(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx, logs := contextWithLogBuffer(t)
-	require.NoError(t, GenerateForCharts(ctx, []string{"."}, cb, false))
+	require.NoError(t, GenerateForCharts(ctx, []string{"."}, cb, false, NewDefaultHTTPCache()))
 
 	// Neither a chart name prefix, nor a summary
 	testutil.Equal(t, " ✓ values.schema.json  186B  new\n", logs.String())
@@ -988,7 +1021,7 @@ func TestGenerateForCharts_Errors(t *testing.T) {
 			require.NoError(t, err)
 
 			ctx, logs := contextWithLogBuffer(t)
-			err = GenerateForCharts(ctx, []string{tt.dir}, cb, false)
+			err = GenerateForCharts(ctx, []string{tt.dir}, cb, false, NewDefaultHTTPCache())
 			if tt.wantErr != "" {
 				require.ErrorContains(t, err, tt.wantErr)
 			} else {
@@ -1205,7 +1238,7 @@ func TestApplyPostProcessing_ErrorRecursive(t *testing.T) {
 	schema := &Schema{}
 	schema.Not = schema
 
-	_, err := applyPostProcessing(t.Context(), &DefaultConfig, schema)
+	_, err := applyPostProcessing(t.Context(), &DefaultConfig, schema, NewDefaultHTTPCache())
 	require.EqualError(t, err, "/not: circular reference detected in schema")
 }
 
