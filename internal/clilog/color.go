@@ -10,6 +10,8 @@ func ShouldColor(getenv func(string) string, fd uintptr) bool {
 		return false
 	case getenv("FORCE_COLOR") != "": // https://force-color.org/
 		return true
+	case getenv("CI") != "": // enable colors in e.g GitHub Actions
+		return true
 	case getenv("TERM") == "dumb":
 		return false
 	default:

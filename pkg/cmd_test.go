@@ -903,6 +903,7 @@ func TestConfigureLogger(t *testing.T) {
 			t.Setenv("NO_COLOR", "")
 			t.Setenv("FORCE_COLOR", test.forceColor)
 			t.Setenv("TERM", "dumb") // make "auto" deterministic: no color unless FORCE_COLOR
+			t.Setenv("CI", "")
 
 			handler := clilog.NewHandler(nil, &clilog.HandlerOptions{Color: !test.wantColor, Hyperlinks: true})
 			logger := slog.New(handler)
