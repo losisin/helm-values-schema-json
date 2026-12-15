@@ -14,7 +14,13 @@
             "null"
           ],
           "properties": {
-            "namespace": {
+            "writeNamespace": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "watchNamespaces": {
               "type": [
                 "array",
                 "null"
