@@ -27,6 +27,8 @@ func TestShouldColor(t *testing.T) {
 		{name: "FORCE_COLOR", env: map[string]string{"FORCE_COLOR": "1"}, want: true},
 		{name: "NO_COLOR wins over FORCE_COLOR", env: map[string]string{"NO_COLOR": "1", "FORCE_COLOR": "1"}, want: false},
 		{name: "FORCE_COLOR wins over TERM=dumb", env: map[string]string{"FORCE_COLOR": "1", "TERM": "dumb"}, want: true},
+		{name: "CI=1", env: map[string]string{"CI": "1"}, want: true},
+		{name: "NO_COLOR wins over CI", env: map[string]string{"CI": "1", "NO_COLOR": "1"}, want: false},
 		{name: "TERM=dumb", env: map[string]string{"TERM": "dumb"}, want: false},
 		{name: "empty values are ignored", env: map[string]string{"NO_COLOR": "", "FORCE_COLOR": ""}, want: false},
 	}

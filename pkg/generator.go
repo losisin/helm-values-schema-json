@@ -24,7 +24,9 @@ import (
 // When multipleCharts is true, then stdin and stdout are not allowed, as they
 // can only be used by a single chart. It should be true when targeting multiple
 // charts, or when using "--recursive" even if it only found a single chart.
-func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder, multipleCharts bool) error {
+//
+// The httpCache is shared by all charts, e.g by using [NewDefaultHTTPCache].
+func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder, multipleCharts bool, httpCache HTTPCache) error {
 	start := time.Now()
 	// Load and validate all configs first, so mistakes are reported
 	// before any schema is written.
@@ -41,7 +43,7 @@ func GenerateForCharts(ctx context.Context, dirs []string, cb *ConfigBuilder, mu
 	}
 	succeededCount := 0
 	for i, dir := range dirs {
-		if generateForChart(ctx, configs[i], dir, multipleCharts) {
+		if generateForChart(ctx, configs[i], dir, multipleCharts, httpCache) {
 			succeededCount++
 		}
 	}
@@ -84,14 +86,14 @@ func chartError(action, dir string, multipleCharts bool, err error) error {
 	return fmt.Errorf("%s for chart %q: %w", action, dir, err)
 }
 
-func generateForChart(ctx context.Context, config *Config, dir string, multipleCharts bool) bool {
+func generateForChart(ctx context.Context, config *Config, dir string, multipleCharts bool, httpCache HTTPCache) bool {
 	if shouldShowChartName(dir, multipleCharts) {
 		logCtx, flush := clilog.WithSectionContext(ctx, dir)
 		defer func() { _ = flush() }() // Ignore errors. If logging fails, there's nowhere else to report it
 		ctx = logCtx
 	}
 
-	if err := GenerateJsonSchema(ctx, config); err != nil {
+	if err := generateJSONSchema(ctx, config, httpCache); err != nil {
 		logger := clilog.FromContext(ctx)
 		logger.ErrorContext(ctx, "", "error", err)
 		return false
@@ -105,9 +107,13 @@ func shouldShowChartName(dir string, multipleCharts bool) bool {
 
 // Generate JSON schema
 func GenerateJsonSchema(ctx context.Context, config *Config) error {
+	return generateJSONSchema(ctx, config, NewDefaultHTTPCache())
+}
+
+func generateJSONSchema(ctx context.Context, config *Config, httpCache HTTPCache) error {
 	start := time.Now()
 	ctx, stats := contextWithLoadStats(ctx)
-	mergedSchema, err := buildJSONSchema(ctx, config)
+	mergedSchema, err := buildJSONSchema(ctx, config, httpCache)
 	if err != nil {
 		return err
 	}
@@ -119,7 +125,8 @@ func GenerateJsonSchema(ctx context.Context, config *Config) error {
 	}
 
 	logger := clilog.FromContext(ctx)
-	logger.InfoContext(ctx, styledOutput(config.Output),
+	logger.InfoContext(ctx, "",
+		slog.Any("", styledOutput(config.Output)),
 		"size", clilog.Styled(formatSizeBytes(after), clilog.Muted),
 		"diff", styledSizeDiff(before, after),
 		stats.attr(),
@@ -128,11 +135,11 @@ func GenerateJsonSchema(ctx context.Context, config *Config) error {
 	return nil
 }
 
-func styledOutput(output string) string {
+func styledOutput(output string) any {
 	if output == "-" {
-		return "<stdout>"
+		return clilog.Unstyled("<stdout>")
 	}
-	return filepath.Base(output)
+	return clilog.Unstyled(filepath.Base(output)).FileLink(output)
 }
 
 func styledSizeDiff(before, after int) any {
@@ -153,7 +160,7 @@ func styledSizeDiff(before, after int) any {
 // the merged, JSON-Schema-compliant schema, without writing any output. It is
 // shared by [GenerateJsonSchema] and "helm schema lint" so both run the exact
 // same parsing and validation.
-func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
+func buildJSONSchema(ctx context.Context, config *Config, httpCache HTTPCache) (*Schema, error) {
 	// Check if the values flag is set
 	if len(config.Values) == 0 {
 		return nil, errors.New("values flag is required")
@@ -175,17 +182,24 @@ func buildJSONSchema(ctx context.Context, config *Config) (*Schema, error) {
 		return nil, err
 	}
 
-	return applyPostProcessing(ctx, config, p.Finish())
+	return applyPostProcessing(ctx, config, p.Finish(), httpCache)
 }
 
-func applyPostProcessing(ctx context.Context, config *Config, schema *Schema) (*Schema, error) {
+func applyPostProcessing(ctx context.Context, config *Config, schema *Schema, httpCache HTTPCache) (*Schema, error) {
 	if config.Bundle {
 		cacheMinDuration, err := ParseCacheMinDuration(config.BundleCacheMin)
 		if err != nil {
 			return nil, err
 		}
-		httpCache := NewDefaultHTTPCache(cacheMinDuration)
-		if err := Bundle(ctx, schema, config.Output, config.BundleRoot, config.BundleWithoutID, config.K8sSchemaURL, config.K8sSchemaVersion, httpCache); err != nil {
+		if err := Bundle(ctx, schema, BundleOptions{
+			OutputPath:       config.Output,
+			BundleRoot:       config.BundleRoot,
+			WithoutIDs:       config.BundleWithoutID,
+			K8sSchemaURL:     config.K8sSchemaURL,
+			K8sSchemaVersion: config.K8sSchemaVersion,
+			HTTPCache:        httpCache,
+			CacheMinDuration: cacheMinDuration,
+		}); err != nil {
 			return nil, err
 		}
 	}

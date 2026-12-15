@@ -331,6 +331,33 @@ func TestHandler_SetColor(t *testing.T) {
 	assert.Equal(t, " \x1b[32m✓\x1b[39m \x1b[2mx=\x1b[22m\x1b[36mhi\x1b[39m\n", buf.String())
 }
 
+func TestHandler_SetHyperlinks(t *testing.T) {
+	handler := NewHandler(nil, &HandlerOptions{Hyperlinks: false})
+	require.False(t, handler.Hyperlinks())
+	handler.SetHyperlinks(true)
+	assert.True(t, handler.Hyperlinks())
+}
+
+func TestHandler_AccentsSectionTitle(t *testing.T) {
+	tests := []struct {
+		name  string
+		group bool
+		want  string
+	}{
+		{name: "grouped", group: true, want: "\x1b[32m ● \x1b[39m\x1b[36ma\x1b[39m\n   \x1b[32m✓\x1b[39m one\n"},
+		{name: "flat", want: " \x1b[32m✓\x1b[39m \x1b[36ma\x1b[39m  one\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			section, flush := NewSection(slog.New(NewHandler(&buf, &HandlerOptions{Color: true, Group: tt.group})), "a")
+			section.Info("one")
+			require.NoError(t, flush())
+			testutil.Equal(t, tt.want, buf.String())
+		})
+	}
+}
+
 func TestHandler_blankLineBetweenKinds(t *testing.T) {
 	var mockWriter MockWriter
 	handler := NewHandler(&mockWriter, nil)
