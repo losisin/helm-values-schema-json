@@ -10,42 +10,59 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 )
+
+// BundleOptions holds the settings for [Bundle].
+type BundleOptions struct {
+	// OutputPath is only used to change absolute paths
+	// into relative paths in a solely cosmetic way.
+	OutputPath string
+	// BundleRoot is the directory that local file references are resolved
+	// against and restricted to.
+	// Defaults to the current working directory when empty.
+	BundleRoot string
+	// WithoutIDs removes all IDs using [BundleRemoveIDs].
+	WithoutIDs bool
+	// K8sSchemaURL and K8sSchemaVersion expand "$ref: $k8s/..." aliases
+	// in the loaded schemas.
+	K8sSchemaURL     string
+	K8sSchemaVersion string
+	// HTTPCache is used for schemas downloaded over HTTP, and can be shared
+	// between multiple calls, e.g by using [NewDefaultHTTPCache].
+	HTTPCache HTTPCache
+	// CacheMinDuration is passed through to [HTTPLoader.MinCacheDuration].
+	CacheMinDuration time.Duration
+}
 
 // Bundle will use default loader settings to bundle all $ref into $defs
 // using [BundleSchema] and optionally remove any IDs using [BundleRemoveIDs].
 //
 // This function will update the schema in-place.
-//
-// The paths, outputDir & bundleRoot, are only used to change absolute paths
-// into relative paths in a solely cosmetic way.
-//
-// The httpCache is used for schemas downloaded over HTTP, and can be shared
-// between multiple calls, e.g by using [NewDefaultHTTPCache].
-func Bundle(ctx context.Context, schema *Schema, outputDir, bundleRoot string, withoutIDs bool, k8sSchemaURL, k8sSchemaVersion string, httpCache HTTPCache) error {
-	absOutputDir, err := filepath.Abs(filepath.Dir(filepath.FromSlash(outputDir)))
+func Bundle(ctx context.Context, schema *Schema, opts BundleOptions) error {
+	absOutputDir, err := filepath.Abs(filepath.Dir(filepath.FromSlash(opts.OutputPath)))
 	if err != nil {
-		return fmt.Errorf("output %s: get absolute path: %w", outputDir, err)
+		return fmt.Errorf("output %s: get absolute path: %w", opts.OutputPath, err)
 	}
 
-	bundleRootAbs, err := filepath.Abs(cmp.Or(filepath.FromSlash(bundleRoot), "."))
+	bundleRootAbs, err := filepath.Abs(cmp.Or(filepath.FromSlash(opts.BundleRoot), "."))
 	if err != nil {
-		return fmt.Errorf("bundle root %s: get absolute path: %w", bundleRoot, err)
+		return fmt.Errorf("bundle root %s: get absolute path: %w", opts.BundleRoot, err)
 	}
 	root, err := os.OpenRoot(bundleRootAbs)
 	if err != nil {
-		return fmt.Errorf("bundle root %s: %w", bundleRoot, err)
+		return fmt.Errorf("bundle root %s: %w", opts.BundleRoot, err)
 	}
 	defer closeIgnoreError(root)
 
 	loader := k8sAliasLoader{
-		inner:       NewDefaultLoader(http.DefaultClient, (*RootFS)(root), bundleRootAbs, httpCache),
-		urlTemplate: k8sSchemaURL,
-		version:     k8sSchemaVersion,
+		inner:       NewDefaultLoader(http.DefaultClient, (*RootFS)(root), bundleRootAbs, opts.HTTPCache, opts.CacheMinDuration),
+		urlTemplate: opts.K8sSchemaURL,
+		version:     opts.K8sSchemaVersion,
 	}
-	return bundleWithLoader(ctx, loader, schema, absOutputDir, withoutIDs)
+	return bundleWithLoader(ctx, loader, schema, absOutputDir, opts.WithoutIDs)
 }
 
 // k8sAliasLoader wraps a Loader and expands any "$ref: $k8s/..." aliases in

@@ -14,7 +14,9 @@ import (
 )
 
 func TestMain(t *testing.T) {
-	t.Setenv("NO_COLOR", "1") // in case FORCE_COLOR is set, e.g. by CI
+	// in case FORCE_COLOR or CI is set, e.g. by GitHub Actions
+	t.Setenv("NO_COLOR", "1")
+	t.Setenv("CI", "")
 
 	tests := []struct {
 		name             string

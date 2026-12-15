@@ -50,14 +50,18 @@ func (s Style) Colorize(str string) string {
 type styledValue struct {
 	text  string
 	style Style
+	link  string // hyperlink target, see [styledValue.Link]
 }
 
 func (s styledValue) colorized(color bool) formattedAttribute {
-	width := utf8.RuneCountInString(s.text)
-	if !color {
-		return formattedAttribute{colored: s.text, width: width}
+	attr := formattedAttribute{colored: s.text, width: utf8.RuneCountInString(s.text), value: s}
+	if color {
+		attr.colored = s.style.Colorize(s.text)
 	}
-	return formattedAttribute{colored: s.style.Colorize(s.text), width: width}
+	if s.link != "" {
+		attr.colored = "\x1b]8;;" + s.link + "\x1b\\" + attr.colored + "\x1b]8;;\x1b\\"
+	}
+	return attr
 }
 
 func Styled(value string, style Style) styledValue {
@@ -82,27 +86,33 @@ func formatRecord(record slog.Record, extraAttrs []formattedAttribute, opts *Han
 	attrs = append(attrs, extraAttrs...)
 
 	for a := range opts.ReplaceAttr.RecordAttrs(record) {
-		attrs = append(attrs, formatAttr(a, opts.Color))
+		attrs = append(attrs, formatAttr(a, opts))
 	}
 
 	return formattedRecord{
-		icon:  formatLevel(record.Level).colorized(opts.Color).colored,
+		icon:  formatLevel(record.Level).colorized(opts.Color),
 		level: record.Level,
 		attrs: attrs,
 	}
 }
 
-func formatAttr(attr slog.Attr, color bool) formattedAttribute {
+func formatAttr(attr slog.Attr, opts *HandlerOptions) formattedAttribute {
 	value := formatAttrValue(attr.Value)
-	if attr.Key == "" {
-		return value.colorized(color)
+	if !opts.Hyperlinks {
+		value.link = ""
 	}
-	coloredKey := Styled(attr.Key+"=", Muted).colorized(color)
-	coloredValue := value.colorized(color)
-	return formattedAttribute{
-		colored: coloredKey.colored + coloredValue.colored,
-		width:   coloredKey.width + coloredValue.width,
+	return formatKeyValue(attr.Key, value, opts.Color)
+}
+
+func formatKeyValue(key string, value styledValue, color bool) formattedAttribute {
+	attr := value.colorized(color)
+	if key != "" {
+		coloredKey := Styled(key+"=", Muted).colorized(color)
+		attr.colored = coloredKey.colored + attr.colored
+		attr.width += coloredKey.width
+		attr.key = key
 	}
+	return attr
 }
 
 func formatAttrValue(val slog.Value) styledValue {
@@ -124,7 +134,7 @@ func formatAttrValue(val slog.Value) styledValue {
 		case styledValue:
 			return value
 		case *url.URL:
-			return Styled(value.Redacted(), Muted)
+			return Styled(value.Redacted(), Muted).Link(value.Redacted())
 		case error:
 			return Styled(value.Error(), Warning)
 		case fmt.Stringer:
@@ -142,15 +152,20 @@ func formatAttrValue(val slog.Value) styledValue {
 }
 
 type formattedRecord struct {
-	icon    string // level icon with ANSI coloring
+	icon    formattedAttribute // level icon
 	level   slog.Level
 	attrs   []formattedAttribute
 	aligned bool // opted in to column alignment via [Align]
 }
 
 type formattedAttribute struct {
-	colored string // text with ANSI coloring
+	colored string // text with ANSI coloring and hyperlinks
 	width   int    // visible width
+
+	// The parts that colored is rendered from,
+	// so the attribute can be rendered again when shortened
+	key   string
+	value styledValue // value.link is only set when rendered as a hyperlink
 }
 
 func formatLevel(level slog.Level) styledValue {

@@ -51,9 +51,10 @@ func (r *RootFS) Open(name string) (fs.File, error) {
 //
 // The httpCache may be shared between multiple loaders, e.g by using
 // [NewDefaultHTTPCache], or be nil to disable HTTP caching.
-func NewDefaultLoader(client *http.Client, bundleFS fs.FS, basePath string, httpCache HTTPCache) Loader {
+func NewDefaultLoader(client *http.Client, bundleFS fs.FS, basePath string, httpCache HTTPCache, minCacheDuration time.Duration) Loader {
 	fileLoader := NewFileLoader(bundleFS, basePath)
 	httpLoader := NewHTTPLoader(client, httpCache)
+	httpLoader.MinCacheDuration = minCacheDuration
 	return NewCacheLoader(URLSchemeLoader{
 		"http":  httpLoader,
 		"https": httpLoader,
@@ -175,19 +176,19 @@ func (loader FileLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	}
 
 	schema.SetReferrer(ReferrerDir(filepath.Dir(pathAbs)))
-	reportLoadedFile(ctx, len(b), time.Since(start), path)
+	reportLoadedFile(ctx, len(b), time.Since(start), path, pathAbs)
 	return &schema, nil
 }
 
 // reportLoadedFile reports a loaded file to the load stats, and as a
 // single log row aligned with the other loaded URLs and files.
-func reportLoadedFile(ctx context.Context, size int, took time.Duration, path string) {
+func reportLoadedFile(ctx context.Context, size int, took time.Duration, path, pathAbs string) {
 	loadStatsFromContext(ctx).record(false)
 	clilog.FromContext(ctx).DebugContext(clilog.Align(ctx), "",
 		"source", "file",
 		"size", clilog.Styled(formatSizeBytes(size), clilog.Muted),
 		"took", took,
-		"path", clilog.Styled(path, clilog.Muted),
+		"path", clilog.Styled(path, clilog.Muted).FileLink(pathAbs),
 	)
 }
 
@@ -244,6 +245,12 @@ type HTTPLoader struct {
 	SizeLimit int64
 	UserAgent string
 	Version   string
+
+	// MinCacheDuration, when greater than zero, raises a cacheable response's
+	// effective max-age to at least this value. It lets users keep downloaded
+	// schemas cached longer than the short max-age that many schema stores
+	// return. Responses the server marks as uncacheable are still not cached.
+	MinCacheDuration time.Duration
 }
 
 func NewHTTPLoader(client *http.Client, cache HTTPCache) HTTPLoader {
@@ -293,7 +300,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 
 	cached, cachedSchema, err := loader.LoadCache(req)
 	if err != nil {
-		logger.WarnContext(ctx, "failed to load from cache", "error", err, "url", req.URL.Redacted())
+		logger.WarnContext(ctx, "failed to load from cache", "error", err, "url", req.URL)
 	} else if cachedSchema != nil {
 		reportLoadedURL(ctx, "cache", len(cached.JSON), time.Since(start), time.Until(cached.Expiry()), req.URL)
 		cachedSchema.SetReferrer(referrer)
@@ -330,7 +337,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 			reportLoadedURL(ctx, "renewed", len(renewedCache.JSON), time.Since(start), renewedCache.MaxAge, req.URL)
 			return schema, nil
 		}
-		logger.WarnContext(ctx, "failed to use etag cache", "error", err, "url", req.URL.Redacted())
+		logger.WarnContext(ctx, "failed to use etag cache", "error", err, "url", req.URL)
 		// Redo the request, but without the etag this time
 		req.Header.Del("If-None-Match")
 		newResp, err := loader.client.Do(req)
@@ -385,7 +392,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 
 	cached, err = loader.SaveCache(req, resp, jsonBody, !isYAML)
 	if err != nil {
-		logger.WarnContext(ctx, "failed to save response to cache", "error", err, "url", req.URL.Redacted())
+		logger.WarnContext(ctx, "failed to save response to cache", "error", err, "url", req.URL)
 	}
 
 	reportLoadedURL(ctx, "fetched", len(jsonBody), time.Since(start), cached.MaxAge, req.URL)
@@ -399,7 +406,7 @@ func reportLoadedURL(ctx context.Context, source string, size int, took, expires
 		"size", clilog.Styled(formatSizeBytes(size), clilog.Muted),
 		"took", took,
 		"cache", clilog.Styled(formatCacheExpiry(expiresIn), clilog.Muted),
-		"url", clilog.Styled(u.Redacted(), clilog.Muted),
+		"url", u,
 	)
 }
 
@@ -454,7 +461,7 @@ func (loader HTTPLoader) SaveCache(req *http.Request, resp *http.Response, jsonB
 	if loader.cache == nil {
 		return CachedResponse{}, nil
 	}
-	cached, err := loader.cache.SaveCache(req, resp, jsonBody, loader.Version, verbatim)
+	cached, err := loader.cache.SaveCache(req, resp, jsonBody, loader.Version, verbatim, loader.MinCacheDuration)
 	if err != nil {
 		return CachedResponse{}, err
 	}
@@ -470,7 +477,7 @@ func (loader HTTPLoader) SaveCacheETag(req *http.Request, resp *http.Response, c
 	// e.g when the 304 response has no "Cache-Control: max-age" header.
 	// Writing our own version is fine, as non-verbatim cached responses
 	// from other versions are never revalidated, see [isCacheUsable].
-	renewedCache, err := loader.cache.SaveCache(req, resp, cached.JSON, loader.Version, cached.Verbatim)
+	renewedCache, err := loader.cache.SaveCache(req, resp, cached.JSON, loader.Version, cached.Verbatim, loader.MinCacheDuration)
 	if err != nil {
 		return CachedResponse{}, nil, err
 	}
