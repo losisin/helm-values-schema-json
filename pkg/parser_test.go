@@ -219,7 +219,7 @@ func TestParseNode(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &parser{}
-			schema, err := p.parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode)
+			schema, err := p.parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode, nil)
 			require.NoError(t, err)
 			p.runDeferredTasks(schema)
 			testutil.Equal(t, tt.expectedType, schema.Type, "Schema.Type")
@@ -267,6 +267,21 @@ func TestParseNode_Error(t *testing.T) {
 			wantErr: `/key: parse @schema comments: const: parse object "": missing value`,
 		},
 		{
+			name:    "invalid comment on list item",
+			valNode: yamlutil.Seq(yamlutil.String("value", yamlutil.WithLineComment("# @schema hidden: foo"))),
+			wantErr: "/0: parse @schema comments: hidden: invalid boolean",
+		},
+		{
+			name: "invalid comment inside hidden list item",
+			valNode: yamlutil.Seq(
+				yamlutil.Apply(yamlutil.Map(
+					yamlutil.String("key"),
+					yamlutil.String("value", yamlutil.WithLineComment("# @schema hidden: foo")),
+				), yamlutil.WithLineComment("# @schema hidden")),
+			),
+			wantErr: "/0/key: parse @schema comments: hidden: invalid boolean",
+		},
+		{
 			name: "helm-docs map",
 			valNode: yamlutil.Map(
 				yamlutil.String("key", yamlutil.WithHeadComment(
@@ -294,7 +309,7 @@ func TestParseNode_Error(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := (&parser{useHelmDocs: tt.useHelmDocs}).parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode)
+			_, err := (&parser{useHelmDocs: tt.useHelmDocs}).parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode, nil)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
@@ -501,7 +516,7 @@ app:
 			root, err := yamlutil.ParseHelmValues([]byte(tt.yaml))
 			require.NoError(t, err)
 			p := &parser{}
-			schema, err := p.parseNode(t.Context(), parsePtr{}, nil, root)
+			schema, err := p.parseNode(t.Context(), parsePtr{}, nil, root, nil)
 			require.NoError(t, err)
 			p.runDeferredTasks(schema)
 			got, err := json.Marshal(schema.Properties)
@@ -509,6 +524,61 @@ app:
 			assert.JSONEq(t, tt.expectedProps, string(got))
 		})
 	}
+}
+
+func TestParse(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []string
+		want  string
+	}{
+		{
+			name:  "item annotations merge with inferred items",
+			files: []string{"list: # @schema itemProperties: {\"name\": {\"type\": \"string\"}}\n  - name: a\n    port: 1"},
+			want:  `{"type":"object","properties":{"list":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"port":{"type":"integer"}}}}}}`,
+		},
+		{
+			name: "required in order of later file",
+			files: []string{
+				"x: 1\ny: 2",
+				"y: 3 # @schema required\nx: 4 # @schema required",
+			},
+			want: `{"type":"object","required":["y","x"],"properties":{"x":{"type":"integer"},"y":{"type":"integer"}}}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newParser(&Config{})
+			for _, file := range tt.files {
+				require.NoError(t, p.Parse(t.Context(), "values.yaml", Referrer{}, []byte(file)))
+			}
+			b, err := json.Marshal(p.Finish())
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.want, string(b))
+		})
+	}
+}
+
+func TestParse_RefReferrerOfOwnFile(t *testing.T) {
+	p := newParser(&Config{})
+	require.NoError(t, p.Parse(t.Context(), "a/values.yaml", ReferrerDir("a"), []byte("foo: 1 # @schema $ref: foo.json")))
+	require.NoError(t, p.Parse(t.Context(), "b/values.yaml", ReferrerDir("b"), []byte("foo: 2\nbar: 3 # @schema $ref: bar.json")))
+	schema := p.Finish()
+	assert.Equal(t, ReferrerDir("a"), schema.Properties.Get("foo").RefReferrer)
+	assert.Equal(t, ReferrerDir("b"), schema.Properties.Get("bar").RefReferrer)
+}
+
+func TestParse_EmptyFileKeepsSchemaRoot(t *testing.T) {
+	p := newParser(&Config{
+		SchemaRoot:       SchemaRoot{Title: "Values", Ref: "$k8s/foo.json"},
+		K8sSchemaURL:     "https://example.com/{{ .K8sSchemaVersion }}/",
+		K8sSchemaVersion: "v1.33.1",
+	})
+	require.NoError(t, p.Parse(t.Context(), "values.yaml", Referrer{}, []byte("# only a comment\n")))
+	b, err := json.Marshal(p.Finish())
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"object","title":"Values","$ref":"https://example.com/v1.33.1/foo.json"}`, string(b))
 }
 
 func TestParse_MergeKeyDoesNotRepeatRequiredKeys(t *testing.T) {
@@ -527,7 +597,7 @@ image: redis
 `
 	root, err := yamlutil.ParseHelmValues([]byte(values))
 	require.NoError(t, err)
-	schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, root)
+	schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, root, nil)
 	require.NoError(t, err)
 	// Keys are listed in the order Helm applies them, which is the written
 	// order, except that a sequence of merged mappings is applied last to first
@@ -542,7 +612,7 @@ a:
   x: 2
 `))
 	require.NoError(t, err)
-	_, err = (&parser{}).parseNode(t.Context(), parsePtr{}, nil, root)
+	_, err = (&parser{}).parseNode(t.Context(), parsePtr{}, nil, root, nil)
 	assert.ErrorContains(t, err, "/a/x: parse @schema comments: hidden: invalid boolean")
 }
 
