@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -1269,14 +1270,19 @@ func TestReportLoadedFile(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(clilog.NewHandler(&buf, &clilog.HandlerOptions{
 		Level:       slog.LevelDebug,
+		Hyperlinks:  true,
 		ReplaceAttr: hideKeys,
 	}))
 	ctx, stats := contextWithLoadStats(clilog.WithContext(t.Context(), logger))
 
 	path := filepath.Join("bundle", "schema.json")
-	reportLoadedFile(ctx, 1500, time.Millisecond, path)
+	pathAbs := filepath.Join(t.TempDir(), path)
+	reportLoadedFile(ctx, 1500, time.Millisecond, path, pathAbs)
 
-	testutil.Equal(t, " ↓ file  1500B  1ms  "+path+"\n", buf.String())
+	linkTarget := (&url.URL{Path: filepath.ToSlash(pathAbs)}).EscapedPath()
+	assert.Regexp(t, "^"+regexp.QuoteMeta(" ↓ file  1500B  1ms  \x1b]8;;file://")+
+		`[^\x1b]*`+regexp.QuoteMeta(linkTarget+"\x1b\\"+path+"\x1b]8;;\x1b\\\n")+"$",
+		buf.String(), "links to the absolute path")
 	assert.Equal(t, int32(1), stats.loaded.Load(), "loaded")
 	assert.Equal(t, int32(0), stats.fetched.Load(), "fetched")
 }
@@ -1285,6 +1291,7 @@ func TestReportLoadedURL(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(clilog.NewHandler(&buf, &clilog.HandlerOptions{
 		Level:       slog.LevelDebug,
+		Hyperlinks:  true,
 		ReplaceAttr: hideKeys,
 	}))
 	ctx, stats := contextWithLoadStats(clilog.WithContext(t.Context(), logger))
@@ -1293,11 +1300,16 @@ func TestReportLoadedURL(t *testing.T) {
 	reportLoadedURL(ctx, "renewed", 1500, time.Second, 5*time.Minute, mustParseURL("https://example.com/other.json"))
 
 	testutil.Equal(t, ""+
-		" ↓ fetched  1500B  1s  expires in 5m  https://user:xxxxx@example.com/schema.json\n"+
-		" ↓ renewed  1500B  1s  expires in 5m  https://example.com/other.json\n",
+		" ↓ fetched  1500B  1s  expires in 5m  "+hyperlink("https://user:xxxxx@example.com/schema.json")+"\n"+
+		" ↓ renewed  1500B  1s  expires in 5m  "+hyperlink("https://example.com/other.json")+"\n",
 		buf.String())
 	assert.Equal(t, int32(2), stats.loaded.Load(), "loaded")
 	assert.Equal(t, int32(1), stats.fetched.Load(), "fetched")
+}
+
+// hyperlink returns the URL as an OSC 8 terminal hyperlink to itself.
+func hyperlink(url string) string {
+	return "\x1b]8;;" + url + "\x1b\\" + url + "\x1b]8;;\x1b\\"
 }
 
 func TestFormatSizeBytes(t *testing.T) {

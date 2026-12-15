@@ -1384,8 +1384,9 @@ func TestWriteOutputFile_WriteToStdout(t *testing.T) {
 }
 
 func TestStyledOutput(t *testing.T) {
-	assert.Equal(t, "<stdout>", styledOutput("-"))
-	assert.Equal(t, "values.schema.json", styledOutput(filepath.Join("charts", "foo", "values.schema.json")))
+	path := filepath.Join("charts", "foo", "values.schema.json")
+	assert.Equal(t, clilog.Unstyled("<stdout>"), styledOutput("-"))
+	assert.Equal(t, clilog.Unstyled("values.schema.json").FileLink(path), styledOutput(path))
 }
 
 func TestStyledSizeDiff(t *testing.T) {

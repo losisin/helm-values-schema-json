@@ -176,19 +176,19 @@ func (loader FileLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 	}
 
 	schema.SetReferrer(ReferrerDir(filepath.Dir(pathAbs)))
-	reportLoadedFile(ctx, len(b), time.Since(start), path)
+	reportLoadedFile(ctx, len(b), time.Since(start), path, pathAbs)
 	return &schema, nil
 }
 
 // reportLoadedFile reports a loaded file to the load stats, and as a
 // single log row aligned with the other loaded URLs and files.
-func reportLoadedFile(ctx context.Context, size int, took time.Duration, path string) {
+func reportLoadedFile(ctx context.Context, size int, took time.Duration, path, pathAbs string) {
 	loadStatsFromContext(ctx).record(false)
 	clilog.FromContext(ctx).DebugContext(clilog.Align(ctx), "",
 		"source", "file",
 		"size", clilog.Styled(formatSizeBytes(size), clilog.Muted),
 		"took", took,
-		"path", clilog.Styled(path, clilog.Muted),
+		"path", clilog.Styled(path, clilog.Muted).FileLink(pathAbs),
 	)
 }
 
@@ -300,7 +300,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 
 	cached, cachedSchema, err := loader.LoadCache(req)
 	if err != nil {
-		logger.WarnContext(ctx, "failed to load from cache", "error", err, "url", req.URL.Redacted())
+		logger.WarnContext(ctx, "failed to load from cache", "error", err, "url", req.URL)
 	} else if cachedSchema != nil {
 		reportLoadedURL(ctx, "cache", len(cached.JSON), time.Since(start), time.Until(cached.Expiry()), req.URL)
 		cachedSchema.SetReferrer(referrer)
@@ -337,7 +337,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 			reportLoadedURL(ctx, "renewed", len(renewedCache.JSON), time.Since(start), renewedCache.MaxAge, req.URL)
 			return schema, nil
 		}
-		logger.WarnContext(ctx, "failed to use etag cache", "error", err, "url", req.URL.Redacted())
+		logger.WarnContext(ctx, "failed to use etag cache", "error", err, "url", req.URL)
 		// Redo the request, but without the etag this time
 		req.Header.Del("If-None-Match")
 		newResp, err := loader.client.Do(req)
@@ -392,7 +392,7 @@ func (loader HTTPLoader) Load(ctx context.Context, ref *url.URL) (*Schema, error
 
 	cached, err = loader.SaveCache(req, resp, jsonBody, !isYAML)
 	if err != nil {
-		logger.WarnContext(ctx, "failed to save response to cache", "error", err, "url", req.URL.Redacted())
+		logger.WarnContext(ctx, "failed to save response to cache", "error", err, "url", req.URL)
 	}
 
 	reportLoadedURL(ctx, "fetched", len(jsonBody), time.Since(start), cached.MaxAge, req.URL)
@@ -406,7 +406,7 @@ func reportLoadedURL(ctx context.Context, source string, size int, took, expires
 		"size", clilog.Styled(formatSizeBytes(size), clilog.Muted),
 		"took", took,
 		"cache", clilog.Styled(formatCacheExpiry(expiresIn), clilog.Muted),
-		"url", clilog.Styled(u.Redacted(), clilog.Muted),
+		"url", u,
 	)
 }
 
