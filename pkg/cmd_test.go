@@ -905,7 +905,7 @@ func TestConfigureLogger(t *testing.T) {
 			t.Setenv("TERM", "dumb") // make "auto" deterministic: no color unless FORCE_COLOR
 			t.Setenv("CI", "")
 
-			handler := clilog.NewHandler(nil, &clilog.HandlerOptions{Color: !test.wantColor})
+			handler := clilog.NewHandler(nil, &clilog.HandlerOptions{Color: !test.wantColor, Hyperlinks: true})
 			logger := slog.New(handler)
 			ctx := clilog.WithContext(context.Background(), logger)
 			cmd := NewCmd()
@@ -916,6 +916,7 @@ func TestConfigureLogger(t *testing.T) {
 			assert.Equal(t, test.wantLevel, handler.Level())
 			assert.Equal(t, test.wantGroup, handler.Group())
 			assert.Equal(t, test.wantColor, handler.Color())
+			assert.Equal(t, test.wantColor, handler.Hyperlinks(), "hyperlinks are disabled with color")
 		})
 	}
 }

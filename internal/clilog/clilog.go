@@ -71,6 +71,13 @@ type HandlerOptions struct {
 	Color bool
 	Group bool
 
+	// Hyperlinks makes values with a [styledValue.Link] clickable.
+	Hyperlinks bool
+
+	// Width is the terminal width that lines are shortened to fit within,
+	// by shortening a hyperlink in the last column. Zero disables shortening.
+	Width int
+
 	// ReplaceAttr is called to rewrite each non-group attribute before it is logged.
 	// Similar behavior as [slog.HandlerOptions.ReplaceAttr], but without groups.
 	ReplaceAttr ReplaceAttrFunc
@@ -121,6 +128,9 @@ func (h *Handler) SetGroup(group bool) { h.opts.Group = group }
 func (h *Handler) Color() bool         { return h.opts.Color }
 func (h *Handler) SetColor(color bool) { h.opts.Color = color }
 
+func (h *Handler) Hyperlinks() bool              { return h.opts.Hyperlinks }
+func (h *Handler) SetHyperlinks(hyperlinks bool) { h.opts.Hyperlinks = hyperlinks }
+
 func (h *Handler) Section(title string) (handler *Handler, flush func() error) {
 	if h.section != nil {
 		// nested section: not supported atm, so just reuse parent as-is
@@ -153,7 +163,7 @@ func (h *Handler) Handle(ctx context.Context, record slog.Record) error {
 	}
 
 	var buf bytes.Buffer
-	writeRecord(&buf, formatted, "", false, nil)
+	writeRecord(&buf, formatted, formattedAttribute{}, false, nil, &h.opts)
 	_ = buf.WriteByte('\n')
 	return h.out.writeLine(buf.Bytes())
 }
@@ -163,7 +173,7 @@ func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	clone := *h
 	clone.attrs = slices.Grow(clone.attrs, len(attrs))
 	for attr := range h.opts.ReplaceAttr.Attrs(attrs) {
-		clone.attrs = append(clone.attrs, formatAttr(attr, h.opts.Color))
+		clone.attrs = append(clone.attrs, formatAttr(attr, &h.opts))
 	}
 	return &clone
 }
@@ -180,9 +190,10 @@ func (h *Handler) flushSection() error {
 	defer section.mu.Unlock()
 	h.section = nil
 
+	title := Styled(section.title, Accent).colorized(h.opts.Color)
 	var buf bytes.Buffer
 	if h.opts.Group {
-		writeGroupHeader(&buf, section.title, Styled(" ● ", formatLevel(section.maxLevel).style).colorized(h.opts.Color).colored)
+		writeGroupHeader(&buf, title.colored, Styled(" ● ", formatLevel(section.maxLevel).style).colorized(h.opts.Color).colored)
 	}
 
 	widths := columnWidths(section.records)
@@ -191,7 +202,7 @@ func (h *Handler) flushSection() error {
 		if formatted.aligned {
 			recordWidths = widths[formatted.level]
 		}
-		writeRecord(&buf, formatted, section.title, h.opts.Group, recordWidths)
+		writeRecord(&buf, formatted, title, h.opts.Group, recordWidths, &h.opts)
 		_ = buf.WriteByte('\n')
 	}
 
@@ -208,27 +219,42 @@ type section struct {
 // writeRecord writes the record as a single line, without trailing newline.
 // When widths is non-nil, then the columns are padded using [writeColumn],
 // except for the last column.
-func writeRecord(buf *bytes.Buffer, record formattedRecord, title string, isGroup bool, widths []int) {
+//
+// When [HandlerOptions.Width] is non-zero, then a hyperlink in the last column is shortened
+// to make the line fit within the terminal.
+func writeRecord(buf *bytes.Buffer, record formattedRecord, title formattedAttribute, isGroup bool, widths []int, opts *HandlerOptions) {
 	// these buf.Write* functions never returns error
+	lineWidth := 0
 	if isGroup {
 		_, _ = buf.WriteString("  ") // indent
+		lineWidth += 2
 	}
 	_ = buf.WriteByte(' ')
-	_, _ = buf.WriteString(record.icon)
+	_, _ = buf.WriteString(record.icon.colored)
+	lineWidth += 1 + record.icon.width
 	spacing := " "
-	if !isGroup && title != "" {
+	if !isGroup && title.width > 0 {
 		_, _ = buf.WriteString(spacing)
-		_, _ = buf.WriteString(title)
+		_, _ = buf.WriteString(title.colored)
+		lineWidth += len(spacing) + title.width
 		spacing = "  "
 	}
 	for i, attr := range record.attrs {
 		_, _ = buf.WriteString(spacing)
+		lineWidth += len(spacing)
 		spacing = "  "
-		if i < len(widths) && i < len(record.attrs)-1 {
+		isLast := i == len(record.attrs)-1
+		if i < len(widths) && !isLast {
 			writeColumn(buf, attr, i, widths[i])
+			lineWidth += max(widths[i], attr.width)
 			continue
 		}
+		if isLast && opts.Width > 0 {
+			// minus 1 to leave room for the cursor, to not wrap the line
+			attr = attr.shortened(opts.Width-1-lineWidth, opts.Color)
+		}
 		_, _ = buf.WriteString(attr.colored)
+		lineWidth += attr.width
 	}
 }
 

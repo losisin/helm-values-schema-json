@@ -21,14 +21,14 @@ import (
 
 type HTTPCache interface {
 	LoadCache(req *http.Request) (CachedResponse, error)
-	SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error)
+	SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error)
 }
 
 // NewDefaultHTTPCache returns an [HTTPMemoryCache] in front of an [HTTPFileCache].
 // Create it once and share it between charts to avoid reading the same
 // cached responses from disk multiple times.
-func NewDefaultHTTPCache(minCacheDuration time.Duration) *HTTPMemoryCache {
-	return NewHTTPMemoryCache(NewHTTPFileCache(minCacheDuration))
+func NewDefaultHTTPCache() *HTTPMemoryCache {
+	return NewHTTPMemoryCache(NewHTTPFileCache())
 }
 
 // NopHTTPCache returns a [DummyHTTPCache] that has nothing cached,
@@ -38,15 +38,15 @@ func NopHTTPCache(now time.Time) DummyHTTPCache {
 		LoadCacheFunc: func(req *http.Request) (CachedResponse, error) {
 			return CachedResponse{}, os.ErrNotExist
 		},
-		SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
-			return newCachedResponse(resp, jsonBody, writtenBy, verbatim, now, 0), nil
+		SaveCacheFunc: func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
+			return newCachedResponse(resp, jsonBody, writtenBy, verbatim, now, minCacheDuration), nil
 		},
 	}
 }
 
 type DummyHTTPCache struct {
 	LoadCacheFunc func(req *http.Request) (CachedResponse, error)
-	SaveCacheFunc func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error)
+	SaveCacheFunc func(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error)
 }
 
 var _ HTTPCache = DummyHTTPCache{}
@@ -55,8 +55,8 @@ func (d DummyHTTPCache) LoadCache(req *http.Request) (CachedResponse, error) {
 	return d.LoadCacheFunc(req)
 }
 
-func (d DummyHTTPCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
-	return d.SaveCacheFunc(req, resp, jsonBody, writtenBy, verbatim)
+func (d DummyHTTPCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
+	return d.SaveCacheFunc(req, resp, jsonBody, writtenBy, verbatim, minCacheDuration)
 }
 
 // NewHTTPMemoryCache returns an [HTTPMemoryCache] in front of the next [HTTPCache].
@@ -99,8 +99,8 @@ func (h *HTTPMemoryCache) LoadCache(req *http.Request) (CachedResponse, error) {
 	return h.loadOrStore(key, cached), nil
 }
 
-func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
-	cached, err := h.next.SaveCache(req, resp, jsonBody, writtenBy, verbatim)
+func (h *HTTPMemoryCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
+	cached, err := h.next.SaveCache(req, resp, jsonBody, writtenBy, verbatim, minCacheDuration)
 	if err != nil {
 		return CachedResponse{}, err
 	}
@@ -158,15 +158,9 @@ func newCachedResponse(resp *http.Response, jsonBody []byte, writtenBy string, v
 type HTTPFileCache struct {
 	cacheDirFunc func() string
 	now          func() time.Time
-
-	// MinCacheDuration, when greater than zero, raises a cacheable response's
-	// effective max-age to at least this value. It lets users keep downloaded
-	// schemas cached longer than the short max-age that many schema stores
-	// return. Responses the server marks as uncacheable are still not cached.
-	MinCacheDuration time.Duration
 }
 
-func NewHTTPFileCache(minCacheDuration time.Duration) *HTTPFileCache {
+func NewHTTPFileCache() *HTTPFileCache {
 	return &HTTPFileCache{
 		cacheDirFunc: sync.OnceValue(func() string {
 			dir, err := os.UserCacheDir()
@@ -176,8 +170,7 @@ func NewHTTPFileCache(minCacheDuration time.Duration) *HTTPFileCache {
 			}
 			return filepath.Join(dir, "helm-values-schema-json", "httploader")
 		}),
-		now:              time.Now,
-		MinCacheDuration: minCacheDuration,
+		now: time.Now,
 	}
 }
 
@@ -218,8 +211,8 @@ func openCacheFile(path string) (io.ReadCloser, io.Closer, error) {
 	return nil, nil, mainErr
 }
 
-func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool) (CachedResponse, error) {
-	cached := newCachedResponse(resp, jsonBody, writtenBy, verbatim, h.now(), h.MinCacheDuration)
+func (h *HTTPFileCache) SaveCache(req *http.Request, resp *http.Response, jsonBody []byte, writtenBy string, verbatim bool, minCacheDuration time.Duration) (CachedResponse, error) {
+	cached := newCachedResponse(resp, jsonBody, writtenBy, verbatim, h.now(), minCacheDuration)
 	if cached.MaxAge <= 0 {
 		// Response doesn't want to be cached.
 		return CachedResponse{}, nil
