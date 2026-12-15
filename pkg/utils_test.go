@@ -1,12 +1,16 @@
 package pkg
 
 import (
+	"bytes"
+	"context"
+	"log/slog"
 	"net/url"
 	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/stretchr/testify/assert"
@@ -22,6 +26,23 @@ func init() {
 	testutil.ExtraOptions = append(testutil.ExtraOptions, cmp.Transformer("Type", func(t Type) []string {
 		return slices.Collect(t.Strings())
 	}))
+}
+
+// contextWithLogBuffer returns a context with a [clilog] logger that writes
+// deterministic logs to the returned buffer.
+func contextWithLogBuffer(t *testing.T) (context.Context, *bytes.Buffer) {
+	var buf bytes.Buffer
+	logger := slog.New(clilog.NewHandler(&buf, &clilog.HandlerOptions{
+		Level:       slog.LevelInfo,
+		ReplaceAttr: hideKeysAndDropTook,
+	}))
+	return clilog.WithContext(t.Context(), logger), &buf
+}
+
+// contextWithTestLogger returns a context with a logger that only shows
+// its logs for failing tests, or when running "go test -v".
+func contextWithTestLogger(t *testing.T) context.Context {
+	return clilog.WithContext(t.Context(), slog.New(clilog.NewHandler(t.Output(), nil)))
 }
 
 func TestUniqueStringAppend(t *testing.T) {
