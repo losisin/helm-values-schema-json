@@ -99,7 +99,7 @@ type BundleFileOptions struct {
 	// BundleStripSchema is passed through to [BundleStripSchemas].
 	BundleStripSchema BundleStripSchema
 	// CacheMin is the raw --bundle-cache-min value (e.g. "24h"); it is parsed by
-	// [ParseCacheMinDuration] and used for the HTTP cache passed to [Bundle] to raise the minimum
+	// [ParseCacheMinDuration] and passed through to [Bundle] to raise the minimum
 	// cache duration for downloaded schemas. An empty string means no override.
 	CacheMin string
 }
@@ -141,12 +141,19 @@ func BundleFile(ctx context.Context, out io.Writer, opts BundleFileOptions) erro
 	}
 	schema.SetReferrer(ReferrerDir(filepath.Dir(inputAbs)))
 
-	// Bundle's first path argument is treated as an output *file* path; it strips
+	// Bundle's OutputDir is treated as an output *file* path; it strips
 	// the filename internally to derive the directory used as the cosmetic base
 	// for relative $ref/$id paths. Passing the input file path makes those paths
 	// relative to the schema file's own directory, matching the generate command.
-	httpCache := NewDefaultHTTPCache(cacheMinDuration)
-	if err := Bundle(ctx, &schema, inputAbs, opts.BundleRoot, opts.BundleWithoutID, opts.K8sSchemaURL, opts.K8sSchemaVersion, httpCache); err != nil {
+	if err := Bundle(ctx, &schema, BundleOptions{
+		OutputPath:       inputAbs,
+		BundleRoot:       opts.BundleRoot,
+		WithoutIDs:       opts.BundleWithoutID,
+		K8sSchemaURL:     opts.K8sSchemaURL,
+		K8sSchemaVersion: opts.K8sSchemaVersion,
+		HTTPCache:        NewDefaultHTTPCache(),
+		CacheMinDuration: cacheMinDuration,
+	}); err != nil {
 		return err
 	}
 	BundleStripSchemas(&schema, opts.BundleStripSchema)
