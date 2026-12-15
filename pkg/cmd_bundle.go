@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/spf13/cobra"
 )
 
@@ -40,13 +43,17 @@ func newBundleCmd() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
 			// bundle does not call LoadConfig, so the inherited --config flag (and
 			// .schema.yaml) has no effect here. Warn when it is set explicitly so
 			// the silently-ignored config does not surprise the user.
 			if cmd.Flags().Changed("config") {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
-					"warning: --config (and .schema.yaml) is ignored by the bundle command; "+
-						"pass --bundle-root, --indent and --k8s-schema-version directly")
+				logger := clilog.FromContext(ctx)
+				logger.WarnContext(ctx, "", slog.Any("", clilog.Styled(
+					"--config (and .schema.yaml) is ignored by the bundle command; "+
+						"pass --bundle-root, --indent and --k8s-schema-version directly",
+					clilog.Warning,
+				)))
 			}
 
 			// All flags are registered below, so these getters cannot fail; their
@@ -59,7 +66,7 @@ func newBundleCmd() *cobra.Command {
 			k8sSchemaURL, _ := cmd.Flags().GetString("k8s-schema-url")
 			k8sSchemaVersion, _ := cmd.Flags().GetString("k8s-schema-version")
 
-			return BundleFile(cmd.Context(), cmd.OutOrStdout(), BundleFileOptions{
+			return BundleFile(ctx, cmd.OutOrStdout(), BundleFileOptions{
 				InputFile:         args[0],
 				Indent:            indent,
 				BundleRoot:        bundleRoot,
@@ -92,7 +99,7 @@ type BundleFileOptions struct {
 	// BundleStripSchema is passed through to [BundleStripSchemas].
 	BundleStripSchema BundleStripSchema
 	// CacheMin is the raw --bundle-cache-min value (e.g. "24h"); it is parsed by
-	// [ParseCacheMinDuration] and used for the HTTP cache passed to [Bundle] to raise the minimum
+	// [ParseCacheMinDuration] and passed through to [Bundle] to raise the minimum
 	// cache duration for downloaded schemas. An empty string means no override.
 	CacheMin string
 }
@@ -100,7 +107,11 @@ type BundleFileOptions struct {
 // BundleFile reads the JSON schema file referenced by opts.InputFile, bundles
 // its "$ref" subschemas into "$defs" using [Bundle], and writes the indented
 // result to out.
+//
+// A summary of the bundled schema is logged to the [clilog] logger in ctx.
 func BundleFile(ctx context.Context, out io.Writer, opts BundleFileOptions) error {
+	start := time.Now()
+	ctx, stats := contextWithLoadStats(ctx)
 	if opts.Indent <= 0 {
 		return errors.New("indentation must be a positive number")
 	}
@@ -130,12 +141,19 @@ func BundleFile(ctx context.Context, out io.Writer, opts BundleFileOptions) erro
 	}
 	schema.SetReferrer(ReferrerDir(filepath.Dir(inputAbs)))
 
-	// Bundle's first path argument is treated as an output *file* path; it strips
+	// Bundle's OutputDir is treated as an output *file* path; it strips
 	// the filename internally to derive the directory used as the cosmetic base
 	// for relative $ref/$id paths. Passing the input file path makes those paths
 	// relative to the schema file's own directory, matching the generate command.
-	httpCache := NewDefaultHTTPCache(cacheMinDuration)
-	if err := Bundle(ctx, &schema, inputAbs, opts.BundleRoot, opts.BundleWithoutID, opts.K8sSchemaURL, opts.K8sSchemaVersion, httpCache); err != nil {
+	if err := Bundle(ctx, &schema, BundleOptions{
+		OutputPath:       inputAbs,
+		BundleRoot:       opts.BundleRoot,
+		WithoutIDs:       opts.BundleWithoutID,
+		K8sSchemaURL:     opts.K8sSchemaURL,
+		K8sSchemaVersion: opts.K8sSchemaVersion,
+		HTTPCache:        NewDefaultHTTPCache(),
+		CacheMinDuration: cacheMinDuration,
+	}); err != nil {
 		return err
 	}
 	BundleStripSchemas(&schema, opts.BundleStripSchema)
@@ -151,5 +169,12 @@ func BundleFile(ctx context.Context, out io.Writer, opts BundleFileOptions) erro
 	if _, err := out.Write(jsonBytes); err != nil {
 		return fmt.Errorf("write bundled schema: %w", err)
 	}
+
+	logger := clilog.FromContext(ctx)
+	logger.InfoContext(ctx, opts.InputFile,
+		"size", clilog.Styled(formatSizeBytes(len(jsonBytes)), clilog.Muted),
+		stats.attr(),
+		"took", time.Since(start),
+	)
 	return nil
 }
