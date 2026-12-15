@@ -1,0 +1,12 @@
+commonLabels: &commonLabels
+  team: payments # @schema maxLength: 63
+  tier: backend # @schema enum: [frontend, backend]
+
+api:
+  labels:
+    <<: *commonLabels
+    component: api
+    tier: frontend # @schema description: Overrides the tier from commonLabels
+
+worker:
+  labels: *commonLabels

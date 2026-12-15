@@ -63,6 +63,20 @@ func TestGenerateJsonSchema(t *testing.T) {
 			},
 			templateSchemaFile: "../testdata/noAdditionalProperties.schema.json",
 		},
+		{
+			name: "YAML merge keys and aliases",
+			config: &Config{
+				Draft:                  2020,
+				Indent:                 2,
+				NoAdditionalProperties: true,
+				Nullable:               NullableAuto,
+				Values: []string{
+					"../testdata/merge-keys.yaml",
+				},
+				Output: "../testdata/merge-keys_output.json",
+			},
+			templateSchemaFile: "../testdata/merge-keys.schema.json",
+		},
 
 		{
 			name: "k8s ref alias",

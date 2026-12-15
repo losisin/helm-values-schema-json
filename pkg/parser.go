@@ -3,12 +3,12 @@ package pkg
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
+	"github.com/losisin/helm-values-schema-json/v3/internal/yamlutil"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -62,34 +62,36 @@ func (p *parser) Parse(ctx context.Context, filePath string, referrer Referrer, 
 	// as the YAML parser incorrectly includes them in comments otherwise
 	content = bytes.ReplaceAll(content, []byte("\r\n"), []byte("\n"))
 
-	var node yaml.Node
-	if err := yaml.Unmarshal(content, &node); err != nil {
-		return errors.New("error unmarshalling YAML")
+	rootNode, err := yamlutil.ParseHelmValues(content)
+	if err != nil {
+		return fmt.Errorf("error unmarshalling YAML: %w", err)
 	}
-
-	if len(node.Content) == 0 {
+	if rootNode == nil {
 		return nil // Skip empty files
 	}
 
-	rootNode := node.Content[0]
 	properties := new(omap.Map[string, *Schema])
-	required := []string{}
 
-	for i := 0; i < len(rootNode.Content); i += 2 {
-		keyNode := rootNode.Content[i]
-		valNode := rootNode.Content[i+1]
+	for keyNode, valNode := range yamlutil.Pairs(rootNode) {
 		schema, err := p.parseNode(ctx, parsePtr{}.prop(keyNode.Value), keyNode, valNode)
 		if err != nil {
 			return fmt.Errorf("parse schema: %w", err)
 		}
 
+		// Merge keys (e.g "<<: *foo") can repeat a key
+		schema = mergeSchemas(properties.Get(keyNode.Value), schema)
 		// Hidden nodes are kept until all files are merged, see [parser.Finish]
 		properties.Set(keyNode.Value, schema)
-		if schema.RequiredByParent {
-			required = append(required, keyNode.Value)
-		}
 		if schema.Hidden != nil {
 			p.deferTask(taskRemoveHidden, nil)
+		}
+	}
+
+	// Collected after the loop, as yamlutil.Pairs may repeat keys but required must not
+	required := []string{}
+	for key, schema := range properties.All() {
+		if schema.RequiredByParent {
+			required = append(required, key)
 		}
 	}
 
@@ -132,27 +134,36 @@ func (p *parser) Finish() *Schema {
 }
 
 func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node) (*Schema, error) {
+	// Comments are read from the node as written, so "*alias # @schema ..." works,
+	// while the schema is generated from the value the alias points to.
+	commentNode := valNode
+	valNode = yamlutil.ResolveAlias(valNode)
+
 	schema := &Schema{HasNonNullValue: !isNullNode(valNode)}
 
 	switch valNode.Kind {
 	case yaml.MappingNode:
 		properties := omap.New[string, *Schema](len(valNode.Content) / 2)
-		required := []string{}
-		for i := 0; i < len(valNode.Content); i += 2 {
-			childKeyNode := valNode.Content[i]
-			childValNode := valNode.Content[i+1]
+		for childKeyNode, childValNode := range yamlutil.Pairs(valNode) {
 			childSchema, err := p.parseNode(ctx, ptr.prop(childKeyNode.Value), childKeyNode, childValNode)
 			if err != nil {
 				return nil, err
 			}
 
+			// Merge keys (e.g "<<: *foo") can repeat a key
+			childSchema = mergeSchemas(properties.Get(childKeyNode.Value), childSchema)
 			// Hidden nodes are kept until all files are merged, see [parser.Finish]
 			properties.Set(childKeyNode.Value, childSchema)
-			if childSchema.RequiredByParent {
-				required = append(required, childKeyNode.Value)
-			}
 			if childSchema.Hidden != nil {
 				p.deferTask(taskRemoveHidden, ptr.schema)
+			}
+		}
+
+		// Collected after the loop, as "yamlutil.Pairs" may repeat keys but "required" must not
+		required := []string{}
+		for key, childSchema := range properties.All() {
+			if childSchema.RequiredByParent {
+				required = append(required, key)
 			}
 		}
 
@@ -195,7 +206,7 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 		}
 	}
 
-	schemaComments, helmDocsComments := getComments(keyNode, valNode, p.useHelmDocs)
+	schemaComments, helmDocsComments := getComments(keyNode, commentNode, p.useHelmDocs)
 
 	if p.useHelmDocs {
 		helmDocs, err := ParseHelmDocsComment(helmDocsComments)

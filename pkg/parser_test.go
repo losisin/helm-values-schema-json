@@ -1,6 +1,8 @@
 package pkg
 
 import (
+	"encoding/json/v2"
+	"slices"
 	"testing"
 
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
@@ -296,6 +298,252 @@ func TestParseNode_Error(t *testing.T) {
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
+}
+
+func TestParseNode_YAMLAliases(t *testing.T) {
+	tests := []struct {
+		name          string
+		yaml          string
+		expectedProps string
+	}{
+		{
+			name: "scalar alias",
+			yaml: `
+num: &num 3
+other: *num
+`,
+			expectedProps: `{
+				"num":   {"type": "integer"},
+				"other": {"type": "integer"}
+			}`,
+		},
+		{
+			name: "mapping alias",
+			yaml: `
+defaults: &defaults
+  replicas: 1
+copy: *defaults
+`,
+			expectedProps: `{
+				"defaults": {"type": "object", "properties": {"replicas": {"type": "integer"}}},
+				"copy":     {"type": "object", "properties": {"replicas": {"type": "integer"}}}
+			}`,
+		},
+		{
+			name: "alias uses own comment",
+			yaml: `
+name: &name foo
+list:
+  - *name # @schema type:[string, null]
+`,
+			expectedProps: `{
+				"name": {"type": "string"},
+				"list": {"type": "array", "items": {"type": ["string", "null"]}}
+			}`,
+		},
+		{
+			name: "merge key",
+			yaml: `
+defaults: &defaults
+  replicas: 1
+  name: foo
+app:
+  <<: *defaults
+  name: 123
+  port: 80
+`,
+			expectedProps: `{
+				"defaults": {"type": "object", "properties": {
+					"replicas": {"type": "integer"},
+					"name":     {"type": "string"}
+				}},
+				"app": {"type": "object", "properties": {
+					"replicas": {"type": "integer"},
+					"name":     {"type": "integer"},
+					"port":     {"type": "integer"}
+				}}
+			}`,
+		},
+		{
+			// Helm keeps "name: foo", as yaml/v2 lets a merge key override
+			// the keys written before it, unlike the YAML merge key spec.
+			name: "merge key overrides keys written before it",
+			yaml: `
+defaults: &defaults
+  name: foo # @schema minLength: 1
+app:
+  name: 123
+  <<: *defaults
+`,
+			expectedProps: `{
+				"defaults": {"type": "object", "properties": {
+					"name": {"type": "string", "minLength": 1}
+				}},
+				"app": {"type": "object", "properties": {
+					"name": {"type": "string", "minLength": 1}
+				}}
+			}`,
+		},
+		{
+			name: "merge key with sequence",
+			yaml: `
+a: &a
+  x: 1
+b: &b
+  x: foo
+  y: true
+app:
+  <<: [*a, *b]
+`,
+			expectedProps: `{
+				"a": {"type": "object", "properties": {"x": {"type": "integer"}}},
+				"b": {"type": "object", "properties": {
+					"x": {"type": "string"},
+					"y": {"type": "boolean"}
+				}},
+				"app": {"type": "object", "properties": {
+					"x": {"type": "integer"},
+					"y": {"type": "boolean"}
+				}}
+			}`,
+		},
+		{
+			name: "merge key keeps annotations of overridden keys",
+			yaml: `
+base: &base
+  replicas: 1 # @schema minimum: 0; description: from base
+app:
+  <<: *base
+  replicas: 2 # @schema maximum: 3; description: from app
+`,
+			expectedProps: `{
+				"base": {"type": "object", "properties": {
+					"replicas": {"type": "integer", "minimum": 0, "description": "from base"}
+				}},
+				"app": {"type": "object", "properties": {
+					"replicas": {"type": "integer", "minimum": 0, "maximum": 3, "description": "from app"}
+				}}
+			}`,
+		},
+		{
+			name: "merge key with sequence keeps annotations in precedence order",
+			yaml: `
+a: &a
+  x: 1 # @schema description: from a
+b: &b
+  x: 2 # @schema description: from b; maximum: 5
+app:
+  <<: [*a, *b]
+`,
+			expectedProps: `{
+				"a": {"type": "object", "properties": {
+					"x": {"type": "integer", "description": "from a"}
+				}},
+				"b": {"type": "object", "properties": {
+					"x": {"type": "integer", "description": "from b", "maximum": 5}
+				}},
+				"app": {"type": "object", "properties": {
+					"x": {"type": "integer", "description": "from a", "maximum": 5}
+				}}
+			}`,
+		},
+		{
+			name: "merge key keeps hidden of overridden keys",
+			yaml: `
+base: &base
+  x: 1 # @schema hidden: true
+  y: 1
+app:
+  <<: *base
+  x: 2
+`,
+			expectedProps: `{
+				"base": {"type": "object", "properties": {
+					"y": {"type": "integer"}
+				}},
+				"app": {"type": "object", "properties": {
+					"y": {"type": "integer"}
+				}}
+			}`,
+		},
+		{
+			name: "merge key does not repeat required keys",
+			yaml: `
+base: &base
+  replicas: 1 # @schema required
+app:
+  <<: *base
+  replicas: 2
+`,
+			expectedProps: `{
+				"base": {"type": "object", "required": ["replicas"], "properties": {
+					"replicas": {"type": "integer"}
+				}},
+				"app": {"type": "object", "required": ["replicas"], "properties": {
+					"replicas": {"type": "integer"}
+				}}
+			}`,
+		},
+		{
+			name: "quoted merge key is a normal key",
+			yaml: `
+app:
+  "<<": foo
+`,
+			expectedProps: `{
+				"app": {"type": "object", "properties": {"<<": {"type": "string"}}}
+			}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root, err := yamlutil.ParseHelmValues([]byte(tt.yaml))
+			require.NoError(t, err)
+			p := &parser{}
+			schema, err := p.parseNode(t.Context(), parsePtr{}, nil, root)
+			require.NoError(t, err)
+			p.runDeferredTasks(schema)
+			got, err := json.Marshal(schema.Properties)
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.expectedProps, string(got))
+		})
+	}
+}
+
+func TestParse_MergeKeyDoesNotRepeatRequiredKeys(t *testing.T) {
+	p := newParser(&Config{})
+	values := "_base: &base\n  replicas: 1 # @schema required\n<<: *base\nreplicas: 2\n"
+	require.NoError(t, p.Parse(t.Context(), "values.yaml", Referrer{}, []byte(values)))
+	assert.Equal(t, []string{"replicas"}, p.Finish().Required)
+}
+
+func TestParseNode_YAMLMergeKeyOrder(t *testing.T) {
+	const values = `
+port: 80
+<<: [{replicas: 1, image: nginx}, {name: foo, replicas: 3}]
+image: redis
+<<: {tag: latest}
+`
+	root, err := yamlutil.ParseHelmValues([]byte(values))
+	require.NoError(t, err)
+	schema, err := (&parser{}).parseNode(t.Context(), parsePtr{}, nil, root)
+	require.NoError(t, err)
+	// Keys are listed in the order Helm applies them, which is the written
+	// order, except that a sequence of merged mappings is applied last to first
+	assert.Equal(t, []string{"port", "name", "replicas", "image", "tag"}, slices.Collect(schema.Properties.Keys()))
+}
+
+func TestParseNode_YAMLAliasesError(t *testing.T) {
+	root, err := yamlutil.ParseHelmValues([]byte(`
+a:
+  <<:
+    x: 1 # @schema hidden: foo
+  x: 2
+`))
+	require.NoError(t, err)
+	_, err = (&parser{}).parseNode(t.Context(), parsePtr{}, nil, root)
+	assert.ErrorContains(t, err, "/a/x: parse @schema comments: hidden: invalid boolean")
 }
 
 func TestParsePtrType(t *testing.T) {

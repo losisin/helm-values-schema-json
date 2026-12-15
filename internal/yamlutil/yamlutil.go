@@ -137,6 +137,11 @@ func Seq(items ...*yaml.Node) *yaml.Node {
 	}
 }
 
+// MergeKey returns a YAML merge key ("<<"), for merging mappings into a [Map].
+func MergeKey(opts ...Option) *yaml.Node {
+	return Apply(&yaml.Node{Kind: yaml.ScalarNode, Tag: mergeTag, Value: "<<"}, opts...)
+}
+
 type Option struct {
 	lineComment *string
 	headComment *string

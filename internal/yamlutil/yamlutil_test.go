@@ -129,10 +129,8 @@ func TestCreateNode(t *testing.T) {
 			name: "map",
 			f: func() *yaml.Node {
 				return Map(
-					String("foo"),
-					String("bar"),
-					String("moo"),
-					Int(123),
+					String("foo"), String("bar"),
+					String("moo"), Int(123),
 				)
 			},
 			want: map[string]any{
@@ -150,6 +148,17 @@ func TestCreateNode(t *testing.T) {
 				)
 			},
 			want: []any{"foo", "bar", 123},
+		},
+		{
+			name: "merge key",
+			f: func() *yaml.Node {
+				return Map(
+					MergeKey(), Map(
+						String("foo"), Int(123),
+					),
+				)
+			},
+			want: map[string]any{"foo": 123},
 		},
 	}
 

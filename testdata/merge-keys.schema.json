@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "commonLabels": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "team": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 63
+        },
+        "tier": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "frontend",
+            "backend",
+            null
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "api": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "labels": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "team": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 63
+            },
+            "tier": {
+              "description": "Overrides the tier from commonLabels",
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "frontend",
+                "backend",
+                null
+              ]
+            },
+            "component": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "worker": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "labels": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "team": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 63
+            },
+            "tier": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "frontend",
+                "backend",
+                null
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "global": {
+      "description": "Global values shared between all subcharts",
+      "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
+}
