@@ -283,6 +283,42 @@ func TestParseNode_Error(t *testing.T) {
 			wantErr: "/0/key: parse @schema comments: hidden: invalid boolean",
 		},
 		{
+			name: "invalid hidden on merged key",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.Apply(yamlutil.Map(
+					yamlutil.String("a"),
+					yamlutil.String("value", yamlutil.WithLineComment("# @schema hidden: foo")),
+				), yamlutil.WithLineComment("# @schema mergeProperties")),
+			),
+			wantErr: "/key/a: parse @schema comments: hidden: invalid boolean",
+		},
+		{
+			name: "invalid comment on merged key",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.Apply(yamlutil.Map(
+					yamlutil.String("a"),
+					yamlutil.String("value", yamlutil.WithLineComment("# @schema default:")),
+				), yamlutil.WithLineComment("# @schema mergeProperties")),
+			),
+			wantErr: `/key/a: parse @schema comments: default: parse object "": missing value`,
+		},
+		{
+			name: "invalid comment inside hidden merged key",
+			valNode: yamlutil.Map(
+				yamlutil.String("key"),
+				yamlutil.Apply(yamlutil.Map(
+					yamlutil.String("a"),
+					yamlutil.Apply(yamlutil.Map(
+						yamlutil.String("b"),
+						yamlutil.String("value", yamlutil.WithLineComment("# @schema hidden: foo")),
+					), yamlutil.WithLineComment("# @schema hidden")),
+				), yamlutil.WithLineComment("# @schema mergeProperties")),
+			),
+			wantErr: "/key/a/b: parse @schema comments: hidden: invalid boolean",
+		},
+		{
 			name: "helm-docs map",
 			valNode: yamlutil.Map(
 				yamlutil.String("key", yamlutil.WithHeadComment(
@@ -730,6 +766,60 @@ func TestParse_RefReferrerOfAnnotatedSchemas(t *testing.T) {
 		"not":                      foo.Not,
 	} {
 		assert.Equal(t, ReferrerDir("a"), schema.RefReferrer, name)
+	}
+}
+
+func TestParse_Warnings(t *testing.T) {
+	tests := []struct {
+		name        string
+		files       []*yaml.Node
+		wantWarning string
+	}{
+		{
+			name: "late merge",
+			files: []*yaml.Node{
+				yamlutil.Map(
+					yamlutil.String("merge"),
+					yamlutil.Map(yamlutil.String("foo"), yamlutil.Bool(true)),
+				),
+				yamlutil.Map(
+					yamlutil.String("merge", yamlutil.WithHeadComment("# @schema mergeProperties")),
+					yamlutil.Map(yamlutil.String("bar"), yamlutil.Bool(true)),
+				),
+			},
+			wantWarning: "ignoring mergeProperties, as earlier values of this key were not merged; add it where the key first appears",
+		},
+		{
+			name: "disable once enabled",
+			files: []*yaml.Node{
+				yamlutil.Map(
+					yamlutil.String("merge", yamlutil.WithHeadComment("# @schema mergeProperties")),
+					yamlutil.Map(),
+				),
+				yamlutil.Map(
+					yamlutil.String("merge", yamlutil.WithHeadComment("# @schema mergeProperties: false")),
+					yamlutil.Map(),
+				),
+			},
+			wantWarning: "ignoring mergeProperties: false, as earlier values of this key were already merged",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, logs := contextWithLogBuffer(t)
+			p := newParser(&Config{})
+
+			for _, file := range test.files {
+				b, err := yaml.Marshal(file)
+				require.NoError(t, err)
+				t.Logf("File:\n%s", b)
+				require.NoError(t, p.Parse(ctx, "file.yaml", Referrer{}, b))
+			}
+
+			_ = p.Finish()
+
+			assert.Contains(t, logs.String(), test.wantWarning)
+		})
 	}
 }
 

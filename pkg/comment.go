@@ -477,11 +477,11 @@ func decodeValueNode(valNode *yaml.Node) (any, error) {
 	case yaml.SequenceNode:
 		value := make([]any, 0, len(valNode.Content))
 		for _, itemNode := range valNode.Content {
-			hidden, err := valueNodeFlags(itemNode)
+			hidden, err := isHiddenByAnnotationComment(nil, itemNode)
 			if err != nil {
 				return nil, err
 			}
-			if hidden {
+			if isTrue(hidden) {
 				continue
 			}
 			item, err := decodeValueNode(itemNode)
@@ -501,13 +501,14 @@ func decodeValueNode(valNode *yaml.Node) (any, error) {
 	}
 }
 
-// valueNodeFlags reports whether a list item is annotated hidden.
-func valueNodeFlags(itemNode *yaml.Node) (hidden bool, err error) {
-	comments, _ := getComments(nil, itemNode, false)
+func isHiddenByAnnotationComment(keyNode, valNode *yaml.Node) (*bool, error) {
+	comments, _ := getComments(keyNode, valNode, false)
+	var hidden *bool
 	for annot := range splitCommentsByParts(comments) {
 		if annot.Key == "hidden" {
-			if err := processBoolComment(&hidden, annot.Value); err != nil {
-				return false, fmt.Errorf("hidden: %w", err)
+			hidden = new(bool)
+			if err := processBoolComment(hidden, annot.Value); err != nil {
+				return nil, fmt.Errorf("hidden: %w", err)
 			}
 		}
 	}

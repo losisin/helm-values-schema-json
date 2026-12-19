@@ -20,9 +20,6 @@ const (
 	// Removes all properties if the schema is annotated with
 	// "# @schema skipProperties".
 	taskSkipProperties
-	// Merges all properties into additionalProperties if the schema is
-	// annotated with "# @schema mergeProperties".
-	taskMergeProperties
 )
 
 // deferredTask is an annotation that must run after all values files are
@@ -85,8 +82,6 @@ func (t deferredTask) run(schema *Schema) {
 		t.removeHidden(schema)
 	case taskSkipProperties:
 		t.skipProperties(schema)
-	case taskMergeProperties:
-		t.mergeProperties(schema)
 	}
 }
 
@@ -112,9 +107,12 @@ func stripHiddenValuesRec(value any, schema *Schema) {
 	case map[string]any:
 		for key, child := range value {
 			prop := schema.Properties.Get(key)
-			if prop != nil && isTrue(prop.Hidden) {
+			if schema.hiddenAdditionalProperties[key] || (prop != nil && isTrue(prop.Hidden)) {
 				delete(value, key)
 				continue
+			}
+			if prop == nil && isTrue(schema.MergeProperties) {
+				prop = schema.AdditionalProperties
 			}
 			stripHiddenValuesRec(child, prop)
 		}
@@ -143,17 +141,8 @@ func (deferredTask) removeHidden(schema *Schema) {
 func (deferredTask) skipProperties(schema *Schema) {
 	if isTrue(schema.SkipProperties) && schema.Type.IsObject() {
 		schema.Properties = nil
+		if isTrue(schema.MergeProperties) {
+			schema.AdditionalProperties = nil
+		}
 	}
-}
-
-func (deferredTask) mergeProperties(schema *Schema) {
-	if !isTrue(schema.MergeProperties) || schema.Properties.Len() == 0 {
-		return
-	}
-	var result *Schema
-	for _, prop := range schema.Properties.All() {
-		result = mergeSchemas(result, prop)
-	}
-	schema.AdditionalProperties = result
-	schema.Properties = nil
 }
