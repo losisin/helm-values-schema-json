@@ -81,7 +81,7 @@ func TestParseNode(t *testing.T) {
 				), yamlutil.WithLineComment("# @schema skipProperties:true")),
 			),
 			expectedType:  TypeObject,
-			expectedProps: omap.Of(omap.E("key", &Schema{HasNonNullValue: true, Type: TypeObject, Properties: nil, SkipProperties: new(true)})),
+			expectedProps: omap.Of(omap.E("key", &Schema{HasNonNullValue: true, hasObjectValue: true, Type: TypeObject, Properties: nil, SkipProperties: new(true)})),
 			expectedReq:   nil,
 		},
 		{
@@ -106,9 +106,11 @@ func TestParseNode(t *testing.T) {
 				omap.E("key", &Schema{
 					Type:            TypeObject,
 					HasNonNullValue: true,
+					hasObjectValue:  true,
 					AdditionalProperties: &Schema{
 						Type:            TypeObject,
 						HasNonNullValue: true,
+						hasObjectValue:  true,
 						Properties: omap.Of(
 							omap.E("foo", &Schema{HasNonNullValue: true, Type: TypeBoolean}),
 							omap.E("bar", &Schema{HasNonNullValue: true, Type: TypeInteger}),
@@ -134,6 +136,7 @@ func TestParseNode(t *testing.T) {
 			expectedProps: omap.Of(omap.E("key", &Schema{
 				Type:             TypeObject,
 				HasNonNullValue:  true,
+				hasObjectValue:   true,
 				Properties:       omap.Of(omap.E("x", &Schema{HasNonNullValue: true, Type: TypeInteger})),
 				Default:          map[string]any{"x": 1},
 				DefaultShorthand: true,
@@ -186,6 +189,7 @@ func TestParseNode(t *testing.T) {
 			expectedProps: omap.Of(omap.E("key", &Schema{
 				Type:             TypeObject,
 				HasNonNullValue:  true,
+				hasObjectValue:   true,
 				Properties:       omap.Of(omap.E("keep", &Schema{HasNonNullValue: true, Type: TypeString})),
 				Default:          map[string]any{"keep": "ok"},
 				DefaultShorthand: true,
@@ -208,6 +212,7 @@ func TestParseNode(t *testing.T) {
 			expectedProps: omap.Of(omap.E("key", &Schema{
 				Type:             TypeObject,
 				HasNonNullValue:  true,
+				hasObjectValue:   true,
 				Properties:       nil,
 				SkipProperties:   new(true),
 				Default:          map[string]any{"x": 1},
@@ -787,7 +792,7 @@ func TestParse_Warnings(t *testing.T) {
 					yamlutil.Map(yamlutil.String("bar"), yamlutil.Bool(true)),
 				),
 			},
-			wantWarning: "ignoring mergeProperties, as earlier values of this key were not merged; add it where the key first appears",
+			wantWarning: `ignoring "mergeProperties", as earlier values of this key were not merged; add it where the key first appears`,
 		},
 		{
 			name: "disable once enabled",
@@ -801,7 +806,7 @@ func TestParse_Warnings(t *testing.T) {
 					yamlutil.Map(),
 				),
 			},
-			wantWarning: "ignoring mergeProperties: false, as earlier values of this key were already merged",
+			wantWarning: `ignoring "mergeProperties: false", as earlier values of this key were already merged`,
 		},
 	}
 	for _, test := range tests {

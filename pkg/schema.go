@@ -157,6 +157,7 @@ type Schema struct {
 	Hidden           *bool `json:"-" yaml:"-"`
 	RequiredByParent bool  `json:"-" yaml:"-"`
 	Nullable         *bool `json:"-" yaml:"-"`
+	Infer            *bool `json:"-" yaml:"-"`
 	// HasNonNullValue is set when the schema comes from a non-null value in a values file,
 	// meaning Helm deletes the key when a user sets it to null.
 	HasNonNullValue bool `json:"-" yaml:"-"`
@@ -168,6 +169,9 @@ type Schema struct {
 	// inferredType is the type of the value in the values files,
 	// kept apart from Type so an annotated type wins in any of the files.
 	inferredType Type
+	// hasObjectValue is set when value is an object, tracked separately from inferredType,
+	// so "--no-additional-properties" + "$ref" + "infer: false" combo still works.
+	hasObjectValue bool
 	// hiddenAdditionalProperties are the hidden keys of a map with "# @schema mergeProperties"
 	hiddenAdditionalProperties map[string]bool
 }
@@ -509,6 +513,13 @@ func (s *Schema) SetReferrer(ref Referrer) {
 	if s.DynamicRef != "" {
 		s.DynamicRefReferrer = ref
 	}
+}
+
+func (s *Schema) ShouldInfer() bool {
+	if s.Infer != nil {
+		return *s.Infer
+	}
+	return s.Ref == ""
 }
 
 // Referrer holds information about what is referencing a schema.

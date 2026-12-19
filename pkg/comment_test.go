@@ -662,6 +662,18 @@ func TestProcessComment(t *testing.T) {
 			wantSchema: &Schema{Hidden: new(false)},
 		},
 		{
+			name:       "Set infer",
+			schema:     &Schema{},
+			comment:    "# @schema infer",
+			wantSchema: &Schema{Infer: new(true)},
+		},
+		{
+			name:       "Set and unset infer",
+			schema:     &Schema{},
+			comment:    "# @schema infer:true; infer:false",
+			wantSchema: &Schema{Infer: new(false)},
+		},
+		{
 			name:       "Set required",
 			schema:     &Schema{},
 			comment:    "# @schema required:true",
@@ -913,6 +925,7 @@ func TestProcessComment_Error(t *testing.T) {
 		{name: "required invalid bool", comment: "# @schema required: foo", wantErr: "required: invalid boolean"},
 		{name: "readOnly invalid bool", comment: "# @schema readOnly: foo", wantErr: "readOnly: invalid boolean"},
 		{name: "hidden invalid bool", comment: "# @schema hidden: foo", wantErr: "hidden: invalid boolean"},
+		{name: "infer invalid bool", comment: "# @schema infer: foo", wantErr: "infer: invalid boolean"},
 		{name: "required invalid bool", comment: "# @schema required: foo", wantErr: "required: invalid boolean"},
 		{name: "uniqueItems invalid bool", comment: "# @schema uniqueItems: foo", wantErr: "uniqueItems: invalid boolean"},
 		{name: "skipProperties invalid bool", comment: "# @schema skipProperties: foo", wantErr: "skipProperties: invalid boolean"},

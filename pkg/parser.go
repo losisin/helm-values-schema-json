@@ -143,31 +143,64 @@ func (p *parser) parseAnnotations(ctx context.Context, ptr parsePtr, keyNode, va
 	if err := processComment(dest, schemaComments, valNode, p.referrer); err != nil {
 		return fmt.Errorf("%s: parse @schema comments: %w", ptr.values, err)
 	}
-	if !p.validateMergeProperties(ctx, ptr, dest, mergeProperties) {
-		dest.MergeProperties = mergeProperties // revert annotation
-	}
+	p.ignoreLateMergeProperties(ctx, ptr, dest, mergeProperties)
+	p.ignoreLateInfer(ctx, ptr, dest)
 	return nil
 }
 
-func (p *parser) validateMergeProperties(ctx context.Context, ptr parsePtr, dest *Schema, before *bool) bool {
+func (p *parser) ignoreLateMergeProperties(ctx context.Context, ptr parsePtr, dest *Schema, before *bool) {
 	var msg string
 	switch {
 	case isTrue(before) && !isTrue(dest.MergeProperties):
-		msg = "ignoring mergeProperties: false, as earlier values of this key were already merged"
+		msg = `ignoring "mergeProperties: false", as earlier values of this key were already merged`
 	case !isTrue(before) && isTrue(dest.MergeProperties) && dest.Properties.Len() > 0:
-		msg = "ignoring mergeProperties, as earlier values of this key were not merged; add it where the key first appears"
+		msg = `ignoring "mergeProperties", as earlier values of this key were not merged; add it where the key first appears`
 	default:
-		return true // it's valid
+		return // it's valid
 	}
 	clilog.FromContext(ctx).WarnContext(ctx, "", "ptr", ptr.values.String(), "error", errors.New(msg))
-	return false
+	dest.MergeProperties = before // revert annotation
+}
+
+func (p *parser) ignoreLateInfer(ctx context.Context, ptr parsePtr, dest *Schema) {
+	if dest.ShouldInfer() || dest.inferredType == TypeUnset {
+		return // it's valid
+	}
+	msg := `ignoring "$ref" for inferring the schema, as earlier values of this key were already inferred; add it where the key first appears`
+	if dest.Infer != nil {
+		msg = `ignoring "infer: false", as earlier values of this key were already inferred; add it where the key first appears`
+	}
+	clilog.FromContext(ctx).WarnContext(ctx, "", "ptr", ptr.values.String(), "error", errors.New(msg))
+	dest.Infer = new(true) // keep inferring, like the earlier values
 }
 
 func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
 	valNode = yamlutil.ResolveAlias(valNode)
 
 	dest.HasNonNullValue = dest.HasNonNullValue || !isNullNode(valNode)
+	dest.hasObjectValue = dest.hasObjectValue || valNode.Kind == yaml.MappingNode
 
+	if dest.ShouldInfer() {
+		if err := p.inferValue(ctx, ptr, valNode, dest); err != nil {
+			return err
+		}
+	} else {
+		if err := checkForInvalidInfer(ctx, ptr.values, ptr.values, valNode); err != nil {
+			return err
+		}
+	}
+
+	if dest.DefaultShorthand || dest.ConstShorthand {
+		p.deferTask(taskStripHiddenValues, ptr.schema)
+	}
+	if dest.SkipProperties != nil {
+		p.deferTask(taskSkipProperties, ptr.schema)
+	}
+	return nil
+}
+
+// inferValue adds the type, properties, and items of the value to the schema.
+func (p *parser) inferValue(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
 	switch valNode.Kind {
 	case yaml.MappingNode:
 		dest.inferredType = TypeObject
@@ -192,13 +225,6 @@ func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Nod
 		if typ != TypeNull {
 			dest.inferredType = typ
 		}
-	}
-
-	if dest.DefaultShorthand || dest.ConstShorthand {
-		p.deferTask(taskStripHiddenValues, ptr.schema)
-	}
-	if dest.SkipProperties != nil {
-		p.deferTask(taskSkipProperties, ptr.schema)
 	}
 	return nil
 }

@@ -146,6 +146,48 @@ func TestEnsureCompliant(t *testing.T) {
 		},
 
 		{
+			// The schema of a $ref value is not inferred, so it has no type,
+			// but the value still tells that it's an object.
+			name:                   "object value with ref",
+			schema:                 &Schema{Ref: "#/$defs/x", hasObjectValue: true},
+			noAdditionalProperties: true,
+			draft:                  2020,
+			want: &Schema{
+				Ref:                   "#/$defs/x",
+				UnevaluatedProperties: SchemaFalse(),
+				Properties:            omap.Of(omap.E("global", defaultGlobal())),
+				hasObjectValue:        true,
+			},
+		},
+
+		{
+			// The type wins over the values, such as when inference
+			// is turned on in a later file with a non-object value.
+			name:                   "object value with ref and non-object type stays open",
+			schema:                 &Schema{Ref: "#/$defs/x", Type: TypeInteger, hasObjectValue: true},
+			noAdditionalProperties: true,
+			draft:                  2020,
+			want:                   &Schema{Ref: "#/$defs/x", Type: TypeInteger, hasObjectValue: true},
+		},
+
+		{
+			name:                   "non-object value with ref stays open",
+			schema:                 &Schema{Ref: "#/$defs/x"},
+			noAdditionalProperties: true,
+			draft:                  2020,
+			want:                   &Schema{Ref: "#/$defs/x"},
+		},
+
+		{
+			// Without anything describing the object, closing it would reject all values.
+			name:                   "object value without type or ref stays open",
+			schema:                 &Schema{hasObjectValue: true},
+			noAdditionalProperties: true,
+			draft:                  2020,
+			want:                   &Schema{hasObjectValue: true},
+		},
+
+		{
 			// draft <= 7 has no "unevaluatedProperties", so the node is left open
 			// instead of being closed wrongly.
 			name:                   "ref stays open when draft 7",

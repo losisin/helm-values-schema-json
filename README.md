@@ -542,7 +542,8 @@ Output will be something like this:
 > This means that if the same yaml keys are present in multiple files,
 > the latter file will take precedence over the former.
 > The same applies to annotations in comments
-> (except for `hidden`, `skipProperties`, and `mergeProperties`, see [hidden](docs/README.md#hidden)).
+> (except for `hidden`, `skipProperties`, and `mergeProperties`, see [hidden](docs/README.md#hidden),
+> and `infer`, see [infer](docs/README.md#infer)).
 > Therefore, the order of the input files is important.
 >
 > The same goes for items in a list, as they all share one schema:

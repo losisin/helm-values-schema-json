@@ -244,40 +244,6 @@
           "$ref": "https://example.com/schema.json"
         }
       ],
-      "properties": {
-        "enabled": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "values": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "properties": {
-            "foo": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "bar": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        }
-      },
       "unevaluatedProperties": false
     },
     "ports": {
