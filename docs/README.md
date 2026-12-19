@@ -152,6 +152,39 @@ replicaCount: # @schema type:[integer, null]
 }
 ```
 
+When a key has values of different types, such as in the items of a list,
+the inferred type combines all of them.
+Any `# @schema type: ...` annotation does override this "inferring behavior".
+
+```yaml
+myNumList: [1, 2.5] # "integer + number" combines into just "number"
+myMixedList: [auto, false, null]
+myOverrideList:
+  - foo # @schema type: [string, integer, boolean]
+  - 123
+```
+
+```json
+"myNumList": {
+  "type": ["array", "null"],
+  "items": {
+    "type": "number"
+  }
+},
+"myMixedList": {
+  "type": ["array", "null"],
+  "items": {
+    "type": ["boolean", "string", "null"]
+  }
+},
+"myOverrideList": {
+  "type": ["array", "null"],
+  "items": {
+    "type": ["boolean", "integer", "string"]
+  }
+}
+```
+
 YAML anchors and aliases are resolved,
 where an alias gets the type of the value it refers to.
 

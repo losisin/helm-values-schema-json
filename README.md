@@ -541,10 +541,14 @@ Output will be something like this:
 > When using multiple values files as input, the plugin follows Helm's behavior.
 > This means that if the same yaml keys are present in multiple files,
 > the latter file will take precedence over the former.
-> The same applies to annotations in comments
-> (except for `hidden`, `skipProperties`, and `mergeProperties`, see [hidden](docs/README.md#hidden),
-> and `infer`, see [infer](docs/README.md#infer)).
+> The same applies to annotations in comments.
 > Therefore, the order of the input files is important.
+>
+> However, there are some exceptions:
+>
+> - inferred types are combined instead of overridden, see docs on [Multiple types](docs/README.md#multiple-types)
+> - for `hidden`, `skipProperties`, and `mergeProperties` annotations, see docs on [hidden](docs/README.md#hidden)
+> - for `infer`, see docs on [infer](docs/README.md#infer)
 >
 > The same goes for items in a list, as they all share one schema:
 > annotations on a later item take precedence over those on earlier items.

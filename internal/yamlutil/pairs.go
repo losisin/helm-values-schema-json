@@ -72,6 +72,38 @@ func yieldPairs(node *yaml.Node, yield func(key, value *yaml.Node) bool) bool {
 	return true
 }
 
+// OverriddenKeyNodes returns the key nodes that will be replaced by [Pairs]
+// when it iterates over values from a YAML merge key
+func OverriddenKeyNodes(node *yaml.Node) []*yaml.Node {
+	if !HasMergeKey(node) {
+		return nil
+	}
+	last := map[string]*yaml.Node{}
+	for key := range Pairs(node) {
+		last[key.Value] = key
+	}
+	var replaced []*yaml.Node
+	for key := range Pairs(node) {
+		if last[key.Value] != key {
+			replaced = append(replaced, key)
+		}
+	}
+	return replaced
+}
+
+// HasMergeKey reports whether mapping node contains any merge keys.
+func HasMergeKey(node *yaml.Node) bool {
+	if node.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i < len(node.Content); i += 2 {
+		if IsMergeKey(node.Content[i]) {
+			return true
+		}
+	}
+	return false
+}
+
 // IsMergeKey reports whether node is a YAML merge key ("<<" not quoted).
 func IsMergeKey(node *yaml.Node) bool {
 	return node.Kind == yaml.ScalarNode && node.Value == "<<" && node.ShortTag() == mergeTag

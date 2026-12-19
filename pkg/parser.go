@@ -109,6 +109,15 @@ func (p *parser) finishSchema(schema *Schema) {
 }
 
 func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) (*Schema, error) {
+	return p.parseNodeOrReplace(ctx, ptr, keyNode, valNode, dest, false)
+}
+
+// parseNodeOrReplace conditionally replaces the parsed value instead of merging it in.
+//
+// For a replaced pair, such as "name" in "{name: foo, <<: *defaults}",
+// we only care about its annotation comments and not its value,
+// as YAML (and Helm) does shallow merges on YAML merge keys.
+func (p *parser) parseNodeOrReplace(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema, replaced bool) (*Schema, error) {
 	if dest == nil {
 		dest = &Schema{}
 	}
@@ -116,7 +125,11 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 	if err := p.parseAnnotations(ctx, ptr, keyNode, valNode, dest); err != nil {
 		return nil, err
 	}
-	if err := p.parseValue(ctx, ptr, valNode, dest); err != nil {
+	valueDest := dest
+	if replaced {
+		valueDest = &Schema{} // only parsed to report its errors
+	}
+	if err := p.parseValue(ctx, ptr, valNode, valueDest); err != nil {
 		return nil, err
 	}
 	return dest, nil
@@ -163,7 +176,8 @@ func (p *parser) ignoreLateMergeProperties(ctx context.Context, ptr parsePtr, de
 }
 
 func (p *parser) ignoreLateInfer(ctx context.Context, ptr parsePtr, dest *Schema) {
-	if dest.ShouldInfer() || dest.inferredType == TypeUnset {
+	// Null values add no schema that a "$ref" could conflict with
+	if dest.ShouldInfer() || dest.inferredType.Without(TypeNull) == TypeUnset {
 		return // it's valid
 	}
 	msg := `ignoring "$ref" for inferring the schema, as earlier values of this key were already inferred; add it where the key first appears`
@@ -203,7 +217,7 @@ func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Nod
 func (p *parser) inferValue(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
 	switch valNode.Kind {
 	case yaml.MappingNode:
-		dest.inferredType = TypeObject
+		dest.inferredType = dest.inferredType.With(TypeObject)
 		if isTrue(dest.MergeProperties) {
 			if err := p.parseMergeProperties(ctx, ptr, valNode, dest); err != nil {
 				return err
@@ -213,18 +227,13 @@ func (p *parser) inferValue(ctx context.Context, ptr parsePtr, valNode *yaml.Nod
 		}
 
 	case yaml.SequenceNode:
-		dest.inferredType = TypeArray
+		dest.inferredType = dest.inferredType.With(TypeArray)
 		if err := p.parseItems(ctx, ptr, valNode, dest); err != nil {
 			return err
 		}
 
 	case yaml.ScalarNode:
-		typ := getScalarType(valNode.ShortTag())
-		// treat "foo: null" as "allow any value" instead of "only allow null"
-		// using "!=" instead of "![Type.IsNull]" to avoid filtering out potential multi-type
-		if typ != TypeNull {
-			dest.inferredType = typ
-		}
+		dest.inferredType = dest.inferredType.With(getScalarType(valNode.ShortTag()))
 	}
 	return nil
 }
@@ -233,9 +242,10 @@ func (p *parser) parseProperties(ctx context.Context, ptr parsePtr, valNode *yam
 	if dest.Properties == nil {
 		dest.Properties = omap.New[string, *Schema](len(valNode.Content) / 2)
 	}
+	replaced := yamlutil.OverriddenKeyNodes(valNode)
 	for keyNode, childValNode := range yamlutil.Pairs(valNode) {
 		// Merge keys (e.g "<<: *foo") can repeat a key
-		childSchema, err := p.parseNode(ctx, ptr.prop(keyNode.Value), keyNode, childValNode, dest.Properties.Get(keyNode.Value))
+		childSchema, err := p.parseNodeOrReplace(ctx, ptr.prop(keyNode.Value), keyNode, childValNode, dest.Properties.Get(keyNode.Value), slices.Contains(replaced, keyNode))
 		if err != nil {
 			return err
 		}
@@ -251,6 +261,7 @@ func (p *parser) parseProperties(ctx context.Context, ptr parsePtr, valNode *yam
 
 // parseMergeProperties parses property when "# @schema mergeProperties: true"
 func (p *parser) parseMergeProperties(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
+	replaced := yamlutil.OverriddenKeyNodes(valNode)
 	for keyNode, childValNode := range yamlutil.Pairs(valNode) {
 		hidden, err := p.trackMergedHidden(ptr, keyNode, childValNode, dest)
 		if err != nil {
@@ -266,7 +277,7 @@ func (p *parser) parseMergeProperties(ctx context.Context, ptr parsePtr, valNode
 			continue
 		}
 
-		childSchema, err := p.parseNode(ctx, childPtr, keyNode, childValNode, dest.AdditionalProperties)
+		childSchema, err := p.parseNodeOrReplace(ctx, childPtr, keyNode, childValNode, dest.AdditionalProperties, slices.Contains(replaced, keyNode))
 		if err != nil {
 			return err
 		}
@@ -323,7 +334,15 @@ func resolveInferredTypes(schema *Schema) {
 	for _, sub := range schema.Subschemas {
 		resolveInferredTypes(sub)
 	}
-	schema.Type = cmp.Or(schema.Type, schema.inferredType)
+	inferred := schema.inferredType
+	// treat "foo: null" as "allow any value" instead of "only allow null"
+	if inferred == TypeNull {
+		inferred = TypeUnset
+	}
+	if inferred.IsNumber() {
+		inferred = inferred.Without(TypeInteger) // "number" already includes integers
+	}
+	schema.Type = cmp.Or(schema.Type, inferred)
 	schema.inferredType = TypeUnset
 }
 
