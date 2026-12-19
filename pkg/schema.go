@@ -167,6 +167,10 @@ type Schema struct {
 	// using "# @schema default" or "# @schema const" without a value.
 	DefaultShorthand bool `json:"-" yaml:"-"`
 	ConstShorthand   bool `json:"-" yaml:"-"`
+
+	// inferredType is the type of the value in the values files,
+	// kept apart from Type so an annotated type wins in any of the files.
+	inferredType Type
 }
 
 func (s *Schema) IsZero() bool {

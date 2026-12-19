@@ -2,7 +2,6 @@ package pkg
 
 import (
 	"cmp"
-	"reflect"
 
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 )
@@ -52,7 +51,9 @@ func mergeSchemas(dest, src *Schema) *Schema {
 		dest.Const = src.Const
 		dest.ConstShorthand = src.ConstShorthand
 	}
-	dest.Enum = mergeEnum(dest.Enum, src.Enum)
+	if src.Enum != nil {
+		dest.Enum = src.Enum
+	}
 	if src.AllOf != nil {
 		dest.AllOf = src.AllOf
 	}
@@ -111,25 +112,6 @@ func mergeSchemas(dest, src *Schema) *Schema {
 	dest.MergeProperties = cmp.Or(src.MergeProperties, dest.MergeProperties)
 	dest.Hidden = cmp.Or(src.Hidden, dest.Hidden)
 	return dest
-}
-
-func mergeEnum(dest, src []any) []any {
-	for _, value := range src {
-		if enumContains(dest, value) {
-			continue
-		}
-		dest = append(dest, value)
-	}
-	return dest
-}
-
-func enumContains(enums []any, elem any) bool {
-	for _, value := range enums {
-		if reflect.DeepEqual(value, elem) {
-			return true
-		}
-	}
-	return false
 }
 
 func mergeOrderedMap[K comparable, V any](dest, src *omap.Map[K, V]) *omap.Map[K, V] {
