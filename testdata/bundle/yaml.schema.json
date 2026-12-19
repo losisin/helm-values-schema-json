@@ -10,27 +10,7 @@
         {
           "$ref": "yaml-subschema.schema.yaml"
         }
-      ],
-      "properties": {
-        "repository": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "pullPolicy": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "tag": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      }
+      ]
     }
   },
   "$defs": {

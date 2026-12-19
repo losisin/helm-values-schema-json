@@ -353,6 +353,11 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node, r
 			if err := processBoolComment(schema.Hidden, value); err != nil {
 				return fmt.Errorf("hidden: %w", err)
 			}
+		case "infer":
+			schema.Infer = new(bool)
+			if err := processBoolComment(schema.Infer, value); err != nil {
+				return fmt.Errorf("infer: %w", err)
+			}
 		case "allOf":
 			if err := processObjectComment(&schema.AllOf, value); err != nil {
 				return fmt.Errorf("allOf: %w", err)

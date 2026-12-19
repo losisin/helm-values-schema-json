@@ -10,21 +10,7 @@
         {
           "$ref": "foo.json"
         }
-      ],
-      "properties": {
-        "limits": {
-          "type": [
-            "object",
-            "null"
-          ]
-        },
-        "requests": {
-          "type": [
-            "object",
-            "null"
-          ]
-        }
-      }
+      ]
     }
   }
 }
