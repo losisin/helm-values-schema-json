@@ -3,6 +3,7 @@ package pkg
 import (
 	"encoding/json/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
@@ -221,7 +222,7 @@ func TestParseNode(t *testing.T) {
 			p := &parser{}
 			schema, err := p.parseNode(t.Context(), parsePtr{}, tt.keyNode, tt.valNode, nil)
 			require.NoError(t, err)
-			p.runDeferredTasks(schema)
+			p.finishSchema(schema)
 			testutil.Equal(t, tt.expectedType, schema.Type, "Schema.Type")
 			testutil.Equal(t, tt.expectedProps, schema.Properties, "Schema.Properties")
 			testutil.Equal(t, tt.expectedItems, schema.Items, "Schema.Items")
@@ -518,7 +519,7 @@ app:
 			p := &parser{}
 			schema, err := p.parseNode(t.Context(), parsePtr{}, nil, root, nil)
 			require.NoError(t, err)
-			p.runDeferredTasks(schema)
+			p.finishSchema(schema)
 			got, err := json.Marshal(schema.Properties)
 			require.NoError(t, err)
 			assert.JSONEq(t, tt.expectedProps, string(got))
@@ -533,17 +534,147 @@ func TestParse(t *testing.T) {
 		want  string
 	}{
 		{
-			name:  "item annotations merge with inferred items",
-			files: []string{"list: # @schema itemProperties: {\"name\": {\"type\": \"string\"}}\n  - name: a\n    port: 1"},
-			want:  `{"type":"object","properties":{"list":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"port":{"type":"integer"}}}}}}`,
+			name: "item annotations merge with inferred items",
+			files: []string{
+				"list: # @schema itemProperties: {\"name\": {\"type\": \"string\"}}\n" +
+					"  - name: a\n" +
+					"    port: 1",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"list": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {"type": "string"},
+								"port": {"type": "integer"}
+							}
+						}
+					}
+				}
+			}`,
 		},
 		{
-			name: "required in order of later file",
+			name: "required in order of the properties",
 			files: []string{
-				"x: 1\ny: 2",
-				"y: 3 # @schema required\nx: 4 # @schema required",
+				"x: 1\n" +
+					"y: 2",
+				"y: 3 # @schema required\n" +
+					"x: 4 # @schema required",
 			},
-			want: `{"type":"object","required":["y","x"],"properties":{"x":{"type":"integer"},"y":{"type":"integer"}}}`,
+			want: `{
+				"type": "object",
+				"required": ["x", "y"],
+				"properties": {
+					"x": {"type": "integer"},
+					"y": {"type": "integer"}
+				}
+			}`,
+		},
+		{
+			name: "later file overrides annotations",
+			files: []string{
+				"a: info # @schema enum: [debug, info]; required; deprecated; readOnly\n" +
+					"b: [1] # @schema uniqueItems; maxItems: 3",
+				"a: warn # @schema enum: [warn, error]; required: false; deprecated: false; readOnly: false\n" +
+					"b: [2] # @schema uniqueItems: false; maxItems: null",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"a": {"type": "string", "enum": ["warn", "error"]},
+					"b": {"type": "array", "items": {"type": "integer"}}
+				}
+			}`,
+		},
+		{
+			name: "annotated type wins over later inferred type",
+			files: []string{
+				"size: 1 # @schema type: [integer, string]\n" +
+					"list: [] # @schema item: string",
+				"size: 2\n" +
+					"list: [1]",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"size": {"type": ["integer", "string"]},
+					"list": {"type": "array", "items": {"type": "string"}}
+				}
+			}`,
+		},
+		{
+			name: "explicit default replaces shorthand",
+			files: []string{
+				"a: 1 # @schema default",
+				"a: 2 # @schema default: 3",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"a": {"type": "integer", "default": 3}
+				}
+			}`,
+		},
+		{
+			name: "explicit const replaces shorthand",
+			files: []string{
+				"a: 1 # @schema const",
+				"a: 2 # @schema const: 3",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"a": {"type": "integer", "const": 3}
+				}
+			}`,
+		},
+		{
+			name: "map annotations replace per key",
+			files: []string{
+				"a: {} # @schema patternProperties: {\"^x\": {\"type\": \"string\"}, \"^y\": {\"type\": \"string\"}}",
+				"a: {} # @schema patternProperties: {\"^y\": {\"type\": \"integer\"}}",
+				"a: {} # @schema patternProperties: null",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"a": {
+						"type": "object",
+						"patternProperties": {
+							"^x": {"type": "string"},
+							"^y": {"type": "integer"}
+						}
+					}
+				}
+			}`,
+		},
+		{
+			name: "explicit required lists keep names that are not properties",
+			files: []string{
+				"list: # @schema itemRequired: [z, c, b]; itemProperties: {\"c\": {}}\n" +
+					"  - b: 1\n" +
+					"    a: 2 # @schema required",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"list": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"required": ["z", "c", "b", "a"],
+							"properties": {
+								"c": {},
+								"b": {"type": "integer"},
+								"a": {"type": "integer"}
+							}
+						}
+					}
+				}
+			}`,
 		},
 	}
 
@@ -567,6 +698,39 @@ func TestParse_RefReferrerOfOwnFile(t *testing.T) {
 	schema := p.Finish()
 	assert.Equal(t, ReferrerDir("a"), schema.Properties.Get("foo").RefReferrer)
 	assert.Equal(t, ReferrerDir("b"), schema.Properties.Get("bar").RefReferrer)
+}
+
+func TestParse_RefReferrerOfAnnotatedSchemas(t *testing.T) {
+	const ref = `{"$ref": "x.json"}`
+	values := "foo: [] # @schema " + strings.Join([]string{
+		"itemRef: x.json",
+		"itemProperties: {\"a\": " + ref + "}",
+		"itemAdditionalProperties: " + ref,
+		"patternProperties: {\"^a\": " + ref + "}",
+		"additionalProperties: " + ref,
+		"unevaluatedProperties: " + ref,
+		"allOf: [" + ref + "]",
+		"anyOf: [" + ref + "]",
+		"oneOf: [" + ref + "]",
+		"not: " + ref,
+	}, "; ")
+	p := newParser(&Config{})
+	require.NoError(t, p.Parse(t.Context(), "a/values.yaml", ReferrerDir("a"), []byte(values)))
+	foo := p.Finish().Properties.Get("foo")
+	for name, schema := range map[string]*Schema{
+		"itemRef":                  foo.Items,
+		"itemProperties":           foo.Items.Properties.Get("a"),
+		"itemAdditionalProperties": foo.Items.AdditionalProperties,
+		"patternProperties":        foo.PatternProperties.Get("^a"),
+		"additionalProperties":     foo.AdditionalProperties,
+		"unevaluatedProperties":    foo.UnevaluatedProperties,
+		"allOf":                    foo.AllOf[0],
+		"anyOf":                    foo.AnyOf[0],
+		"oneOf":                    foo.OneOf[0],
+		"not":                      foo.Not,
+	} {
+		assert.Equal(t, ReferrerDir("a"), schema.RefReferrer, name)
+	}
 }
 
 func TestParse_EmptyFileKeepsSchemaRoot(t *testing.T) {

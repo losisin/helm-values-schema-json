@@ -2,10 +2,12 @@ package pkg
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v3/internal/yamlutil"
@@ -94,60 +96,69 @@ func (p *parser) Parse(ctx context.Context, filePath string, referrer Referrer, 
 // as those annotations apply to all values files and not only the file
 // they are written in.
 func (p *parser) Finish() *Schema {
-	p.runDeferredTasks(p.schema)
+	p.finishSchema(p.schema)
 	return p.schema
 }
 
-func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) (*Schema, error) {
-	annotations, err := p.parseAnnotations(ptr, keyNode, valNode)
-	if err != nil {
-		return nil, err
-	}
-	return p.parseValue(ctx, ptr, valNode, annotations, dest)
+func (p *parser) finishSchema(schema *Schema) {
+	resolveInferredTypes(schema)
+	requireProperties(schema)
+	p.runDeferredTasks(schema)
 }
 
-// parseAnnotations returns the schema described by the comments on a key or list item.
-func (p *parser) parseAnnotations(ptr parsePtr, keyNode, valNode *yaml.Node) (*Schema, error) {
+func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) (*Schema, error) {
+	if dest == nil {
+		dest = &Schema{}
+	}
+	// Annotations are applied first, so they are known when parsing the value
+	if err := p.parseAnnotations(ptr, keyNode, valNode, dest); err != nil {
+		return nil, err
+	}
+	if err := p.parseValue(ctx, ptr, valNode, dest); err != nil {
+		return nil, err
+	}
+	return dest, nil
+}
+
+// parseAnnotations applies the comments on a key or list item onto the schema.
+func (p *parser) parseAnnotations(ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) error {
 	// Comments are read from the node as written, so "*alias # @schema ..." works,
 	// while the schema is generated from the value the alias points to.
 	schemaComments, helmDocsComments := getComments(keyNode, valNode, p.useHelmDocs)
 	valNode = yamlutil.ResolveAlias(valNode)
 
-	annotations := &Schema{}
-
 	if p.useHelmDocs {
 		helmDocs, err := ParseHelmDocsComment(helmDocsComments)
 		if err != nil {
-			return nil, fmt.Errorf("%s: parse helm-docs comment: %w", ptr.values, err)
+			return fmt.Errorf("%s: parse helm-docs comment: %w", ptr.values, err)
 		}
-		if len(helmDocs.Path) == 0 || ptr.values.Equals(Ptr(helmDocs.Path)) {
-			annotations.Description = helmDocs.Description
+		if helmDocs.Description != "" && (len(helmDocs.Path) == 0 || ptr.values.Equals(Ptr(helmDocs.Path))) {
+			dest.Description = helmDocs.Description
 		}
 	}
 
-	if err := processComment(annotations, schemaComments, valNode); err != nil {
-		return nil, fmt.Errorf("%s: parse @schema comments: %w", ptr.values, err)
+	if err := processComment(dest, schemaComments, valNode, p.referrer); err != nil {
+		return fmt.Errorf("%s: parse @schema comments: %w", ptr.values, err)
 	}
-	annotations.SetReferrer(p.referrer)
-	return annotations, nil
+	return nil
 }
 
-func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Node, annotations, dest *Schema) (*Schema, error) {
+func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
 	valNode = yamlutil.ResolveAlias(valNode)
 
-	dest = mergeSchemas(dest, &Schema{HasNonNullValue: !isNullNode(valNode)})
+	dest.HasNonNullValue = dest.HasNonNullValue || !isNullNode(valNode)
 
 	switch valNode.Kind {
 	case yaml.MappingNode:
-		dest.Type = TypeObject
+		dest.inferredType = TypeObject
 		if err := p.parseProperties(ctx, ptr, valNode, dest); err != nil {
-			return nil, err
+			return err
 		}
 
 	case yaml.SequenceNode:
-		dest.Type = TypeArray
+		dest.inferredType = TypeArray
 		if err := p.parseItems(ctx, ptr, valNode, dest); err != nil {
-			return nil, err
+			return err
 		}
 
 	case yaml.ScalarNode:
@@ -155,33 +166,26 @@ func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Nod
 		// treat "foo: null" as "allow any value" instead of "only allow null"
 		// using "!=" instead of "![Type.IsNull]" to avoid filtering out potential multi-type
 		if typ != TypeNull {
-			dest.Type = typ
+			dest.inferredType = typ
 		}
 	}
 
-	// Merged last, so annotations override the inferred schema
-	dest = mergeSchemas(dest, annotations)
-
-	if annotations.DefaultShorthand || annotations.ConstShorthand {
+	if dest.DefaultShorthand || dest.ConstShorthand {
 		p.deferTask(taskStripHiddenValues, ptr.schema)
 	}
-	if annotations.SkipProperties != nil {
+	if dest.SkipProperties != nil {
 		p.deferTask(taskSkipProperties, ptr.schema)
 	}
-	if annotations.MergeProperties != nil {
+	if dest.MergeProperties != nil {
 		p.deferTask(taskMergeProperties, ptr.schema)
 	}
-
-	return dest, nil
+	return nil
 }
 
 func (p *parser) parseProperties(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
 	if dest.Properties == nil {
 		dest.Properties = omap.New[string, *Schema](len(valNode.Content) / 2)
 	}
-
-	// Properties from this mapping, in the order they appear in it
-	properties := omap.New[string, *Schema](len(valNode.Content) / 2)
 	for keyNode, childValNode := range yamlutil.Pairs(valNode) {
 		// Merge keys (e.g "<<: *foo") can repeat a key
 		childSchema, err := p.parseNode(ctx, ptr.prop(keyNode.Value), keyNode, childValNode, dest.Properties.Get(keyNode.Value))
@@ -191,46 +195,67 @@ func (p *parser) parseProperties(ctx context.Context, ptr parsePtr, valNode *yam
 
 		// Hidden nodes are kept until all files are merged, see [parser.Finish]
 		dest.Properties.Set(keyNode.Value, childSchema)
-		properties.Set(keyNode.Value, childSchema)
 		if childSchema.Hidden != nil {
 			p.deferTask(taskRemoveHidden, ptr.schema)
 		}
 	}
-
-	// Collected after the loop, as "yamlutil.Pairs" may repeat keys but "required" must not
-	var required []string
-	for key, childSchema := range properties.All() {
-		if childSchema.RequiredByParent {
-			required = append(required, key)
-		}
-	}
-	dest.Required = uniqueStringAppend(dest.Required, required)
 	return nil
 }
 
 func (p *parser) parseItems(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
 	for i, itemNode := range valNode.Content {
-		annotations, err := p.parseAnnotations(ptr.item(i), nil, itemNode)
+		hidden, err := valueNodeFlags(itemNode)
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: parse @schema comments: %w", ptr.values.Item(i), err)
 		}
 
 		// Hiding a list item only hides that one item, so it is not deferred
 		// like hidden properties are, and is only parsed to report its errors
-		if isTrue(annotations.Hidden) {
-			if _, err := p.parseValue(ctx, ptr.item(i), itemNode, annotations, nil); err != nil {
+		if hidden {
+			if _, err := p.parseNode(ctx, ptr.item(i), nil, itemNode, nil); err != nil {
 				return err
 			}
 			continue
 		}
 
-		itemSchema, err := p.parseValue(ctx, ptr.item(i), itemNode, annotations, dest.Items)
+		itemSchema, err := p.parseNode(ctx, ptr.item(i), nil, itemNode, dest.Items)
 		if err != nil {
 			return err
 		}
 		dest.Items = itemSchema
 	}
 	return nil
+}
+
+// resolveInferredTypes sets the type of each schema to its inferred type,
+// unless the type was annotated.
+func resolveInferredTypes(schema *Schema) {
+	for _, sub := range schema.Subschemas {
+		resolveInferredTypes(sub)
+	}
+	schema.Type = cmp.Or(schema.Type, schema.inferredType)
+	schema.inferredType = TypeUnset
+}
+
+// requireProperties adds the properties annotated with "# @schema required"
+// to "required", and lists "required" in the order of the properties.
+func requireProperties(schema *Schema) {
+	if schema == nil {
+		return
+	}
+	for _, prop := range schema.Properties.All() {
+		requireProperties(prop)
+	}
+	requireProperties(schema.Items)
+	if schema.Properties.Len() == 0 {
+		return
+	}
+
+	for key, prop := range schema.Properties.All() {
+		if prop != nil && prop.RequiredByParent && !slices.Contains(schema.Required, key) {
+			schema.Required = append(schema.Required, key)
+		}
+	}
 }
 
 // isNullNode reports whether the YAML node is a null value, such as "null", "~", or empty.

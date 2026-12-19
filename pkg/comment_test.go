@@ -890,7 +890,7 @@ func TestProcessComment(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := processComment(tt.schema, []string{tt.comment}, tt.valNode)
+			err := processComment(tt.schema, []string{tt.comment}, tt.valNode, Referrer{})
 			require.NoError(t, err)
 			testutil.Equal(t, tt.wantSchema, tt.schema)
 		})
@@ -951,7 +951,7 @@ func TestProcessComment_Error(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var schema Schema
-			err := processComment(&schema, []string{tt.comment}, nil)
+			err := processComment(&schema, []string{tt.comment}, nil, Referrer{})
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
@@ -1011,7 +1011,7 @@ func TestProcessComment_ShorthandDecodeError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var schema Schema
-			err := processComment(&schema, []string{tt.comment}, tt.valNode)
+			err := processComment(&schema, []string{tt.comment}, tt.valNode, Referrer{})
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
