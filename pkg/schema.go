@@ -152,9 +152,6 @@ type Schema struct {
 	// but the field is kept in this struct to allow bundled schemas to use them.
 	Definitions *omap.Map[string, *Schema] `json:"definitions,omitempty" yaml:"definitions,omitempty"`
 
-	// Nil when not annotated, so merging the values files keeps the last
-	// annotated value. Applied after all values files are merged,
-	// see [parser.Finish].
 	SkipProperties   *bool `json:"-" yaml:"-"`
 	MergeProperties  *bool `json:"-" yaml:"-"`
 	Hidden           *bool `json:"-" yaml:"-"`
@@ -167,6 +164,12 @@ type Schema struct {
 	// using "# @schema default" or "# @schema const" without a value.
 	DefaultShorthand bool `json:"-" yaml:"-"`
 	ConstShorthand   bool `json:"-" yaml:"-"`
+
+	// inferredType is the type of the value in the values files,
+	// kept apart from Type so an annotated type wins in any of the files.
+	inferredType Type
+	// hiddenAdditionalProperties are the hidden keys of a map with "# @schema mergeProperties"
+	hiddenAdditionalProperties map[string]bool
 }
 
 func (s *Schema) IsZero() bool {

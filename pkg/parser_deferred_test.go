@@ -89,6 +89,124 @@ func TestParserFinish_MultipleFiles(t *testing.T) {
 			want: `{"type":"object","properties":{"foo":{"type":"object"}}}`,
 		},
 		{
+			name: "mergeProperties key hidden in earlier file",
+			files: []string{
+				"foo: # @schema mergeProperties\n" +
+					"  a: {x: 1} # @schema hidden",
+				"foo:\n" +
+					"  a: {y: 2}\n" +
+					"  b: {z: 3}",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"foo": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "object",
+							"properties": {"z": {"type": "integer"}}
+						}
+					}
+				}
+			}`,
+		},
+		{
+			name: "mergeProperties key unhidden in later file",
+			files: []string{
+				"foo: # @schema mergeProperties\n" +
+					"  a: {x: 1} # @schema hidden",
+				"foo:\n" +
+					"  a: {y: 2} # @schema hidden: false",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"foo": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "object",
+							"properties": {"y": {"type": "integer"}}
+						}
+					}
+				}
+			}`,
+		},
+		{
+			name: "mergeProperties keeps required inside merged values, but not on the merged keys",
+			files: []string{
+				"foo: # @schema mergeProperties\n" +
+					"  a: # @schema required\n" +
+					"    x: 1 # @schema required",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"foo": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "object",
+							"required": ["x"],
+							"properties": {"x": {"type": "integer"}}
+						}
+					}
+				}
+			}`,
+		},
+		{
+			name: "mergeProperties merges into annotated additionalProperties",
+			files: []string{
+				"foo: # @schema mergeProperties; additionalProperties: {required: [x]}\n" +
+					"  a: {x: 1}",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"foo": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "object",
+							"required": ["x"],
+							"properties": {"x": {"type": "integer"}}
+						}
+					}
+				}
+			}`,
+		},
+		{
+			name: "skipProperties drops merged properties",
+			files: []string{
+				"foo: # @schema mergeProperties\n" +
+					"  a: {x: 1}",
+				"foo: # @schema skipProperties\n" +
+					"  b: {y: 2}",
+			},
+			want: `{"type": "object", "properties": {"foo": {"type": "object"}}}`,
+		},
+		{
+			name: "shorthand default strips hidden keys inside merged values",
+			files: []string{
+				"foo: # @schema mergeProperties; default\n" +
+					"  a: {secret: 1, keep: 2}\n" +
+					"  b: {secret: 3} # @schema hidden",
+				"foo:\n" +
+					"  c:\n" +
+					"    secret: 4 # @schema hidden",
+			},
+			want: `{
+				"type": "object",
+				"properties": {
+					"foo": {
+						"type": "object",
+						"default": {"a": {"keep": 2}},
+						"additionalProperties": {
+							"type": "object",
+							"properties": {"keep": {"type": "integer"}}
+						}
+					}
+				}
+			}`,
+		},
+		{
 			name: "shorthand default strips properties hidden in another file",
 			files: []string{
 				"foo:\n  secret: 1 # @schema hidden\n  list:\n    - token: x # @schema hidden",
@@ -164,7 +282,6 @@ func TestParserFinish_RunsTasksOnce(t *testing.T) {
 
 func TestCompareDeferredTasks(t *testing.T) {
 	tasks := []deferredTask{
-		{kind: taskMergeProperties, ptr: Ptr{"properties", "a"}},
 		{kind: taskRemoveHidden, ptr: nil},
 		{kind: taskSkipProperties, ptr: Ptr{"properties", "a"}},
 		{kind: taskRemoveHidden, ptr: Ptr{"properties", "a", "properties", "b"}},
@@ -178,7 +295,6 @@ func TestCompareDeferredTasks(t *testing.T) {
 		{kind: taskRemoveHidden, ptr: Ptr{"properties", "0"}},
 		{kind: taskRemoveHidden, ptr: Ptr{"properties", "a"}},
 		{kind: taskSkipProperties, ptr: Ptr{"properties", "a"}},
-		{kind: taskMergeProperties, ptr: Ptr{"properties", "a"}},
 		{kind: taskRemoveHidden, ptr: nil},
 	}
 	slices.SortFunc(tasks, compareDeferredTasks)

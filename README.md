@@ -544,6 +544,9 @@ Output will be something like this:
 > The same applies to annotations in comments
 > (except for `hidden`, `skipProperties`, and `mergeProperties`, see [hidden](docs/README.md#hidden)).
 > Therefore, the order of the input files is important.
+>
+> The same goes for items in a list, as they all share one schema:
+> annotations on a later item take precedence over those on earlier items.
 
 ##### Root JSON object properties
 

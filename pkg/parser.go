@@ -2,11 +2,15 @@ package pkg
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v3/internal/yamlutil"
 	"go.yaml.in/yaml/v3"
@@ -18,7 +22,6 @@ import (
 // and then get the merged result from [parser.Finish].
 type parser struct {
 	useHelmDocs      bool
-	schemaRoot       SchemaRoot
 	k8sSchemaURL     string
 	k8sSchemaVersion string
 	baseDir          string
@@ -26,17 +29,25 @@ type parser struct {
 
 	schema *Schema
 	tasks  []deferredTask
+	// Referrer of the values file being parsed, used to resolve its relative "$ref"
+	referrer Referrer
 }
 
 func newParser(config *Config) *parser {
 	return &parser{
 		useHelmDocs:      config.UseHelmDocs,
-		schemaRoot:       config.SchemaRoot,
 		k8sSchemaURL:     config.K8sSchemaURL,
 		k8sSchemaVersion: config.K8sSchemaVersion,
 		baseDir:          config.BaseDir,
 		stdin:            os.Stdin,
-		schema:           &Schema{},
+		schema: &Schema{
+			Type:        TypeObject,
+			Title:       config.SchemaRoot.Title,
+			Description: config.SchemaRoot.Description,
+			ID:          config.SchemaRoot.ID,
+			Ref:         config.SchemaRoot.Ref,
+			RefReferrer: config.SchemaRoot.RefReferrer,
+		},
 	}
 }
 
@@ -66,60 +77,18 @@ func (p *parser) Parse(ctx context.Context, filePath string, referrer Referrer, 
 	if err != nil {
 		return fmt.Errorf("error unmarshalling YAML: %w", err)
 	}
-	if rootNode == nil {
-		return nil // Skip empty files
-	}
-
-	properties := new(omap.Map[string, *Schema])
-
-	for keyNode, valNode := range yamlutil.Pairs(rootNode) {
-		schema, err := p.parseNode(ctx, parsePtr{}.prop(keyNode.Value), keyNode, valNode)
-		if err != nil {
+	if rootNode != nil { // Empty files have no root node
+		p.referrer = referrer
+		if err := p.parseProperties(ctx, parsePtr{}, rootNode, p.schema); err != nil {
 			return fmt.Errorf("parse schema: %w", err)
 		}
-
-		// Merge keys (e.g "<<: *foo") can repeat a key
-		schema = mergeSchemas(properties.Get(keyNode.Value), schema)
-		// Hidden nodes are kept until all files are merged, see [parser.Finish]
-		properties.Set(keyNode.Value, schema)
-		if schema.Hidden != nil {
-			p.deferTask(taskRemoveHidden, nil)
-		}
 	}
 
-	// Collected after the loop, as yamlutil.Pairs may repeat keys but required must not
-	required := []string{}
-	for key, schema := range properties.All() {
-		if schema.RequiredByParent {
-			required = append(required, key)
-		}
-	}
-
-	// Create a temporary Schema to merge from the nodes
-	tempSchema := &Schema{
-		Type:        TypeObject,
-		Properties:  properties,
-		Required:    required,
-		Title:       p.schemaRoot.Title,
-		Description: p.schemaRoot.Description,
-		ID:          p.schemaRoot.ID,
-	}
-
-	tempSchema.SetReferrer(referrer)
-	// Set root $ref after updating the referrer on all other $refs
-	if p.schemaRoot.Ref != "" {
-		tempSchema.Ref = p.schemaRoot.Ref
-		tempSchema.RefReferrer = p.schemaRoot.RefReferrer
-	}
-
-	// Apply "$ref: $k8s/..." transformation
-	if err := updateRefK8sAlias(tempSchema, p.k8sSchemaURL, p.k8sSchemaVersion); err != nil {
+	// Apply "$ref: $k8s/..." transformation.
+	// Already transformed refs from earlier files are left as-is.
+	if err := updateRefK8sAlias(p.schema, p.k8sSchemaURL, p.k8sSchemaVersion); err != nil {
 		return fmt.Errorf("%s: %w", filePath, err)
 	}
-
-	// Merge with existing data
-	p.schema = mergeSchemas(p.schema, tempSchema)
-	p.schema.Required = uniqueStringAppend(p.schema.Required, required)
 	return nil
 }
 
@@ -129,72 +98,91 @@ func (p *parser) Parse(ctx context.Context, filePath string, referrer Referrer, 
 // as those annotations apply to all values files and not only the file
 // they are written in.
 func (p *parser) Finish() *Schema {
-	p.runDeferredTasks(p.schema)
+	p.finishSchema(p.schema)
 	return p.schema
 }
 
-func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node) (*Schema, error) {
+func (p *parser) finishSchema(schema *Schema) {
+	resolveInferredTypes(schema)
+	requireProperties(schema)
+	p.runDeferredTasks(schema)
+}
+
+func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) (*Schema, error) {
+	if dest == nil {
+		dest = &Schema{}
+	}
+	// Annotations are applied first, so they are known when parsing the value
+	if err := p.parseAnnotations(ctx, ptr, keyNode, valNode, dest); err != nil {
+		return nil, err
+	}
+	if err := p.parseValue(ctx, ptr, valNode, dest); err != nil {
+		return nil, err
+	}
+	return dest, nil
+}
+
+// parseAnnotations applies the comments on a key or list item onto the schema.
+func (p *parser) parseAnnotations(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) error {
 	// Comments are read from the node as written, so "*alias # @schema ..." works,
 	// while the schema is generated from the value the alias points to.
-	commentNode := valNode
+	schemaComments, helmDocsComments := getComments(keyNode, valNode, p.useHelmDocs)
 	valNode = yamlutil.ResolveAlias(valNode)
 
-	schema := &Schema{HasNonNullValue: !isNullNode(valNode)}
+	if p.useHelmDocs {
+		helmDocs, err := ParseHelmDocsComment(helmDocsComments)
+		if err != nil {
+			return fmt.Errorf("%s: parse helm-docs comment: %w", ptr.values, err)
+		}
+		if helmDocs.Description != "" && (len(helmDocs.Path) == 0 || ptr.values.Equals(Ptr(helmDocs.Path))) {
+			dest.Description = helmDocs.Description
+		}
+	}
+
+	mergeProperties := dest.MergeProperties
+	if err := processComment(dest, schemaComments, valNode, p.referrer); err != nil {
+		return fmt.Errorf("%s: parse @schema comments: %w", ptr.values, err)
+	}
+	if !p.validateMergeProperties(ctx, ptr, dest, mergeProperties) {
+		dest.MergeProperties = mergeProperties // revert annotation
+	}
+	return nil
+}
+
+func (p *parser) validateMergeProperties(ctx context.Context, ptr parsePtr, dest *Schema, before *bool) bool {
+	var msg string
+	switch {
+	case isTrue(before) && !isTrue(dest.MergeProperties):
+		msg = "ignoring mergeProperties: false, as earlier values of this key were already merged"
+	case !isTrue(before) && isTrue(dest.MergeProperties) && dest.Properties.Len() > 0:
+		msg = "ignoring mergeProperties, as earlier values of this key were not merged; add it where the key first appears"
+	default:
+		return true // it's valid
+	}
+	clilog.FromContext(ctx).WarnContext(ctx, "", "ptr", ptr.values.String(), "error", errors.New(msg))
+	return false
+}
+
+func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
+	valNode = yamlutil.ResolveAlias(valNode)
+
+	dest.HasNonNullValue = dest.HasNonNullValue || !isNullNode(valNode)
 
 	switch valNode.Kind {
 	case yaml.MappingNode:
-		properties := omap.New[string, *Schema](len(valNode.Content) / 2)
-		for childKeyNode, childValNode := range yamlutil.Pairs(valNode) {
-			childSchema, err := p.parseNode(ctx, ptr.prop(childKeyNode.Value), childKeyNode, childValNode)
-			if err != nil {
-				return nil, err
+		dest.inferredType = TypeObject
+		if isTrue(dest.MergeProperties) {
+			if err := p.parseMergeProperties(ctx, ptr, valNode, dest); err != nil {
+				return err
 			}
-
-			// Merge keys (e.g "<<: *foo") can repeat a key
-			childSchema = mergeSchemas(properties.Get(childKeyNode.Value), childSchema)
-			// Hidden nodes are kept until all files are merged, see [parser.Finish]
-			properties.Set(childKeyNode.Value, childSchema)
-			if childSchema.Hidden != nil {
-				p.deferTask(taskRemoveHidden, ptr.schema)
-			}
-		}
-
-		// Collected after the loop, as "yamlutil.Pairs" may repeat keys but "required" must not
-		required := []string{}
-		for key, childSchema := range properties.All() {
-			if childSchema.RequiredByParent {
-				required = append(required, key)
-			}
-		}
-
-		schema.Type = TypeObject
-		schema.Properties = properties
-
-		if len(required) > 0 {
-			schema.Required = required
+		} else if err := p.parseProperties(ctx, ptr, valNode, dest); err != nil {
+			return err
 		}
 
 	case yaml.SequenceNode:
-		schema.Type = TypeArray
-
-		mergedItemSchema := &Schema{}
-		hasItems := false
-
-		for i, itemNode := range valNode.Content {
-			itemSchema, err := p.parseNode(ctx, ptr.item(i), nil, itemNode)
-			if err != nil {
-				return nil, err
-			}
-			// Hiding a list item only hides that one item,
-			// so it is not deferred like hidden properties are
-			if !isTrue(itemSchema.Hidden) {
-				mergedItemSchema = mergeSchemas(mergedItemSchema, itemSchema)
-				hasItems = true
-			}
-		}
-
-		if hasItems {
-			schema.Items = mergedItemSchema
+		dest.inferredType = TypeArray
+		if err := p.parseItems(ctx, ptr, valNode, dest); err != nil {
+			return err
 		}
 
 	case yaml.ScalarNode:
@@ -202,37 +190,132 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 		// treat "foo: null" as "allow any value" instead of "only allow null"
 		// using "!=" instead of "![Type.IsNull]" to avoid filtering out potential multi-type
 		if typ != TypeNull {
-			schema.Type = typ
+			dest.inferredType = typ
 		}
 	}
 
-	schemaComments, helmDocsComments := getComments(keyNode, commentNode, p.useHelmDocs)
-
-	if p.useHelmDocs {
-		helmDocs, err := ParseHelmDocsComment(helmDocsComments)
-		if err != nil {
-			return nil, fmt.Errorf("%s: parse helm-docs comment: %w", ptr.values, err)
-		}
-		if len(helmDocs.Path) == 0 || ptr.values.Equals(Ptr(helmDocs.Path)) {
-			schema.Description = helmDocs.Description
-		}
-	}
-
-	if err := processComment(schema, schemaComments, valNode); err != nil {
-		return nil, fmt.Errorf("%s: parse @schema comments: %w", ptr.values, err)
-	}
-
-	if schema.DefaultShorthand || schema.ConstShorthand {
+	if dest.DefaultShorthand || dest.ConstShorthand {
 		p.deferTask(taskStripHiddenValues, ptr.schema)
 	}
-	if schema.SkipProperties != nil {
+	if dest.SkipProperties != nil {
 		p.deferTask(taskSkipProperties, ptr.schema)
 	}
-	if schema.MergeProperties != nil {
-		p.deferTask(taskMergeProperties, ptr.schema)
+	return nil
+}
+
+func (p *parser) parseProperties(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
+	if dest.Properties == nil {
+		dest.Properties = omap.New[string, *Schema](len(valNode.Content) / 2)
+	}
+	for keyNode, childValNode := range yamlutil.Pairs(valNode) {
+		// Merge keys (e.g "<<: *foo") can repeat a key
+		childSchema, err := p.parseNode(ctx, ptr.prop(keyNode.Value), keyNode, childValNode, dest.Properties.Get(keyNode.Value))
+		if err != nil {
+			return err
+		}
+
+		// Hidden nodes are kept until all files are merged, see [parser.Finish]
+		dest.Properties.Set(keyNode.Value, childSchema)
+		if childSchema.Hidden != nil {
+			p.deferTask(taskRemoveHidden, ptr.schema)
+		}
+	}
+	return nil
+}
+
+// parseMergeProperties parses property when "# @schema mergeProperties: true"
+func (p *parser) parseMergeProperties(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
+	for keyNode, childValNode := range yamlutil.Pairs(valNode) {
+		hidden, err := p.trackMergedHidden(ptr, keyNode, childValNode, dest)
+		if err != nil {
+			return err
+		}
+		childPtr := ptr.mergedProp(keyNode.Value)
+
+		if hidden {
+			// Only parsed to report its errors
+			if _, err := p.parseNode(ctx, childPtr, keyNode, childValNode, nil); err != nil {
+				return err
+			}
+			continue
+		}
+
+		childSchema, err := p.parseNode(ctx, childPtr, keyNode, childValNode, dest.AdditionalProperties)
+		if err != nil {
+			return err
+		}
+		dest.AdditionalProperties = childSchema
+	}
+	return nil
+}
+
+// trackMergedHidden remembers which keys of a merged map are hidden,
+// so they stay hidden in later values, and reports whether the key is hidden.
+func (p *parser) trackMergedHidden(ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) (bool, error) {
+	key := keyNode.Value
+	hidden, err := isHiddenByAnnotationComment(keyNode, valNode)
+	if err != nil {
+		return false, fmt.Errorf("%s: parse @schema comments: %w", ptr.values.Prop(key), err)
+	}
+	if hidden != nil {
+		if dest.hiddenAdditionalProperties == nil {
+			dest.hiddenAdditionalProperties = map[string]bool{}
+		}
+		dest.hiddenAdditionalProperties[key] = *hidden
+	}
+	return dest.hiddenAdditionalProperties[key], nil
+}
+
+func (p *parser) parseItems(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
+	for i, itemNode := range valNode.Content {
+		hidden, err := isHiddenByAnnotationComment(nil, itemNode)
+		if err != nil {
+			return fmt.Errorf("%s: parse @schema comments: %w", ptr.values.Item(i), err)
+		}
+
+		// Hiding a list item only hides that one item, so it is not deferred
+		// like hidden properties are, and is only parsed to report its errors
+		if isTrue(hidden) {
+			if _, err := p.parseNode(ctx, ptr.item(i), nil, itemNode, nil); err != nil {
+				return err
+			}
+			continue
+		}
+
+		itemSchema, err := p.parseNode(ctx, ptr.item(i), nil, itemNode, dest.Items)
+		if err != nil {
+			return err
+		}
+		dest.Items = itemSchema
+	}
+	return nil
+}
+
+// resolveInferredTypes sets the type of each schema to its inferred type,
+// unless the type was annotated.
+func resolveInferredTypes(schema *Schema) {
+	for _, sub := range schema.Subschemas {
+		resolveInferredTypes(sub)
+	}
+	schema.Type = cmp.Or(schema.Type, schema.inferredType)
+	schema.inferredType = TypeUnset
+}
+
+// requireProperties adds the properties annotated with "# @schema required"
+// to "required", and lists "required" in the order of the properties.
+func requireProperties(schema *Schema) {
+	for _, sub := range schema.Subschemas {
+		requireProperties(sub)
+	}
+	if schema.Properties.Len() == 0 {
+		return
 	}
 
-	return schema, nil
+	for key, prop := range schema.Properties.All() {
+		if prop != nil && prop.RequiredByParent && !slices.Contains(schema.Required, key) {
+			schema.Required = append(schema.Required, key)
+		}
+	}
 }
 
 // isNullNode reports whether the YAML node is a null value, such as "null", "~", or empty.
@@ -255,6 +338,14 @@ func (p parsePtr) prop(name string) parsePtr {
 	return parsePtr{
 		values: p.values.Prop(name),
 		schema: p.schema.Prop("properties", name),
+	}
+}
+
+// mergedProp should be used when "# @schema mergeProperties" is active
+func (p parsePtr) mergedProp(name string) parsePtr {
+	return parsePtr{
+		values: p.values.Prop(name),
+		schema: p.schema.Prop("additionalProperties"),
 	}
 }
 
