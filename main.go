@@ -38,7 +38,7 @@ func main() {
 		Width:      clilog.TerminalWidth(os.Stderr.Fd()),
 		ReplaceAttr: func(a slog.Attr) slog.Attr {
 			switch a.Key {
-			case "took", "size", "diff", "url", "path", "source", "cache", "refs", "err", "error":
+			case "took", "size", "diff", "url", "path", "ptr", "source", "cache", "refs", "err", "error":
 				a.Key = ""
 			}
 			return a

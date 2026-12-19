@@ -3,17 +3,7 @@ package pkg
 import (
 	"io"
 	"net/url"
-	"slices"
 )
-
-func uniqueStringAppend(dest, src []string) []string {
-	for _, item := range src {
-		if !slices.Contains(dest, item) {
-			dest = append(dest, item)
-		}
-	}
-	return dest
-}
 
 func closeIgnoreError(closer io.Closer) {
 	if closer != nil {

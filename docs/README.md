@@ -831,7 +831,13 @@ services: # @schema mergeProperties: true
 
 When using multiple values files, `mergeProperties` applies to that key in
 all of the files, not only the file where the comment is written.
-A later file can turn it off again with `# @schema mergeProperties: false`.
+
+It must be on the first occurrence of the key,
+as it can not be toggled after the first values were parsed.
+Such a change is ignored with a warning.
+
+The merged values are added to any `additionalProperties` annotation on the same key,
+such as `# @schema mergeProperties; additionalProperties: {title: "Hello world"}`.
 
 ## Unevaluated Locations
 

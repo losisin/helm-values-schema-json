@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"slices"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
 	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v3/internal/yamlutil"
 	"go.yaml.in/yaml/v3"
@@ -111,7 +113,7 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 		dest = &Schema{}
 	}
 	// Annotations are applied first, so they are known when parsing the value
-	if err := p.parseAnnotations(ptr, keyNode, valNode, dest); err != nil {
+	if err := p.parseAnnotations(ctx, ptr, keyNode, valNode, dest); err != nil {
 		return nil, err
 	}
 	if err := p.parseValue(ctx, ptr, valNode, dest); err != nil {
@@ -121,7 +123,7 @@ func (p *parser) parseNode(ctx context.Context, ptr parsePtr, keyNode, valNode *
 }
 
 // parseAnnotations applies the comments on a key or list item onto the schema.
-func (p *parser) parseAnnotations(ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) error {
+func (p *parser) parseAnnotations(ctx context.Context, ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) error {
 	// Comments are read from the node as written, so "*alias # @schema ..." works,
 	// while the schema is generated from the value the alias points to.
 	schemaComments, helmDocsComments := getComments(keyNode, valNode, p.useHelmDocs)
@@ -137,10 +139,28 @@ func (p *parser) parseAnnotations(ptr parsePtr, keyNode, valNode *yaml.Node, des
 		}
 	}
 
+	mergeProperties := dest.MergeProperties
 	if err := processComment(dest, schemaComments, valNode, p.referrer); err != nil {
 		return fmt.Errorf("%s: parse @schema comments: %w", ptr.values, err)
 	}
+	if !p.validateMergeProperties(ctx, ptr, dest, mergeProperties) {
+		dest.MergeProperties = mergeProperties // revert annotation
+	}
 	return nil
+}
+
+func (p *parser) validateMergeProperties(ctx context.Context, ptr parsePtr, dest *Schema, before *bool) bool {
+	var msg string
+	switch {
+	case isTrue(before) && !isTrue(dest.MergeProperties):
+		msg = "ignoring mergeProperties: false, as earlier values of this key were already merged"
+	case !isTrue(before) && isTrue(dest.MergeProperties) && dest.Properties.Len() > 0:
+		msg = "ignoring mergeProperties, as earlier values of this key were not merged; add it where the key first appears"
+	default:
+		return true // it's valid
+	}
+	clilog.FromContext(ctx).WarnContext(ctx, "", "ptr", ptr.values.String(), "error", errors.New(msg))
+	return false
 }
 
 func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
@@ -151,7 +171,11 @@ func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Nod
 	switch valNode.Kind {
 	case yaml.MappingNode:
 		dest.inferredType = TypeObject
-		if err := p.parseProperties(ctx, ptr, valNode, dest); err != nil {
+		if isTrue(dest.MergeProperties) {
+			if err := p.parseMergeProperties(ctx, ptr, valNode, dest); err != nil {
+				return err
+			}
+		} else if err := p.parseProperties(ctx, ptr, valNode, dest); err != nil {
 			return err
 		}
 
@@ -176,9 +200,6 @@ func (p *parser) parseValue(ctx context.Context, ptr parsePtr, valNode *yaml.Nod
 	if dest.SkipProperties != nil {
 		p.deferTask(taskSkipProperties, ptr.schema)
 	}
-	if dest.MergeProperties != nil {
-		p.deferTask(taskMergeProperties, ptr.schema)
-	}
 	return nil
 }
 
@@ -202,16 +223,59 @@ func (p *parser) parseProperties(ctx context.Context, ptr parsePtr, valNode *yam
 	return nil
 }
 
+// parseMergeProperties parses property when "# @schema mergeProperties: true"
+func (p *parser) parseMergeProperties(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
+	for keyNode, childValNode := range yamlutil.Pairs(valNode) {
+		hidden, err := p.trackMergedHidden(ptr, keyNode, childValNode, dest)
+		if err != nil {
+			return err
+		}
+		childPtr := ptr.mergedProp(keyNode.Value)
+
+		if hidden {
+			// Only parsed to report its errors
+			if _, err := p.parseNode(ctx, childPtr, keyNode, childValNode, nil); err != nil {
+				return err
+			}
+			continue
+		}
+
+		childSchema, err := p.parseNode(ctx, childPtr, keyNode, childValNode, dest.AdditionalProperties)
+		if err != nil {
+			return err
+		}
+		dest.AdditionalProperties = childSchema
+	}
+	return nil
+}
+
+// trackMergedHidden remembers which keys of a merged map are hidden,
+// so they stay hidden in later values, and reports whether the key is hidden.
+func (p *parser) trackMergedHidden(ptr parsePtr, keyNode, valNode *yaml.Node, dest *Schema) (bool, error) {
+	key := keyNode.Value
+	hidden, err := isHiddenByAnnotationComment(keyNode, valNode)
+	if err != nil {
+		return false, fmt.Errorf("%s: parse @schema comments: %w", ptr.values.Prop(key), err)
+	}
+	if hidden != nil {
+		if dest.hiddenAdditionalProperties == nil {
+			dest.hiddenAdditionalProperties = map[string]bool{}
+		}
+		dest.hiddenAdditionalProperties[key] = *hidden
+	}
+	return dest.hiddenAdditionalProperties[key], nil
+}
+
 func (p *parser) parseItems(ctx context.Context, ptr parsePtr, valNode *yaml.Node, dest *Schema) error {
 	for i, itemNode := range valNode.Content {
-		hidden, err := valueNodeFlags(itemNode)
+		hidden, err := isHiddenByAnnotationComment(nil, itemNode)
 		if err != nil {
 			return fmt.Errorf("%s: parse @schema comments: %w", ptr.values.Item(i), err)
 		}
 
 		// Hiding a list item only hides that one item, so it is not deferred
 		// like hidden properties are, and is only parsed to report its errors
-		if hidden {
+		if isTrue(hidden) {
 			if _, err := p.parseNode(ctx, ptr.item(i), nil, itemNode, nil); err != nil {
 				return err
 			}
@@ -240,13 +304,9 @@ func resolveInferredTypes(schema *Schema) {
 // requireProperties adds the properties annotated with "# @schema required"
 // to "required", and lists "required" in the order of the properties.
 func requireProperties(schema *Schema) {
-	if schema == nil {
-		return
+	for _, sub := range schema.Subschemas {
+		requireProperties(sub)
 	}
-	for _, prop := range schema.Properties.All() {
-		requireProperties(prop)
-	}
-	requireProperties(schema.Items)
 	if schema.Properties.Len() == 0 {
 		return
 	}
@@ -278,6 +338,14 @@ func (p parsePtr) prop(name string) parsePtr {
 	return parsePtr{
 		values: p.values.Prop(name),
 		schema: p.schema.Prop("properties", name),
+	}
+}
+
+// mergedProp should be used when "# @schema mergeProperties" is active
+func (p parsePtr) mergedProp(name string) parsePtr {
+	return parsePtr{
+		values: p.values.Prop(name),
+		schema: p.schema.Prop("additionalProperties"),
 	}
 }
 
