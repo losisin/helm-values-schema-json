@@ -251,7 +251,7 @@ func TestParserFinish_MultipleFiles(t *testing.T) {
 				"foo: # @schema default\n  secret: 1 # @schema hidden",
 				`foo: # @schema default: {"secret": 2}`,
 			},
-			want: `{"type":"object","properties":{"foo":{"type":"object","default":{"secret":2}}}}`,
+			want: `{"type":"object","properties":{"foo":{"type":["object","null"],"default":{"secret":2}}}}`,
 		},
 	}
 

@@ -875,6 +875,142 @@ a:
 	assert.ErrorContains(t, err, "/a/x: parse @schema comments: hidden: invalid boolean")
 }
 
+func TestParseNode_YAMLAliasesReplacedValueError(t *testing.T) {
+	root, err := yamlutil.ParseHelmValues([]byte(`
+a:
+  x:
+    y: 1 # @schema hidden: foo
+  <<: {x: 2}
+`))
+	require.NoError(t, err)
+	_, err = (&parser{}).parseNode(t.Context(), parsePtr{}, nil, root, nil)
+	assert.ErrorContains(t, err, "/a/x/y: parse @schema comments: hidden: invalid boolean")
+}
+
+func TestParse_CombinedTypes(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []string
+		ptr   string
+		want  Type
+	}{
+		{
+			name:  "across files",
+			files: []string{"foo: bar\n", "foo: true\n"},
+			ptr:   "/properties/foo",
+			want:  TypeString | TypeBoolean,
+		},
+		{
+			name:  "across list items",
+			files: []string{"foo: [bar, true]\n"},
+			ptr:   "/properties/foo/items",
+			want:  TypeString | TypeBoolean,
+		},
+		{
+			name:  "object then array",
+			files: []string{"foo: {a: 1}\n", "foo: [1]\n"},
+			ptr:   "/properties/foo",
+			want:  TypeObject | TypeArray,
+		},
+		{
+			name:  "array then object",
+			files: []string{"foo: [1]\n", "foo: {a: 1}\n"},
+			ptr:   "/properties/foo",
+			want:  TypeObject | TypeArray,
+		},
+		{
+			name:  "number includes integer",
+			files: []string{"foo: [2.5, 1]\n"},
+			ptr:   "/properties/foo/items",
+			want:  TypeNumber,
+		},
+		{
+			name:  "number includes integer among other types",
+			files: []string{"foo: [1, bar, 2.5]\n"},
+			ptr:   "/properties/foo/items",
+			want:  TypeNumber | TypeString,
+		},
+		{
+			name:  "null in list items",
+			files: []string{"foo: [auto, false, null]\n"},
+			ptr:   "/properties/foo/items",
+			want:  TypeString | TypeBoolean | TypeNull,
+		},
+		{
+			name:  "null across files",
+			files: []string{"foo: null\n", "foo: 1\n"},
+			ptr:   "/properties/foo",
+			want:  TypeInteger | TypeNull,
+		},
+		{
+			name:  "only null allows any type",
+			files: []string{"foo: [null, ~]\n"},
+			ptr:   "/properties/foo/items",
+			want:  TypeUnset,
+		},
+		{
+			name:  "annotated integer is kept",
+			files: []string{"foo: 2.5 # @schema type: [integer, number]\n"},
+			ptr:   "/properties/foo",
+			want:  TypeInteger | TypeNumber,
+		},
+		{
+			name: "value replaced by merge key",
+			files: []string{
+				"base: &base {foo: bar}\n" +
+					"app: {foo: 1, <<: *base}\n",
+			},
+			ptr:  "/properties/app/properties/foo",
+			want: TypeString,
+		},
+		{
+			name: "merged value replaced by later key",
+			files: []string{
+				"base: &base {foo: bar}\n" +
+					"app: {<<: *base, foo: 1}\n",
+			},
+			ptr:  "/properties/app/properties/foo",
+			want: TypeInteger,
+		},
+		{
+			name: "merged value replaced by later key with mergeProperties",
+			files: []string{
+				"base: &base {foo: bar}\n" +
+					"app: # @schema mergeProperties\n" +
+					"  <<: *base\n" +
+					"  foo: 1\n",
+			},
+			ptr:  "/properties/app/additionalProperties",
+			want: TypeInteger,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newParser(&Config{})
+			for _, file := range tt.files {
+				require.NoError(t, p.Parse(t.Context(), "values.yaml", Referrer{}, []byte(file)))
+			}
+			schema := ParsePtr(tt.ptr).ResolveExact(p.Finish())
+			require.NotNil(t, schema)
+			assert.Equal(t, tt.want, schema.Type)
+		})
+	}
+}
+
+func TestParse_MergeKeyReplacedValueAddsNoProperties(t *testing.T) {
+	p := newParser(&Config{})
+	values := "base: &base\n" +
+		"  res: {cpu: 1}\n" +
+		"app:\n" +
+		"  <<: *base\n" +
+		"  res: {mem: 2}\n"
+	require.NoError(t, p.Parse(t.Context(), "values.yaml", Referrer{}, []byte(values)))
+	res := ParsePtr("/properties/app/properties/res").ResolveExact(p.Finish())
+	require.NotNil(t, res)
+	assert.Equal(t, []string{"mem"}, slices.Collect(res.Properties.Keys()))
+}
+
 func TestParsePtrType(t *testing.T) {
 	tests := []struct {
 		name       string

@@ -166,7 +166,7 @@ type Schema struct {
 	DefaultShorthand bool `json:"-" yaml:"-"`
 	ConstShorthand   bool `json:"-" yaml:"-"`
 
-	// inferredType is the type of the value in the values files,
+	// inferredType combines the types of all values in the values files,
 	// kept apart from Type so an annotated type wins in any of the files.
 	inferredType Type
 	// hasObjectValue is set when value is an object, tracked separately from inferredType,
