@@ -12,22 +12,6 @@
           "$ref": "foo.json"
         }
       ],
-      "properties": {
-        "limits": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "additionalProperties": false
-        },
-        "requests": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "additionalProperties": false
-        }
-      },
       "unevaluatedProperties": false
     },
     "global": {

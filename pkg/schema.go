@@ -152,14 +152,12 @@ type Schema struct {
 	// but the field is kept in this struct to allow bundled schemas to use them.
 	Definitions *omap.Map[string, *Schema] `json:"definitions,omitempty" yaml:"definitions,omitempty"`
 
-	// Nil when not annotated, so merging the values files keeps the last
-	// annotated value. Applied after all values files are merged,
-	// see [parser.Finish].
 	SkipProperties   *bool `json:"-" yaml:"-"`
 	MergeProperties  *bool `json:"-" yaml:"-"`
 	Hidden           *bool `json:"-" yaml:"-"`
 	RequiredByParent bool  `json:"-" yaml:"-"`
 	Nullable         *bool `json:"-" yaml:"-"`
+	Infer            *bool `json:"-" yaml:"-"`
 	// HasNonNullValue is set when the schema comes from a non-null value in a values file,
 	// meaning Helm deletes the key when a user sets it to null.
 	HasNonNullValue bool `json:"-" yaml:"-"`
@@ -167,6 +165,15 @@ type Schema struct {
 	// using "# @schema default" or "# @schema const" without a value.
 	DefaultShorthand bool `json:"-" yaml:"-"`
 	ConstShorthand   bool `json:"-" yaml:"-"`
+
+	// inferredType combines the types of all values in the values files,
+	// kept apart from Type so an annotated type wins in any of the files.
+	inferredType Type
+	// hasObjectValue is set when value is an object, tracked separately from inferredType,
+	// so "--no-additional-properties" + "$ref" + "infer: false" combo still works.
+	hasObjectValue bool
+	// hiddenAdditionalProperties are the hidden keys of a map with "# @schema mergeProperties"
+	hiddenAdditionalProperties map[string]bool
 }
 
 func (s *Schema) IsZero() bool {
@@ -506,6 +513,13 @@ func (s *Schema) SetReferrer(ref Referrer) {
 	if s.DynamicRef != "" {
 		s.DynamicRefReferrer = ref
 	}
+}
+
+func (s *Schema) ShouldInfer() bool {
+	if s.Infer != nil {
+		return *s.Infer
+	}
+	return s.Ref == ""
 }
 
 // Referrer holds information about what is referencing a schema.

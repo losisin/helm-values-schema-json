@@ -10,15 +10,7 @@
         {
           "$ref": "nested-subschema.schema.json"
         }
-      ],
-      "properties": {
-        "replicas": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      }
+      ]
     }
   },
   "$defs": {

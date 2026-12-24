@@ -23,6 +23,9 @@ import (
 )
 
 func TestGenerateJsonSchema(t *testing.T) {
+	repoRootAbs, err := filepath.Abs("..")
+	require.NoError(t, err)
+
 	tests := []struct {
 		name               string
 		config             *Config
@@ -371,7 +374,7 @@ func TestGenerateJsonSchema(t *testing.T) {
 				Draft:      2020,
 				Indent:     2,
 				Bundle:     true,
-				BundleRoot: filepath.Clean("/"),
+				BundleRoot: repoRootAbs,
 				Nullable:   NullableAuto,
 				Values: []string{
 					"../testdata/bundle/simple.yaml",

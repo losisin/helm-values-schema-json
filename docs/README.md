@@ -93,6 +93,8 @@ The following annotations are supported:
   - [mergeProperties](#mergeproperties)
 - [Unevaluated Locations](#unevaluated-locations)
   - [unevaluatedProperties](#unevaluatedproperties)
+- [Schema Inference](#schema-inference)
+  - [infer](#infer)
 - [Hidden Instances](#hidden-instances)
   - [hidden](#hidden)
 - [Base URI, Anchors, and Dereferencing](#base-uri-anchors-and-dereferencing)
@@ -147,6 +149,39 @@ replicaCount: # @schema type:[integer, null]
     "integer",
     "null"
   ]
+}
+```
+
+When a key has values of different types, such as in the items of a list,
+the inferred type combines all of them.
+Any `# @schema type: ...` annotation does override this "inferring behavior".
+
+```yaml
+myNumList: [1, 2.5] # "integer + number" combines into just "number"
+myMixedList: [auto, false, null]
+myOverrideList:
+  - foo # @schema type: [string, integer, boolean]
+  - 123
+```
+
+```json
+"myNumList": {
+  "type": ["array", "null"],
+  "items": {
+    "type": "number"
+  }
+},
+"myMixedList": {
+  "type": ["array", "null"],
+  "items": {
+    "type": ["boolean", "string", "null"]
+  }
+},
+"myOverrideList": {
+  "type": ["array", "null"],
+  "items": {
+    "type": ["boolean", "integer", "string"]
+  }
 }
 ```
 
@@ -831,7 +866,13 @@ services: # @schema mergeProperties: true
 
 When using multiple values files, `mergeProperties` applies to that key in
 all of the files, not only the file where the comment is written.
-A later file can turn it off again with `# @schema mergeProperties: false`.
+
+It must be on the first occurrence of the key,
+as it can not be toggled after the first values were parsed.
+Such a change is ignored with a warning.
+
+The merged values are added to any `additionalProperties` annotation on the same key,
+such as `# @schema mergeProperties; additionalProperties: {title: "Hello world"}`.
 
 ## Unevaluated Locations
 
@@ -870,6 +911,63 @@ secrets: # @schema unevaluatedProperties
 }
 ```
 
+## Schema Inference
+
+### infer
+
+(since v3.0.0)
+
+By default, the `type`, `properties`, and `items` of the schema are inferred
+from the YAML value in the input values file.
+Use `infer: false` to turn this off, to only rely on explicit `# @schema` annotations comments.
+
+```yaml
+myInferredValue: 123 # @schema enum: [123, 456]
+myManualValue: 123 # @schema infer: false; enum: [123, 456]
+```
+
+```json
+"myInferredValue": {
+  "type": "integer",
+  "enum": [123, 456]
+},
+"myManualValue": {
+  "enum": [123, 456]
+}
+```
+
+Inference is off by default for keys with [`$ref`](#ref) and for list items with [`itemRef`](#itemref),
+as the value is usually only an example of what the referenced schema allows.
+For example:
+
+```yaml
+port: 8080
+
+portWithRef: 8080 # @schema $ref: $k8s/_definitions.json#/definitions/io.k8s.apimachinery.pkg.util.intstr.IntOrString
+```
+
+```json
+"port": {
+  "type": "integer"
+},
+"portWithRef": {
+  "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.1/_definitions.json#/definitions/io.k8s.apimachinery.pkg.util.intstr.IntOrString"
+}
+```
+
+For list items, and when using multiple values files, `infer` and `$ref` also
+apply to the later values of that key, and a later value can turn inference
+back on with `# @schema infer`.
+
+With `--no-additional-properties`, a key with `$ref` and an object value
+still gets `"unevaluatedProperties": false`.
+
+Some edge cases are unsupported and produces errors or warning logs, such as:
+
+- Using `infer: true` deep inside an object that has `infer: false` gives an error.
+- Using `infer: true` inside an array when previous items have already been inferred gives a warning log.
+- Using other `@schema` annotations deep inside an object that has `infer: false` gives a warning log.
+
 ## Hidden Instances
 
 ### hidden
@@ -877,21 +975,22 @@ secrets: # @schema unevaluatedProperties
 This is a special annotation that removes the field from the generated schema. The `:true` part of `hidden:true` is optional.
 
 ```yaml
-# @schema $ref: $k8s/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements
-resources:
+image:
+  repository: nginx
   # @schema hidden: true
-  limits:
-    memory: 4Gi
+  pullSecret: my-secret
   # @schema hidden
-  requests:
-    cpu: 100m
-    memory: 256Mi
+  debug: false
 ```
 
 ```json
-"resources": {
-  "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.1/_definitions.json#/definitions/io.k8s.api.core.v1.ResourceRequirements",
-  "type": "object"
+"image": {
+  "type": "object",
+  "properties": {
+    "repository": {
+      "type": "string"
+    }
+  }
 }
 ```
 
@@ -964,40 +1063,23 @@ subchart: # @schema $ref: https://example.com/schema.json
 
 ```json
 "subchart": {
-  "$ref": "https://example.com/schema.json",
-  "properties": {
-    "enabled": {
-      "type": "boolean"
-    },
-    "name": {
-      "type": "string"
-    },
-    "values": {
-      "properties": {
-        "bar": {
-          "type": "string"
-        },
-        "foo": {
-          "type": "string"
-        }
-      },
-      "type": "object"
-    }
-  },
-  "type": "object"
+  "$ref": "https://example.com/schema.json"
 }
 ```
 
+(since v3.0.0) The schema is not [inferred](#infer) from the value of a key with `$ref`.
+Use `# @schema infer` to force-infer even when using `$ref`.
+
 (since v1.9.0) When targeting JSON Schema Draft 7 or earlier
-(e.g via `--draft 7` flag), then the resulting schema will use `allOf` like so:
+(e.g via `--draft 7` flag), and `$ref` is combined with other keywords,
+such as with `# @schema infer; $ref: https://example.com/schema.json`,
+then the resulting schema will use `allOf` like so:
 
 ```json
 "subchart": {
   "allOf": [
     {
-      "$ref": "https://example.com/schema.json",
-    },
-    {
+      "type": "object",
       "properties": {
         "enabled": {
           "type": "boolean"
@@ -1006,18 +1088,20 @@ subchart: # @schema $ref: https://example.com/schema.json
           "type": "string"
         },
         "values": {
+          "type": "object",
           "properties": {
-            "bar": {
-              "type": "string"
-            },
             "foo": {
               "type": "string"
+            },
+            "bar": {
+              "type": "string"
             }
-          },
-          "type": "object"
+          }
         }
-      },
-      "type": "object"
+      }
+    },
+    {
+      "$ref": "https://example.com/schema.json"
     }
   ]
 }
@@ -1067,8 +1151,7 @@ memory: # @schema $ref: $k8s/_definitions.json#/definitions/io.k8s.apimachinery.
   "type": "object",
   "properties": {
     "memory": {
-      "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.33.1/_definitions.json#/definitions/io.k8s.apimachinery.pkg.api.resource.Quantity",
-      "type": "string"
+      "$ref": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.33.1/_definitions.json#/definitions/io.k8s.apimachinery.pkg.api.resource.Quantity"
     }
   }
 }

@@ -60,7 +60,7 @@ func (sc *schemaCompliance) ensureCompliantRec(ptr Ptr, schema *Schema, appliedI
 		return nil
 	}
 
-	if sc.noAdditionalProperties && !appliedInPlace && schema.Type.IsObject() {
+	if sc.noAdditionalProperties && !appliedInPlace && likelyObject(schema) {
 		setNoAdditionalProperties(schema, sc.draft)
 	}
 
@@ -99,6 +99,15 @@ func (sc *schemaCompliance) ensureCompliantRec(ptr Ptr, schema *Schema, appliedI
 	}
 
 	return nil
+}
+
+// likelyObject returns as "best guess" on whether the schema is an object type.
+// When using "$ref" or similar, we assume that the referenced schema is also an object.
+func likelyObject(schema *Schema) bool {
+	if schema.Type != TypeUnset {
+		return schema.Type.IsObject()
+	}
+	return schema.hasObjectValue && hasInPlaceApplicator(schema)
 }
 
 // setNoAdditionalProperties attempts to set "additionalProperties: false",

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v3/internal/yamlutil"
 	"go.yaml.in/yaml/v3"
 )
@@ -155,7 +156,7 @@ func convertScalarsToString(slice []any) {
 	}
 }
 
-func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) error {
+func processComment(schema *Schema, commentLines []string, valNode *yaml.Node, referrer Referrer) error {
 	// Same for the const/default shorthands: they read the YAML node, and
 	// skipProperties changes what that node contributes, so they cannot be
 	// resolved until every annotation in the comment has been seen.
@@ -223,9 +224,11 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 				return fmt.Errorf("minProperties: %w", err)
 			}
 		case "patternProperties":
-			if err := processObjectComment(&schema.PatternProperties, value); err != nil {
+			var props *omap.Map[string, *Schema]
+			if err := processObjectComment(&props, value); err != nil {
 				return fmt.Errorf("patternProperties: %w", err)
 			}
+			omapCopySchemasWithReferrer(&schema.PatternProperties, props, referrer)
 		case "required":
 			if err := processBoolComment(&schema.RequiredByParent, value); err != nil {
 				return fmt.Errorf("required: %w", err)
@@ -263,6 +266,7 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 			if err := processObjectComment(&schema.Default, value); err != nil {
 				return fmt.Errorf("default: %w", err)
 			}
+			schema.DefaultShorthand = false
 		case "item":
 			if schema.Items == nil {
 				schema.Items = &Schema{}
@@ -276,9 +280,11 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 			if schema.Items == nil {
 				schema.Items = &Schema{}
 			}
-			if err := processObjectComment(&schema.Items.Properties, value); err != nil {
+			var props *omap.Map[string, *Schema]
+			if err := processObjectComment(&props, value); err != nil {
 				return fmt.Errorf("itemProperties: %w", err)
 			}
+			omapCopySchemasWithReferrer(&schema.Items.Properties, props, referrer)
 		case "itemRequired":
 			if schema.Items == nil {
 				schema.Items = &Schema{}
@@ -301,6 +307,7 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 			} else if err := processObjectComment(&schema.Items.AdditionalProperties, value); err != nil {
 				return fmt.Errorf("itemAdditionalProperties: %w", err)
 			}
+			schema.Items.AdditionalProperties.SetReferrer(referrer)
 		case "itemEnum":
 			if schema.Items == nil {
 				schema.Items = &Schema{}
@@ -321,43 +328,62 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 				schema.Items = &Schema{}
 			}
 			schema.Items.Ref = value
+			schema.Items.RefReferrer = referrer
 		case "additionalProperties":
 			if strings.TrimSpace(value) == "" {
 				schema.AdditionalProperties = SchemaTrue()
 			} else if err := processObjectComment(&schema.AdditionalProperties, value); err != nil {
 				return fmt.Errorf("additionalProperties: %w", err)
 			}
+			schema.AdditionalProperties.SetReferrer(referrer)
 		case "unevaluatedProperties":
 			if strings.TrimSpace(value) == "" {
 				schema.UnevaluatedProperties = SchemaTrue()
 			} else if err := processObjectComment(&schema.UnevaluatedProperties, value); err != nil {
 				return fmt.Errorf("unevaluatedProperties: %w", err)
 			}
+			schema.UnevaluatedProperties.SetReferrer(referrer)
 		case "$id":
 			schema.ID = value
 		case "$ref":
 			schema.Ref = value
+			schema.RefReferrer = referrer
 		case "hidden":
 			schema.Hidden = new(bool)
 			if err := processBoolComment(schema.Hidden, value); err != nil {
 				return fmt.Errorf("hidden: %w", err)
 			}
+		case "infer":
+			schema.Infer = new(bool)
+			if err := processBoolComment(schema.Infer, value); err != nil {
+				return fmt.Errorf("infer: %w", err)
+			}
 		case "allOf":
 			if err := processObjectComment(&schema.AllOf, value); err != nil {
 				return fmt.Errorf("allOf: %w", err)
+			}
+			for _, sub := range schema.AllOf {
+				sub.SetReferrer(referrer)
 			}
 		case "anyOf":
 			if err := processObjectComment(&schema.AnyOf, value); err != nil {
 				return fmt.Errorf("anyOf: %w", err)
 			}
+			for _, sub := range schema.AnyOf {
+				sub.SetReferrer(referrer)
+			}
 		case "oneOf":
 			if err := processObjectComment(&schema.OneOf, value); err != nil {
 				return fmt.Errorf("oneOf: %w", err)
+			}
+			for _, sub := range schema.OneOf {
+				sub.SetReferrer(referrer)
 			}
 		case "not":
 			if err := processObjectComment(&schema.Not, value); err != nil {
 				return fmt.Errorf("not: %w", err)
 			}
+			schema.Not.SetReferrer(referrer)
 		case "const":
 			if !annot.HasValue {
 				constShorthand = true
@@ -366,6 +392,7 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 			if err := processObjectComment(&schema.Const, value); err != nil {
 				return fmt.Errorf("const: %w", err)
 			}
+			schema.ConstShorthand = false
 		default:
 			return fmt.Errorf("unknown annotation %q", key)
 		}
@@ -395,6 +422,19 @@ func processComment(schema *Schema, commentLines []string, valNode *yaml.Node) e
 		}
 	}
 	return nil
+}
+
+func omapCopySchemasWithReferrer(dest **omap.Map[string, *Schema], src *omap.Map[string, *Schema], referrer Referrer) {
+	if src == nil {
+		return
+	}
+	for sub := range src.Values() {
+		sub.SetReferrer(referrer)
+	}
+	if *dest == nil {
+		*dest = omap.New[string, *Schema](src.Len())
+	}
+	omap.Copy(*dest, src)
 }
 
 func processTypeList(value string) (Type, error) {
@@ -442,11 +482,11 @@ func decodeValueNode(valNode *yaml.Node) (any, error) {
 	case yaml.SequenceNode:
 		value := make([]any, 0, len(valNode.Content))
 		for _, itemNode := range valNode.Content {
-			hidden, err := valueNodeFlags(itemNode)
+			hidden, err := isHiddenByAnnotationComment(nil, itemNode)
 			if err != nil {
 				return nil, err
 			}
-			if hidden {
+			if isTrue(hidden) {
 				continue
 			}
 			item, err := decodeValueNode(itemNode)
@@ -466,15 +506,14 @@ func decodeValueNode(valNode *yaml.Node) (any, error) {
 	}
 }
 
-// valueNodeFlags reports whether a list item is annotated hidden, so
-// [decodeValueNode] leaves it out of a shorthand const or default the same way
-// the generated schema does.
-func valueNodeFlags(itemNode *yaml.Node) (hidden bool, err error) {
-	comments, _ := getComments(nil, itemNode, false)
+func isHiddenByAnnotationComment(keyNode, valNode *yaml.Node) (*bool, error) {
+	comments, _ := getComments(keyNode, valNode, false)
+	var hidden *bool
 	for annot := range splitCommentsByParts(comments) {
 		if annot.Key == "hidden" {
-			if err := processBoolComment(&hidden, annot.Value); err != nil {
-				return false, fmt.Errorf("hidden: %w", err)
+			hidden = new(bool)
+			if err := processBoolComment(hidden, annot.Value); err != nil {
+				return nil, fmt.Errorf("hidden: %w", err)
 			}
 		}
 	}

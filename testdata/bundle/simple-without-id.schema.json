@@ -10,27 +10,7 @@
         {
           "$ref": "#/$defs/simple-subschema.schema.json"
         }
-      ],
-      "properties": {
-        "repository": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "pullPolicy": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "tag": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      }
+      ]
     },
     "imageToo": {
       "anyOf": [
