@@ -22,6 +22,9 @@ func ResolveAlias(node *yaml.Node) *yaml.Node {
 // ParseHelmValues parses the first YAML document of a Helm values file, and
 // returns its root node, or nil if the file is empty.
 //
+// Unquoted YAML 1.1 booleans, such as "yes" and "off", are returned as
+// booleans, as Helm loads them.
+//
 // It performs some validation:
 //
 //   - a merge key ("<<: *foo") that does not refer to a mapping
@@ -40,7 +43,28 @@ func ParseHelmValues(content []byte) (*yaml.Node, error) {
 	if err := validateNode(&doc, nil); err != nil {
 		return nil, err
 	}
+	resolveBooleans(doc.Content[0])
 	return doc.Content[0], nil
+}
+
+// resolveBooleans tags YAML 1.1 booleans as booleans, as Helm reads values with
+// go.yaml.in/yaml/v2, while go.yaml.in/yaml/v3 reads them as strings.
+// Quoted and "!!str" values have a style, and stay strings.
+func resolveBooleans(node *yaml.Node) {
+	if node.Kind == yaml.ScalarNode && node.Tag == strTag && node.Style == 0 {
+		switch node.Value {
+		case "y", "Y", "yes", "Yes", "YES", "on", "On", "ON":
+			node.Tag, node.Value = boolTag, "true"
+		case "n", "N", "no", "No", "NO", "off", "Off", "OFF":
+			node.Tag, node.Value = boolTag, "false"
+		}
+	}
+	for i, child := range node.Content {
+		// Keys are left as written, as they name the schema properties
+		if node.Kind != yaml.MappingNode || i%2 == 1 {
+			resolveBooleans(child)
+		}
+	}
 }
 
 func validateNode(node *yaml.Node, parents []*yaml.Node) error {

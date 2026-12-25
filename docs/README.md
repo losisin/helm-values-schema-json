@@ -185,6 +185,9 @@ myOverrideList:
 }
 ```
 
+Unquoted `y`, `n`, `yes`, `no`, `on`, and `off` (also capitalized, such as `Yes`
+or `OFF`) are booleans, as Helm reads them. Quote them to get a string.
+
 YAML anchors and aliases are resolved,
 where an alias gets the type of the value it refers to.
 

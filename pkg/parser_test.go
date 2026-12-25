@@ -887,6 +887,30 @@ a:
 	assert.ErrorContains(t, err, "/a/x/y: parse @schema comments: hidden: invalid boolean")
 }
 
+// Helm loads values files as YAML 1.1, so "yes" and "off" are booleans there
+func TestParse_YAML11Booleans(t *testing.T) {
+	p := newParser(&Config{})
+	values := `
+plain: yes
+quoted: "yes"
+tagged: !!str yes
+list: [on, off]
+yes: key
+default: off # @schema default
+const: {a: n} # @schema const
+`
+	require.NoError(t, p.Parse(t.Context(), "values.yaml", Referrer{}, []byte(values)))
+	schema := p.Finish()
+
+	assert.Equal(t, TypeBoolean, schema.Properties.Get("plain").Type)
+	assert.Equal(t, TypeString, schema.Properties.Get("quoted").Type)
+	assert.Equal(t, TypeString, schema.Properties.Get("tagged").Type)
+	assert.Equal(t, TypeBoolean, schema.Properties.Get("list").Items.Type)
+	assert.True(t, schema.Properties.Has("yes"), "keys are kept as written")
+	assert.Equal(t, false, schema.Properties.Get("default").Default)
+	assert.Equal(t, map[string]any{"a": false}, schema.Properties.Get("const").Const)
+}
+
 func TestParse_CombinedTypes(t *testing.T) {
 	tests := []struct {
 		name  string
