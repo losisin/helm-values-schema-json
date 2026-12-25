@@ -54,7 +54,8 @@ func ParseHelmDocsComment(helmDocsComments []string) (HelmDocsComment, error) {
 
 	pathString := groups[1]
 	helmDocs.Type = groups[2]
-	descriptionLines := []string{groups[3]}
+	description := groups[3]
+	raw := false
 
 	if pathString != "" {
 		path, err := ParseHelmDocsPath(pathString)
@@ -92,10 +93,19 @@ func ParseHelmDocsComment(helmDocsComments []string) (HelmDocsComment, error) {
 				continue
 			}
 		}
-		descriptionLines = append(descriptionLines, withoutPound)
+		switch {
+		case raw:
+			// Only remove the "# ", as any other indentation is part of the text
+			text := strings.TrimPrefix(strings.TrimLeft(line, " \t"), "#")
+			description += "\n" + strings.TrimPrefix(text, " ")
+		case withoutPound == "@raw":
+			raw = true
+		default:
+			description += " " + withoutPound
+		}
 	}
 
-	helmDocs.Description = strings.Join(descriptionLines, " ")
+	helmDocs.Description = description
 
 	return helmDocs, nil
 }

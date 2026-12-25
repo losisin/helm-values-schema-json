@@ -250,6 +250,21 @@ func TestParseHelmDocsComment(t *testing.T) {
 				Default:     "123",
 			},
 		},
+		{
+			name: "raw description keeps newlines and indentation",
+			comment: []string{
+				"# -- Extra volumes, e.g:",
+				"# @raw",
+				"#",
+				"# - name: cache",
+				"#   emptyDir: {}",
+				"# @default -- none",
+			},
+			want: HelmDocsComment{
+				Description: "Extra volumes, e.g:\n\n- name: cache\n  emptyDir: {}",
+				Default:     "none",
+			},
+		},
 	}
 
 	for _, tt := range tests {
