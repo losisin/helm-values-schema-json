@@ -100,3 +100,15 @@ c: &c {d: {<<: *base, e: *base}}
 		})
 	}
 }
+
+func TestParseHelmValues_Booleans(t *testing.T) {
+	root, err := ParseHelmValues([]byte("[y, Y, yes, Yes, YES, on, On, ON, n, N, no, No, NO, off, Off, OFF, yEs, \"no\", 'on', !!str off]"))
+	require.NoError(t, err)
+	var got []any
+	require.NoError(t, root.Decode(&got))
+	assert.Equal(t, []any{
+		true, true, true, true, true, true, true, true,
+		false, false, false, false, false, false, false, false,
+		"yEs", "no", "on", "off",
+	}, got)
+}
