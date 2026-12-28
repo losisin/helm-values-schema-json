@@ -158,6 +158,25 @@
                         "boolean",
                         "null"
                     ]
+                },
+                "patternProperties": {
+                    "description": "JSON Schema \"patternProperties\" on the output schema root. Allows top-level keys that match a pattern, even if \"additionalProperties\" is false. This can only be set in the config file.",
+                    "examples": [
+                        {
+                            "^x-": {}
+                        }
+                    ],
+                    "type": [
+                        "object",
+                        "null"
+                    ],
+                    "additionalProperties": {
+                        "type": [
+                            "boolean",
+                            "object"
+                        ],
+                        "additionalProperties": true
+                    }
                 }
             },
             "additionalProperties": false

@@ -317,6 +317,9 @@ schemaRoot:
   title: Helm Values Schema
   description: Schema for Helm values
   additionalProperties: true
+  # Allow top-level keys matching a pattern. Only available in the config file
+  patternProperties:
+    "^x-": {}
 ```
 
 All options available from CLI can be set in this file, except for the flags used to

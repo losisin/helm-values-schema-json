@@ -128,3 +128,8 @@ schemaRoot:
   # This has precedence over the "noAdditionalProperties" config.
   # Flag: --schema-root.additionalProperties
   additionalProperties: false # @schema type: [boolean, null]; default: null
+
+  # -- JSON Schema "patternProperties" on the output schema root.
+  # Allows top-level keys that match a pattern, even if "additionalProperties" is false.
+  # This can only be set in the config file.
+  patternProperties: {} # @schema type: [object, null]; additionalProperties: {type: [object, boolean], additionalProperties: true}; default: null; examples: [{"^x-": {}}]

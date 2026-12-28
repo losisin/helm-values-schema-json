@@ -16,6 +16,7 @@ import (
 	"github.com/knadh/koanf/providers/structs"
 	"github.com/knadh/koanf/v2"
 	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
+	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"go.yaml.in/yaml/v3"
@@ -250,6 +251,7 @@ func (b *ConfigBuilder) Build(dir string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	config.SchemaRoot.PatternProperties = fileConfig.SchemaRoot.PatternProperties
 	config.rebasePaths(dir)
 	return config, nil
 }
@@ -271,6 +273,9 @@ func loadConfigFile(configPath string, required bool) (Config, Referrer, error) 
 	refReferrer, err := getConfigRefReferrer(&config, configPath)
 	if err != nil {
 		return Config{}, Referrer{}, fmt.Errorf("load config file %s: %w", configPath, err)
+	}
+	for sub := range config.SchemaRoot.PatternProperties.Values() {
+		sub.SetReferrer(refReferrer)
 	}
 	return config, refReferrer, nil
 }
@@ -303,9 +308,9 @@ func (b *ConfigBuilder) loadFlags(cmd *cobra.Command) error {
 }
 
 func getConfigRefReferrer(config *Config, configPath string) (Referrer, error) {
-	// Only set referrer if the ref was also set.
+	// Only set referrer if there is something that can contain a ref.
 	// No need to specify the referrer otherwise
-	if config.SchemaRoot.Ref != "" {
+	if config.SchemaRoot.Ref != "" || !config.SchemaRoot.PatternProperties.IsZero() {
 		configAbsPath, err := filepath.Abs(configPath)
 		if err != nil || failConfigConfigRefReferrerAbs {
 			// [filepath.Abs] can't fail here because we already loaded the config file,
@@ -425,12 +430,17 @@ type SchemaRoot struct {
 	Title                string   `yaml:"title" koanf:"title"`
 	Description          string   `yaml:"description" koanf:"description"`
 	AdditionalProperties *bool    `yaml:"additionalProperties" koanf:"additional-properties"`
+
+	// PatternProperties can only be set in the config file. It is not passed through
+	// koanf, as the patterns may contain koanf's key delimiter.
+	PatternProperties *omap.Map[string, *Schema] `yaml:"patternProperties" koanf:"-"`
 }
 
 func (s SchemaRoot) Clone() SchemaRoot {
 	if s.AdditionalProperties != nil {
 		s.AdditionalProperties = new(*s.AdditionalProperties)
 	}
+	s.PatternProperties = s.PatternProperties.Clone()
 	return s
 }
 

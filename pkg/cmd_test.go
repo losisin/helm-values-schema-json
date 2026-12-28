@@ -3,6 +3,8 @@ package pkg
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/losisin/helm-values-schema-json/v3/internal/clilog"
+	"github.com/losisin/helm-values-schema-json/v3/internal/omap"
 	"github.com/losisin/helm-values-schema-json/v3/internal/testutil"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
@@ -807,11 +810,83 @@ schemaRoot:
 	}
 }
 
+func TestBuildConfig_SchemaRootPatternProperties(t *testing.T) {
+	tests := []struct {
+		name    string
+		config  string
+		want    string
+		wantErr string
+	}{
+		{
+			name:   "empty schema",
+			config: `{noAdditionalProperties: true, schemaRoot: {patternProperties: {"^\\.": {}}}}`,
+			want:   `{"^\\.": {}}`,
+		},
+		{
+			name:   "boolean schema",
+			config: `{noAdditionalProperties: true, schemaRoot: {patternProperties: {"^x-": true}}}`,
+			want:   `{"^x-": true}`,
+		},
+		{
+			name:   "nested schema",
+			config: `{noAdditionalProperties: true, schemaRoot: {patternProperties: {"^x-": {type: object, properties: {foo: {type: string}}}}}}`,
+			want: `{"^x-": {
+				"type": "object",
+				"properties": {"foo": {"type": "string"}},
+				"additionalProperties": false
+			}}`,
+		},
+		{
+			name:   "ref relative to config file",
+			config: `{noAdditionalProperties: true, bundle: true, bundleWithoutID: true, schemaRoot: {patternProperties: {"^x-": {$ref: ./sub.schema.json}}}}`,
+			want:   `{"^x-": {"$ref": "#/$defs/sub.schema.json"}}`,
+		},
+		{
+			name:    "invalid schema",
+			config:  `{noAdditionalProperties: true, schemaRoot: {patternProperties: {"^x-": {type: foobar}}}}`,
+			wantErr: "parsing config",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write := func(name, content string) {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600))
+			}
+			write("values.yaml", "foo: bar\n")
+			write("sub.schema.json", `{"type": "string"}`)
+			write(".schema.yaml", tt.config)
+
+			cb, err := NewConfigBuilder(NewCmd())
+			require.NoError(t, err)
+			conf, err := cb.Build(dir)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, GenerateJsonSchema(contextWithTestLogger(t), conf))
+
+			got, err := os.ReadFile(conf.Output)
+			require.NoError(t, err)
+			var schema struct {
+				AdditionalProperties any            `json:"additionalProperties"`
+				PatternProperties    jsontext.Value `json:"patternProperties"`
+			}
+			require.NoError(t, json.Unmarshal(got, &schema))
+			assert.Equal(t, false, schema.AdditionalProperties)
+			assert.JSONEq(t, tt.want, string(schema.PatternProperties))
+		})
+	}
+}
+
 func TestConfigClone(t *testing.T) {
 	before := &Config{
 		Values: []string{"foo"},
 		SchemaRoot: SchemaRoot{
 			AdditionalProperties: new(true),
+			PatternProperties:    omap.New[string, *Schema](0),
 		},
 	}
 
@@ -819,6 +894,7 @@ func TestConfigClone(t *testing.T) {
 
 	assert.NotSame(t, &before.Values[0], &after.Values[0], "values")
 	assert.NotSame(t, before.SchemaRoot.AdditionalProperties, after.SchemaRoot.AdditionalProperties, "schemaRoot.additionalProperties")
+	assert.NotSame(t, before.SchemaRoot.PatternProperties, after.SchemaRoot.PatternProperties, "schemaRoot.patternProperties")
 }
 
 func TestRegisterParseArgsFlags(t *testing.T) {
