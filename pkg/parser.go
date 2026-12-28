@@ -47,6 +47,8 @@ func newParser(config *Config) *parser {
 			ID:          config.SchemaRoot.ID,
 			Ref:         config.SchemaRoot.Ref,
 			RefReferrer: config.SchemaRoot.RefReferrer,
+
+			PatternProperties: config.SchemaRoot.PatternProperties,
 		},
 	}
 }
